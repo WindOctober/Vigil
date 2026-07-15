@@ -1,0 +1,57 @@
+{
+  "assumptions": [],
+  "baseline": {
+    "source": "neuralmc/upstream/NeurIPS25/Experiments/Liveness/1_i2c.py",
+    "status": "published_benchmark_instance",
+    "tools": [
+      "NeuralMC",
+      "nuXmv"
+    ]
+  },
+  "build": {
+    "comparison_tools": [
+      "NeuralMC",
+      "nuXmv"
+    ],
+    "kind": "source_files",
+    "upstream_driver": "neuralmc/upstream/NeurIPS25/Experiments/Liveness/1_i2c.py"
+  },
+  "case_id": "LIV-000103",
+  "configuration": {
+    "family": "i2c",
+    "kind": "published_source_variant",
+    "parameters": {},
+    "property_id": 1,
+    "variant": 10
+  },
+  "design": "i2c_10",
+  "frontend": {
+    "defines": [],
+    "include_dirs": [],
+    "profile": "plain"
+  },
+  "inputs": {
+    "files": [
+      "neuralmc/upstream/Benchmarks/i2c_10.sv",
+      "neuralmc/normalized/property_templates.sv",
+      "cases/LIV-000103/bind.sv"
+    ]
+  },
+  "notes": [],
+  "schema_version": 1,
+  "semantic_key": "neuralmc:i2c_10_spc1",
+  "suite": "neuralmc",
+  "target": {
+    "form": "source_ltl",
+    "label": "liveness_a",
+    "language": "LTL",
+    "natural_language": "FG (!rst & enable) -> GF stretch",
+    "normalized_sva_file": "neuralmc/normalized/property_templates.sv",
+    "normalized_sva_module": "vigil_neuralmc_i2c_spc1",
+    "role": "assert",
+    "source_file": "neuralmc/upstream/NeurIPS25/Experiments/Liveness/1_i2c.py",
+    "source_line": 16,
+    "text": "LTLSPEC F G ((Verilog.i2cStrech.rst = FALSE) & (Verilog.i2cStrech.scl_not_ena = FALSE)) -> G F (Verilog.i2cStrech.stretch = TRUE)"
+  },
+  "top": "i2cStrech"
+}

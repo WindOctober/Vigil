@@ -1,0 +1,140 @@
+{
+  "assumptions": [
+    {
+      "form": "other",
+      "label": "ram_items_in_range_a",
+      "source_file": "bedrock-rtl/upstream/fifo/fpv/br_fifo_shared_pop_ctrl/br_fifo_shared_pop_ctrl_fpv_checker.sv",
+      "source_line": 121
+    },
+    {
+      "form": "other",
+      "label": "ram_empty_matches_items_a",
+      "source_file": "bedrock-rtl/upstream/fifo/fpv/br_fifo_shared_pop_ctrl/br_fifo_shared_pop_ctrl_fpv_checker.sv",
+      "source_line": 124
+    },
+    {
+      "form": "other",
+      "label": "ram_items_decrement_on_head_hs_a",
+      "source_file": "bedrock-rtl/upstream/fifo/fpv/br_fifo_shared_pop_ctrl/br_fifo_shared_pop_ctrl_fpv_checker.sv",
+      "source_line": 127
+    },
+    {
+      "form": "s_eventually",
+      "label": "pop_ready_liveness_a",
+      "source_file": "bedrock-rtl/upstream/fifo/fpv/br_fifo_shared_pop_ctrl/br_fifo_shared_pop_ctrl_fpv_checker.sv",
+      "source_line": 137
+    },
+    {
+      "form": "other",
+      "label": "no_bypass_valid_a",
+      "source_file": "bedrock-rtl/upstream/fifo/fpv/br_fifo_shared_pop_ctrl/br_fifo_shared_pop_ctrl_fpv_checker.sv",
+      "source_line": 170
+    },
+    {
+      "form": "other",
+      "label": "pop_ready_hold_a",
+      "source_file": "bedrock-rtl/upstream/fifo/fpv/br_fifo_shared_pop_ctrl/br_fifo_shared_pop_ctrl_fpv_checker.sv",
+      "source_line": 189
+    }
+  ],
+  "baseline": {
+    "source": "bedrock-rtl/upstream/fifo/fpv/br_fifo_shared_pop_ctrl/BUILD.bazel",
+    "status": "upstream_formal_target_configured",
+    "tools": [
+      "jg"
+    ]
+  },
+  "build": {
+    "backend_targets": [
+      {
+        "bazel_target": "//fifo/fpv/br_fifo_shared_pop_ctrl:br_fifo_shared_pop_ctrl_ext_arbiter_test_latency_jg_eb0_rrl1_rd0_rpo0_sbd2_fpv_test",
+        "custom_tcl_body": "//fifo/fpv/br_fifo_shared_pop_ctrl:br_fifo_shared_pop_ctrl_fpv.jg.tcl",
+        "tool": "jg"
+      }
+    ],
+    "dependency_closure": "resolved by the upstream Bazel target",
+    "kind": "bazel"
+  },
+  "case_id": "LIV-000324",
+  "configuration": {
+    "configuration_digest": "f5e534189624",
+    "defines": [
+      "BR_ASSERT_ON",
+      "BR_ENABLE_IMPL_CHECKS",
+      "BR_DISABLE_FINAL_CHECKS",
+      "BR_ENABLE_FPV",
+      "BR_DISABLE_ASSERT_IMM"
+    ],
+    "elaboration_options": [
+      "-parameter Depth 5",
+      "-parameter NumFifos 2",
+      "-parameter NumReadPorts 1"
+    ],
+    "generator_name": "br_fifo_shared_pop_ctrl_ext_arbiter_test_latency",
+    "kind": "bedrock_bazel_formal_target",
+    "package": "//fifo/fpv/br_fifo_shared_pop_ctrl",
+    "parameters": {
+      "EnableBypass": "0",
+      "RamReadLatency": "1",
+      "RegisterDeallocation": "0",
+      "RegisterPopOutputs": "0",
+      "StagingBufferDepth": "2"
+    },
+    "selection": {
+      "candidate_configurations": 24,
+      "policy": "property-family-lower-medoid-v1",
+      "property_family": {
+        "generator_name": "br_fifo_shared_pop_ctrl_ext_arbiter_test_latency",
+        "package": "//fifo/fpv/br_fifo_shared_pop_ctrl",
+        "source_file": "bedrock-rtl/upstream/fifo/fpv/br_fifo_shared_pop_ctrl/br_fifo_shared_pop_ctrl_fpv_checker.sv",
+        "target_label": "accepted_head_pop_hsk_eventual_a",
+        "top": "br_fifo_shared_pop_ctrl_ext_arbiter"
+      },
+      "score": {
+        "complexity_tiebreak": 2.0,
+        "degenerate_dimensions": 0,
+        "distance_from_lower_medoid": 1.0
+      }
+    }
+  },
+  "design": "br_fifo_shared_pop_ctrl_ext_arbiter_test_latency",
+  "frontend": {
+    "defines": [
+      "BR_ASSERT_ON",
+      "BR_ENABLE_FPV"
+    ],
+    "include_dirs": [],
+    "profile": "bedrock"
+  },
+  "inputs": {
+    "files": [
+      "bedrock-rtl/upstream/fifo/fpv/br_fifo_shared_pop_ctrl/br_fifo_shared_pop_ctrl_fpv_checker.sv"
+    ]
+  },
+  "notes": [
+    "JG and VC Formal variants with identical elaboration are one case.",
+    "The Bazel target owns the complete RTL and assumption closure.",
+    "Selected as the representative configuration for this BedRock design/property family."
+  ],
+  "schema_version": 1,
+  "semantic_key": "bedrock-rtl:bedrock-rtl/upstream/fifo/fpv/br_fifo_shared_pop_ctrl/br_fifo_shared_pop_ctrl_fpv_checker.sv:accepted_head_pop_hsk_eventual_a://fifo/fpv/br_fifo_shared_pop_ctrl:br_fifo_shared_pop_ctrl_ext_arbiter_test_latency:f5e534189624",
+  "suite": "bedrock-rtl",
+  "target": {
+    "form": "s_eventually",
+    "label": "accepted_head_pop_hsk_eventual_a",
+    "language": "SVA",
+    "role": "assert",
+    "selection_scope": "source declaration; all elaborated instances",
+    "source_file": "bedrock-rtl/upstream/fifo/fpv/br_fifo_shared_pop_ctrl/br_fifo_shared_pop_ctrl_fpv_checker.sv",
+    "source_line": 179,
+    "source_variants": [
+      {
+        "form": "s_eventually",
+        "source_line": 179,
+        "text": "`BR_ASSERT(accepted_head_pop_hsk_eventual_a,\n               head_hs[i] |-> s_eventually (pop_valid[i] && pop_ready[i]))"
+      }
+    ],
+    "text": "`BR_ASSERT(accepted_head_pop_hsk_eventual_a,\n               head_hs[i] |-> s_eventually (pop_valid[i] && pop_ready[i]))"
+  },
+  "top": "br_fifo_shared_pop_ctrl_ext_arbiter"
+}

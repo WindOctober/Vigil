@@ -1,0 +1,84 @@
+{
+  "assumptions": [
+    {
+      "form": "other",
+      "label": "PingErrorsAreOH_M",
+      "source_file": "opentitan-fpv/upstream/hw/ip/prim/fpv/vip/prim_alert_rxtx_async_assert_fpv.sv",
+      "source_line": 67
+    },
+    {
+      "form": "other",
+      "label": "AckErrorsAreOH_M",
+      "source_file": "opentitan-fpv/upstream/hw/ip/prim/fpv/vip/prim_alert_rxtx_async_assert_fpv.sv",
+      "source_line": 68
+    },
+    {
+      "form": "other",
+      "label": "AlertErrorsAreOH_M",
+      "source_file": "opentitan-fpv/upstream/hw/ip/prim/fpv/vip/prim_alert_rxtx_async_assert_fpv.sv",
+      "source_line": 69
+    },
+    {
+      "form": "other",
+      "label": "PingDeassert_M",
+      "source_file": "opentitan-fpv/upstream/hw/ip/prim/fpv/vip/prim_alert_rxtx_async_assert_fpv.sv",
+      "source_line": 73
+    },
+    {
+      "form": "other",
+      "label": "PingEn_M",
+      "source_file": "opentitan-fpv/upstream/hw/ip/prim/fpv/vip/prim_alert_rxtx_async_assert_fpv.sv",
+      "source_line": 74
+    }
+  ],
+  "baseline": {
+    "source": "opentitan-fpv/upstream/hw/formal",
+    "status": "configured_no_public_result",
+    "tools": [
+      "JasperGold",
+      "VC Formal"
+    ]
+  },
+  "build": {
+    "comparison_tools": [
+      "JasperGold",
+      "VC Formal"
+    ],
+    "core_file": "opentitan-fpv/upstream/hw/ip/prim/fpv/prim_alert_rxtx_async_fpv.core",
+    "kind": "fusesoc_core"
+  },
+  "case_id": "LIV-000398",
+  "configuration": {
+    "kind": "fusesoc_core_defaults",
+    "parameters": {}
+  },
+  "design": "prim_alert_rxtx_async",
+  "frontend": {
+    "defines": [],
+    "include_dirs": [
+      "opentitan-fpv/upstream/hw/ip/prim/rtl"
+    ],
+    "profile": "opentitan"
+  },
+  "inputs": {
+    "files": [
+      "opentitan-fpv/upstream/hw/ip/prim/fpv/vip/prim_alert_rxtx_async_assert_fpv.sv"
+    ]
+  },
+  "notes": [
+    "Active source property at Earlgrey-PROD-M6."
+  ],
+  "schema_version": 1,
+  "semantic_key": "opentitan-fpv.prim_alert_rxtx_async.FsmLivenessReceiver_A",
+  "suite": "opentitan-fpv",
+  "target": {
+    "form": "strong_unbounded_delay",
+    "label": "FsmLivenessReceiver_A",
+    "language": "SVA",
+    "role": "assert",
+    "source_file": "opentitan-fpv/upstream/hw/ip/prim/fpv/vip/prim_alert_rxtx_async_assert_fpv.sv",
+    "source_line": 153,
+    "text": "`ASSERT(FsmLivenessReceiver_A, !error_present [*2] ##1 !error_present &&\n      (prim_alert_rxtx_async_fpv.i_prim_alert_receiver.state_q !=\n      prim_alert_rxtx_async_fpv.i_prim_alert_receiver.Idle) |->\n      strong(##[1:$] (prim_alert_rxtx_async_fpv.i_prim_alert_receiver.state_q ==\n      prim_alert_rxtx_async_fpv.i_prim_alert_receiver.Idle)),\n      clk_i, !rst_ni || error_present || init_pending)"
+  },
+  "top": "prim_alert_rxtx_async_assert_fpv"
+}

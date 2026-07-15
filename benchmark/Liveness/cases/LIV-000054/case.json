@@ -1,0 +1,57 @@
+{
+  "assumptions": [],
+  "baseline": {
+    "source": "neuralmc/upstream/NeurIPS25/Experiments/Liveness/1_delay.py",
+    "status": "published_benchmark_instance",
+    "tools": [
+      "NeuralMC",
+      "nuXmv"
+    ]
+  },
+  "build": {
+    "comparison_tools": [
+      "NeuralMC",
+      "nuXmv"
+    ],
+    "kind": "source_files",
+    "upstream_driver": "neuralmc/upstream/NeurIPS25/Experiments/Liveness/1_delay.py"
+  },
+  "case_id": "LIV-000054",
+  "configuration": {
+    "family": "delay",
+    "kind": "published_source_variant",
+    "parameters": {},
+    "property_id": 1,
+    "variant": 2
+  },
+  "design": "delay_2",
+  "frontend": {
+    "defines": [],
+    "include_dirs": [],
+    "profile": "plain"
+  },
+  "inputs": {
+    "files": [
+      "neuralmc/upstream/Benchmarks/delay_2.sv",
+      "neuralmc/normalized/property_templates.sv",
+      "cases/LIV-000054/bind.sv"
+    ]
+  },
+  "notes": [],
+  "schema_version": 1,
+  "semantic_key": "neuralmc:delay_2_spc1",
+  "suite": "neuralmc",
+  "target": {
+    "form": "source_ltl",
+    "label": "liveness_a",
+    "language": "LTL",
+    "natural_language": "F G !rst -> G F sig",
+    "normalized_sva_file": "neuralmc/normalized/property_templates.sv",
+    "normalized_sva_module": "vigil_neuralmc_delay_spc1",
+    "role": "assert",
+    "source_file": "neuralmc/upstream/NeurIPS25/Experiments/Liveness/1_delay.py",
+    "source_line": 15,
+    "text": "LTLSPEC F G (Verilog.DELAY.rst = FALSE) -> G F (Verilog.DELAY.sig = TRUE)"
+  },
+  "top": "DELAY"
+}

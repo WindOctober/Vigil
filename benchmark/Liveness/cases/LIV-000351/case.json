@@ -1,0 +1,70 @@
+{
+  "assumptions": [
+    {
+      "form": "other",
+      "label": "am__symb_in_transid_stable",
+      "source_file": "autosva/upstream/ft_fifo/sva/fifo_prop.sv",
+      "source_line": 38
+    },
+    {
+      "form": "s_eventually",
+      "label": "am__fifo_fairness",
+      "source_file": "autosva/upstream/ft_fifo/sva/fifo_prop.sv",
+      "source_line": 50
+    },
+    {
+      "form": "other",
+      "label": "am__fifo_transid_sample_no_overflow",
+      "source_file": "autosva/upstream/ft_fifo/sva/fifo_prop.sv",
+      "source_line": 69
+    }
+  ],
+  "baseline": {
+    "source": "https://arxiv.org/abs/2104.04003",
+    "status": "paper_suite_level_only",
+    "tools": [
+      "JasperGold"
+    ]
+  },
+  "build": {
+    "comparison_tools": [
+      "JasperGold"
+    ],
+    "kind": "source_files",
+    "upstream_files_vc": "autosva/upstream/ft_fifo/files.vc"
+  },
+  "case_id": "LIV-000351",
+  "configuration": {
+    "kind": "autosva_generated_monitor",
+    "parameters": {
+      "ASSERT_INPUTS": 0
+    }
+  },
+  "design": "fifo",
+  "frontend": {
+    "defines": [],
+    "include_dirs": [],
+    "profile": "plain"
+  },
+  "inputs": {
+    "files": [
+      "autosva/upstream/quickstart/fifo.v",
+      "autosva/upstream/ft_fifo/sva/fifo_prop.sv",
+      "cases/LIV-000351/bind.sv"
+    ]
+  },
+  "notes": [],
+  "schema_version": 1,
+  "semantic_key": "autosva:fifo:as__fifo_transid_eventual_response",
+  "suite": "autosva",
+  "target": {
+    "form": "s_eventually",
+    "label": "as__fifo_transid_eventual_response",
+    "language": "SVA",
+    "role": "assert",
+    "source_file": "autosva/upstream/ft_fifo/sva/fifo_prop.sv",
+    "source_line": 76,
+    "text": "as__fifo_transid_eventual_response: assert property (|fifo_transid_sampled |-> s_eventually(out_val && (out_transid == symb_in_transid) ));"
+  },
+  "top": "fifo"
+}

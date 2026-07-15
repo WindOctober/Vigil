@@ -1,0 +1,176 @@
+{
+  "assumptions": [
+    {
+      "form": "other",
+      "label": "fv_flow_legal_a",
+      "source_file": "bedrock-rtl/upstream/credit/fpv/br_credit_sender_fpv_monitor.sv",
+      "source_line": 53
+    },
+    {
+      "form": "other",
+      "label": "pop_receiver_in_reset_a",
+      "source_file": "bedrock-rtl/upstream/credit/fpv/br_credit_sender_fpv_monitor.sv",
+      "source_line": 65
+    },
+    {
+      "form": "other",
+      "label": "credit_withhold_a",
+      "source_file": "bedrock-rtl/upstream/credit/fpv/br_credit_sender_fpv_monitor.sv",
+      "source_line": 66
+    },
+    {
+      "form": "s_eventually",
+      "label": "credit_withhold_liveness_a",
+      "source_file": "bedrock-rtl/upstream/credit/fpv/br_credit_sender_fpv_monitor.sv",
+      "source_line": 67
+    },
+    {
+      "form": "other",
+      "label": "no_push_backpressure_a",
+      "source_file": "bedrock-rtl/upstream/credit/fpv/br_credit_sender_fpv_monitor.sv",
+      "source_line": 71
+    },
+    {
+      "form": "other",
+      "label": "push_valid_stable_a",
+      "source_file": "bedrock-rtl/upstream/credit/fpv/br_credit_sender_fpv_monitor.sv",
+      "source_line": 74
+    },
+    {
+      "form": "other",
+      "label": "push_data_stable_a",
+      "source_file": "bedrock-rtl/upstream/credit/fpv/br_credit_sender_fpv_monitor.sv",
+      "source_line": 77
+    },
+    {
+      "form": "other",
+      "label": "no_spurious_pop_credit_a",
+      "source_file": "bedrock-rtl/upstream/credit/fpv/br_credit_sender_fpv_monitor.sv",
+      "source_line": 80
+    },
+    {
+      "form": "other",
+      "label": "legal_pop_credit_a",
+      "source_file": "bedrock-rtl/upstream/credit/fpv/br_credit_sender_fpv_monitor.sv",
+      "source_line": 82
+    },
+    {
+      "form": "s_eventually",
+      "label": "pop_credit_liveness_a",
+      "source_file": "bedrock-rtl/upstream/credit/fpv/br_credit_sender_fpv_monitor.sv",
+      "source_line": 83
+    },
+    {
+      "form": "other",
+      "label": "push_valid_stable_a",
+      "source_file": "bedrock-rtl/upstream/credit/fpv/br_credit_sender_fpv_monitor.sv",
+      "source_line": 86
+    },
+    {
+      "form": "other",
+      "label": "push_data_stable_a",
+      "source_file": "bedrock-rtl/upstream/credit/fpv/br_credit_sender_fpv_monitor.sv",
+      "source_line": 91
+    },
+    {
+      "form": "other",
+      "label": "no_push_backpressure_a",
+      "source_file": "bedrock-rtl/upstream/credit/fpv/br_credit_sender_fpv_monitor.sv",
+      "source_line": 97
+    }
+  ],
+  "baseline": {
+    "source": "bedrock-rtl/upstream/credit/fpv/BUILD.bazel",
+    "status": "upstream_formal_target_configured",
+    "tools": [
+      "jg"
+    ]
+  },
+  "build": {
+    "backend_targets": [
+      {
+        "bazel_target": "//credit/fpv:br_credit_sender_test_backpressure_jg_eapds0_eapvs0_ecpb0_fpv_test",
+        "custom_tcl_body": "//credit/fpv:br_credit_sender_fpv.jg.tcl",
+        "tool": "jg"
+      }
+    ],
+    "dependency_closure": "resolved by the upstream Bazel target",
+    "kind": "bazel"
+  },
+  "case_id": "LIV-000247",
+  "configuration": {
+    "configuration_digest": "d89863ff458b",
+    "defines": [
+      "BR_ASSERT_ON",
+      "BR_ENABLE_IMPL_CHECKS",
+      "BR_DISABLE_FINAL_CHECKS",
+      "BR_ENABLE_FPV",
+      "BR_DISABLE_ASSERT_IMM"
+    ],
+    "elaboration_options": [],
+    "generator_name": "br_credit_sender_test_backpressure",
+    "kind": "bedrock_bazel_formal_target",
+    "package": "//credit/fpv",
+    "parameters": {
+      "EnableAssertPushDataStability": "0",
+      "EnableAssertPushValidStability": "0",
+      "EnableCoverPushBackpressure": "0"
+    },
+    "selection": {
+      "candidate_configurations": 4,
+      "policy": "property-family-lower-medoid-v1",
+      "property_family": {
+        "generator_name": "br_credit_sender_test_backpressure",
+        "package": "//credit/fpv",
+        "source_file": "bedrock-rtl/upstream/credit/fpv/br_credit_sender_fpv_monitor.sv",
+        "target_label": "push_valid_deadlock_a",
+        "top": "br_credit_sender"
+      },
+      "score": {
+        "complexity_tiebreak": 0.0,
+        "degenerate_dimensions": 0,
+        "distance_from_lower_medoid": 0.0
+      }
+    }
+  },
+  "design": "br_credit_sender_test_backpressure",
+  "frontend": {
+    "defines": [
+      "BR_ASSERT_ON",
+      "BR_ENABLE_FPV"
+    ],
+    "include_dirs": [],
+    "profile": "bedrock"
+  },
+  "inputs": {
+    "files": [
+      "bedrock-rtl/upstream/credit/fpv/br_credit_sender_fpv_monitor.sv"
+    ]
+  },
+  "notes": [
+    "JG and VC Formal variants with identical elaboration are one case.",
+    "The Bazel target owns the complete RTL and assumption closure.",
+    "Selected as the representative configuration for this BedRock design/property family."
+  ],
+  "schema_version": 1,
+  "semantic_key": "bedrock-rtl:bedrock-rtl/upstream/credit/fpv/br_credit_sender_fpv_monitor.sv:push_valid_deadlock_a://credit/fpv:br_credit_sender_test_backpressure:d89863ff458b",
+  "suite": "bedrock-rtl",
+  "target": {
+    "form": "s_eventually",
+    "label": "push_valid_deadlock_a",
+    "language": "SVA",
+    "role": "assert",
+    "selection_scope": "source declaration; all elaborated instances",
+    "source_file": "bedrock-rtl/upstream/credit/fpv/br_credit_sender_fpv_monitor.sv",
+    "source_line": 101,
+    "source_variants": [
+      {
+        "form": "s_eventually",
+        "source_line": 101,
+        "text": "`BR_ASSERT(push_valid_deadlock_a, push_valid[fv_flow] |-> s_eventually push_ready[fv_flow])"
+      }
+    ],
+    "text": "`BR_ASSERT(push_valid_deadlock_a, push_valid[fv_flow] |-> s_eventually push_ready[fv_flow])"
+  },
+  "top": "br_credit_sender"
+}

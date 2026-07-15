@@ -1,0 +1,5 @@
+* text=auto eol=lf
+*.pdf -text
+
+# Preserve the pinned upstream blob's original CRLF bytes.
+benchmark/Liveness/caliptra-ecc/upstream/src/ecc/rtl/ecc_pe_final.sv -text

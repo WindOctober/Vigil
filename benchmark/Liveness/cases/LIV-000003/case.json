@@ -1,0 +1,57 @@
+{
+  "assumptions": [],
+  "baseline": {
+    "source": "neuralmc/upstream/NeurIPS25/Experiments/Liveness/1_PWM.py",
+    "status": "published_benchmark_instance",
+    "tools": [
+      "NeuralMC",
+      "nuXmv"
+    ]
+  },
+  "build": {
+    "comparison_tools": [
+      "NeuralMC",
+      "nuXmv"
+    ],
+    "kind": "source_files",
+    "upstream_driver": "neuralmc/upstream/NeurIPS25/Experiments/Liveness/1_PWM.py"
+  },
+  "case_id": "LIV-000003",
+  "configuration": {
+    "family": "PWM",
+    "kind": "published_source_variant",
+    "parameters": {},
+    "property_id": 1,
+    "variant": 12
+  },
+  "design": "PWM_12",
+  "frontend": {
+    "defines": [],
+    "include_dirs": [],
+    "profile": "plain"
+  },
+  "inputs": {
+    "files": [
+      "neuralmc/upstream/Benchmarks/PWM_12.sv",
+      "neuralmc/normalized/property_templates.sv",
+      "cases/LIV-000003/bind.sv"
+    ]
+  },
+  "notes": [],
+  "schema_version": 1,
+  "semantic_key": "neuralmc:PWM_12_spc1",
+  "suite": "neuralmc",
+  "target": {
+    "form": "source_ltl",
+    "label": "liveness_a",
+    "language": "LTL",
+    "natural_language": "GF !p_red",
+    "normalized_sva_file": "neuralmc/normalized/property_templates.sv",
+    "normalized_sva_module": "vigil_neuralmc_pwm_spc1",
+    "role": "assert",
+    "source_file": "neuralmc/upstream/NeurIPS25/Experiments/Liveness/1_PWM.py",
+    "source_line": 16,
+    "text": "LTLSPEC G F Verilog.PWM_TOP.pulse_red = FALSE"
+  },
+  "top": "PWM_TOP"
+}

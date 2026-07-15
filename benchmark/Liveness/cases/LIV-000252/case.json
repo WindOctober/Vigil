@@ -1,0 +1,120 @@
+{
+  "assumptions": [
+    {
+      "form": "other",
+      "label": "legal_timeout_cycles_a",
+      "source_file": "bedrock-rtl/upstream/csr/fpv/br_csr_axil_widget_fpv_monitor.sv",
+      "source_line": 209
+    },
+    {
+      "form": "other",
+      "label": "legal_csr_resp_a",
+      "source_file": "bedrock-rtl/upstream/csr/fpv/br_csr_axil_widget_fpv_monitor.sv",
+      "source_line": 210
+    },
+    {
+      "form": "other",
+      "label": "no_spurious_csr_req_resp_a",
+      "source_file": "bedrock-rtl/upstream/csr/fpv/br_csr_axil_widget_fpv_monitor.sv",
+      "source_line": 211
+    },
+    {
+      "form": "s_eventually",
+      "label": "eventually_csr_req_resp_a",
+      "source_file": "bedrock-rtl/upstream/csr/fpv/br_csr_axil_widget_fpv_monitor.sv",
+      "source_line": 212
+    }
+  ],
+  "baseline": {
+    "source": "bedrock-rtl/upstream/csr/fpv/BUILD.bazel",
+    "status": "upstream_formal_target_configured",
+    "tools": [
+      "jg"
+    ]
+  },
+  "build": {
+    "backend_targets": [
+      {
+        "bazel_target": "//csr/fpv:br_csr_axil_widget_test_suite_jg_rro0_fpv_test",
+        "custom_tcl_body": "//csr/fpv:br_csr_axil_widget_fpv.jg.tcl",
+        "tool": "jg"
+      }
+    ],
+    "dependency_closure": "resolved by the upstream Bazel target",
+    "kind": "bazel"
+  },
+  "case_id": "LIV-000252",
+  "configuration": {
+    "configuration_digest": "8d6f832cca7e",
+    "defines": [
+      "BR_ASSERT_ON",
+      "BR_ENABLE_IMPL_CHECKS",
+      "BR_DISABLE_FINAL_CHECKS",
+      "BR_ENABLE_FPV",
+      "BR_DISABLE_ASSERT_IMM"
+    ],
+    "elaboration_options": [],
+    "generator_name": "br_csr_axil_widget_test_suite",
+    "kind": "bedrock_bazel_formal_target",
+    "package": "//csr/fpv",
+    "parameters": {
+      "RegisterResponseOutputs": "0"
+    },
+    "selection": {
+      "candidate_configurations": 2,
+      "policy": "property-family-lower-medoid-v1",
+      "property_family": {
+        "generator_name": "br_csr_axil_widget_test_suite",
+        "package": "//csr/fpv",
+        "source_file": "bedrock-rtl/upstream/csr/fpv/br_csr_axil_widget_fpv_monitor.sv",
+        "target_label": "no_deadlock_aw_a",
+        "top": "br_csr_axil_widget"
+      },
+      "score": {
+        "complexity_tiebreak": 0.0,
+        "degenerate_dimensions": 0,
+        "distance_from_lower_medoid": 0.0
+      }
+    }
+  },
+  "design": "br_csr_axil_widget_test_suite",
+  "frontend": {
+    "defines": [
+      "BR_ASSERT_ON",
+      "BR_ENABLE_FPV"
+    ],
+    "include_dirs": [],
+    "profile": "bedrock"
+  },
+  "inputs": {
+    "files": [
+      "bedrock-rtl/upstream/csr/fpv/br_csr_axil_widget_fpv_monitor.sv"
+    ]
+  },
+  "notes": [
+    "JG and VC Formal variants with identical elaboration are one case.",
+    "The Bazel target owns the complete RTL and assumption closure.",
+    "Selected as the representative configuration for this BedRock design/property family."
+  ],
+  "schema_version": 1,
+  "semantic_key": "bedrock-rtl:bedrock-rtl/upstream/csr/fpv/br_csr_axil_widget_fpv_monitor.sv:no_deadlock_aw_a://csr/fpv:br_csr_axil_widget_test_suite:8d6f832cca7e",
+  "suite": "bedrock-rtl",
+  "target": {
+    "form": "s_eventually",
+    "label": "no_deadlock_aw_a",
+    "language": "SVA",
+    "role": "assert",
+    "selection_scope": "source declaration; all elaborated instances",
+    "source_file": "bedrock-rtl/upstream/csr/fpv/br_csr_axil_widget_fpv_monitor.sv",
+    "source_line": 216,
+    "source_variants": [
+      {
+        "form": "s_eventually",
+        "source_line": 216,
+        "text": "`BR_ASSERT(no_deadlock_aw_a, axil_awvalid |-> s_eventually csr_req_valid && csr_req_write)"
+      }
+    ],
+    "text": "`BR_ASSERT(no_deadlock_aw_a, axil_awvalid |-> s_eventually csr_req_valid && csr_req_write)"
+  },
+  "top": "br_csr_axil_widget"
+}

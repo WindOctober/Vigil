@@ -1,0 +1,99 @@
+{
+  "assumptions": [
+    {
+      "form": "s_eventually",
+      "label": "FairRelease0_M",
+      "source_file": "avr-liveness/normalized/tree_arb_liveness.sv",
+      "source_line": 18
+    },
+    {
+      "form": "s_eventually",
+      "label": "FairRelease1_M",
+      "source_file": "avr-liveness/normalized/tree_arb_liveness.sv",
+      "source_line": 20
+    },
+    {
+      "form": "s_eventually",
+      "label": "FairRelease2_M",
+      "source_file": "avr-liveness/normalized/tree_arb_liveness.sv",
+      "source_line": 22
+    },
+    {
+      "form": "s_eventually",
+      "label": "FairRelease3_M",
+      "source_file": "avr-liveness/normalized/tree_arb_liveness.sv",
+      "source_line": 24
+    },
+    {
+      "form": "s_eventually",
+      "label": "FairRelease4_M",
+      "source_file": "avr-liveness/normalized/tree_arb_liveness.sv",
+      "source_line": 26
+    },
+    {
+      "form": "s_eventually",
+      "label": "FairRelease5_M",
+      "source_file": "avr-liveness/normalized/tree_arb_liveness.sv",
+      "source_line": 28
+    },
+    {
+      "form": "s_eventually",
+      "label": "FairRelease6_M",
+      "source_file": "avr-liveness/normalized/tree_arb_liveness.sv",
+      "source_line": 30
+    },
+    {
+      "form": "s_eventually",
+      "label": "FairRelease7_M",
+      "source_file": "avr-liveness/normalized/tree_arb_liveness.sv",
+      "source_line": 32
+    }
+  ],
+  "baseline": {
+    "source": "avr-liveness/upstream/tests/opensource/h_TreeArb/main.sv",
+    "status": "pass_with_fairness",
+    "tools": [
+      "legacy_upstream_unspecified"
+    ]
+  },
+  "build": {
+    "comparison_tools": [
+      "legacy_upstream_unspecified"
+    ],
+    "kind": "source_files",
+    "upstream_source": "avr-liveness/upstream/tests/opensource/h_TreeArb/main.sv"
+  },
+  "case_id": "LIV-000411",
+  "configuration": {
+    "kind": "normalized_source",
+    "parameters": {}
+  },
+  "design": "h_TreeArb",
+  "frontend": {
+    "defines": [],
+    "include_dirs": [],
+    "profile": "plain"
+  },
+  "inputs": {
+    "files": [
+      "avr-liveness/normalized/tree_arb_rtl.sv",
+      "avr-liveness/normalized/tree_arb_liveness.sv"
+    ]
+  },
+  "notes": [
+    "Vigil checker explicitly assumes eventual lock release via choice input."
+  ],
+  "schema_version": 1,
+  "semantic_key": "avr-liveness.tree-arb.client0",
+  "suite": "avr-liveness",
+  "target": {
+    "form": "normalized_s_eventually",
+    "label": "NoStarvation0_A",
+    "language": "SVA",
+    "role": "assert",
+    "source_file": "avr-liveness/normalized/tree_arb_liveness.sv",
+    "source_line": 35,
+    "text": "NoStarvation0_A: assert property (@(posedge clk)\n      state0 == REQUESTING |-> s_eventually state0 == LOCKING);"
+  },
+  "top": "main"
+}

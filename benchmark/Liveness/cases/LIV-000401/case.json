@@ -1,0 +1,102 @@
+{
+  "assumptions": [
+    {
+      "form": "other",
+      "label": "ReqStaysHighUntilGranted0_M",
+      "source_file": "opentitan-fpv/upstream/hw/ip/prim/rtl/prim_arbiter_tree.sv",
+      "source_line": 237
+    },
+    {
+      "form": "other",
+      "label": "KStable_M",
+      "source_file": "opentitan-fpv/upstream/hw/ip/prim/rtl/prim_arbiter_tree.sv",
+      "source_line": 251
+    },
+    {
+      "form": "other",
+      "label": "KRange_M",
+      "source_file": "opentitan-fpv/upstream/hw/ip/prim/rtl/prim_arbiter_tree.sv",
+      "source_line": 252
+    },
+    {
+      "form": "other",
+      "label": "ReadyIsStable_M",
+      "source_file": "opentitan-fpv/upstream/hw/ip/prim/rtl/prim_arbiter_tree.sv",
+      "source_line": 255
+    },
+    {
+      "form": "other",
+      "label": "ReqsAreStable_M",
+      "source_file": "opentitan-fpv/upstream/hw/ip/prim/rtl/prim_arbiter_tree.sv",
+      "source_line": 256
+    },
+    {
+      "form": "other",
+      "label": "ReadyStable_M",
+      "source_file": "opentitan-fpv/upstream/hw/ip/prim/rtl/prim_arbiter_tree.sv",
+      "source_line": 257
+    },
+    {
+      "form": "other",
+      "label": "ReqsStable_M",
+      "source_file": "opentitan-fpv/upstream/hw/ip/prim/rtl/prim_arbiter_tree.sv",
+      "source_line": 258
+    },
+    {
+      "form": "other",
+      "label": "ReqStaysHighUntilGranted1_M",
+      "source_file": "opentitan-fpv/upstream/hw/ip/prim/rtl/prim_arbiter_tree.sv",
+      "source_line": 287
+    }
+  ],
+  "baseline": {
+    "source": "opentitan-fpv/upstream/hw/formal",
+    "status": "configured_no_public_result",
+    "tools": [
+      "JasperGold",
+      "VC Formal"
+    ]
+  },
+  "build": {
+    "comparison_tools": [
+      "JasperGold",
+      "VC Formal"
+    ],
+    "core_file": "opentitan-fpv/upstream/hw/ip/prim/fpv/prim_arbiter_tree_fpv.core",
+    "kind": "fusesoc_core"
+  },
+  "case_id": "LIV-000401",
+  "configuration": {
+    "kind": "fusesoc_core_defaults",
+    "parameters": {}
+  },
+  "design": "prim_arbiter_tree",
+  "frontend": {
+    "defines": [],
+    "include_dirs": [
+      "opentitan-fpv/upstream/hw/ip/prim/rtl"
+    ],
+    "profile": "opentitan"
+  },
+  "inputs": {
+    "files": [
+      "opentitan-fpv/upstream/hw/ip/prim/rtl/prim_arbiter_tree.sv"
+    ]
+  },
+  "notes": [
+    "Active source property at Earlgrey-PROD-M6."
+  ],
+  "schema_version": 1,
+  "semantic_key": "opentitan-fpv.prim_arbiter_tree.NoStarvation_A",
+  "suite": "opentitan-fpv",
+  "target": {
+    "form": "strong_unbounded_delay",
+    "label": "NoStarvation_A",
+    "language": "SVA",
+    "role": "assert",
+    "source_file": "opentitan-fpv/upstream/hw/ip/prim/rtl/prim_arbiter_tree.sv",
+    "source_line": 264,
+    "text": "`ASSERT(NoStarvation_A,\n      ReqsAreStable && ReadyIsStable && ready_i && req_i[k] |->\n      strong(##[0:$] gnt_o[k]))"
+  },
+  "top": "prim_arbiter_tree"
+}

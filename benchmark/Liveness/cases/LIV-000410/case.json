@@ -1,0 +1,108 @@
+{
+  "assumptions": [
+    {
+      "form": "other",
+      "label": "respOpcode_M",
+      "source_file": "opentitan-fpv/upstream/hw/ip/tlul/rtl/tlul_assert.sv",
+      "source_line": 258
+    },
+    {
+      "form": "other",
+      "label": "legalDParam_M",
+      "source_file": "opentitan-fpv/upstream/hw/ip/tlul/rtl/tlul_assert.sv",
+      "source_line": 259
+    },
+    {
+      "form": "other",
+      "label": "respSzEqReqSz_M",
+      "source_file": "opentitan-fpv/upstream/hw/ip/tlul/rtl/tlul_assert.sv",
+      "source_line": 260
+    },
+    {
+      "form": "other",
+      "label": "respMustHaveReq_M",
+      "source_file": "opentitan-fpv/upstream/hw/ip/tlul/rtl/tlul_assert.sv",
+      "source_line": 261
+    },
+    {
+      "form": "other",
+      "label": "dDataKnown_M",
+      "source_file": "opentitan-fpv/upstream/hw/ip/tlul/rtl/tlul_assert.sv",
+      "source_line": 262
+    },
+    {
+      "form": "other",
+      "label": "legalAParam_M",
+      "source_file": "opentitan-fpv/upstream/hw/ip/tlul/rtl/tlul_assert.sv",
+      "source_line": 267
+    },
+    {
+      "form": "other",
+      "label": "pendingReqPerSrc_M",
+      "source_file": "opentitan-fpv/upstream/hw/ip/tlul/rtl/tlul_assert.sv",
+      "source_line": 268
+    },
+    {
+      "form": "other",
+      "label": "aDataKnown_M",
+      "source_file": "opentitan-fpv/upstream/hw/ip/tlul/rtl/tlul_assert.sv",
+      "source_line": 269
+    },
+    {
+      "form": "other",
+      "label": "contigMask_M",
+      "source_file": "opentitan-fpv/upstream/hw/ip/tlul/rtl/tlul_assert.sv",
+      "source_line": 270
+    }
+  ],
+  "baseline": {
+    "source": "opentitan-fpv/upstream/hw/formal",
+    "status": "configured_no_public_result",
+    "tools": [
+      "JasperGold",
+      "VC Formal"
+    ]
+  },
+  "build": {
+    "comparison_tools": [
+      "JasperGold",
+      "VC Formal"
+    ],
+    "core_file": "opentitan-fpv/upstream/hw/ip/tlul/common.core",
+    "kind": "fusesoc_core"
+  },
+  "case_id": "LIV-000410",
+  "configuration": {
+    "kind": "fusesoc_core_defaults",
+    "parameters": {}
+  },
+  "design": "tlul_assert",
+  "frontend": {
+    "defines": [],
+    "include_dirs": [
+      "opentitan-fpv/upstream/hw/ip/prim/rtl"
+    ],
+    "profile": "opentitan"
+  },
+  "inputs": {
+    "files": [
+      "opentitan-fpv/upstream/hw/ip/tlul/rtl/tlul_assert.sv"
+    ]
+  },
+  "notes": [
+    "Active source property at Earlgrey-PROD-M6."
+  ],
+  "schema_version": 1,
+  "semantic_key": "opentitan-fpv.tlul_assert.sizeMatchesMaskErr_A",
+  "suite": "opentitan-fpv",
+  "target": {
+    "form": "s_eventually",
+    "label": "sizeMatchesMaskErr_A",
+    "language": "SVA",
+    "role": "assert",
+    "source_file": "opentitan-fpv/upstream/hw/ip/tlul/rtl/tlul_assert.sv",
+    "source_line": 284,
+    "text": "`ASSERT(sizeMatchesMaskErr_A, d_error_pre_S and sizeMatchesMaskErr_S |=>\n            s_eventually (d2h.d_valid && d2h.d_error), , !rst_ni || disable_d_error_sva)"
+  },
+  "top": "tlul_assert"
+}

@@ -1,0 +1,34 @@
+--- upstream/tests/opensource/h_TreeArb/main.sv
++++ normalized/tree_arb_rtl.sv
+@@ -41,15 +41,15 @@
+
+     assign a3[0] = r3[0];	// The root's request is always acknowledged
+
+-    cell C2_0 (clk, r2[0], r2[1], a2[0], a2[1], r3[0], a3[0]);
++    arb_cell C2_0 (clk, r2[0], r2[1], a2[0], a2[1], r3[0], a3[0]);
+
+-    cell C1_0 (clk, r1[0], r1[1], a1[0], a1[1], r2[0], a2[0]);
+-    cell C1_1 (clk, r1[2], r1[3], a1[2], a1[3], r2[1], a2[1]);
++    arb_cell C1_0 (clk, r1[0], r1[1], a1[0], a1[1], r2[0], a2[0]);
++    arb_cell C1_1 (clk, r1[2], r1[3], a1[2], a1[3], r2[1], a2[1]);
+
+-    cell C0_0 (clk, r0[0], r0[1], a0[0], a0[1], r1[0], a1[0]);
+-    cell C0_1 (clk, r0[2], r0[3], a0[2], a0[3], r1[1], a1[1]);
+-    cell C0_2 (clk, r0[4], r0[5], a0[4], a0[5], r1[2], a1[2]);
+-    cell C0_3 (clk, r0[6], r0[7], a0[6], a0[7], r1[3], a1[3]);
++    arb_cell C0_0 (clk, r0[0], r0[1], a0[0], a0[1], r1[0], a1[0]);
++    arb_cell C0_1 (clk, r0[2], r0[3], a0[2], a0[3], r1[1], a1[1]);
++    arb_cell C0_2 (clk, r0[4], r0[5], a0[4], a0[5], r1[2], a1[2]);
++    arb_cell C0_3 (clk, r0[6], r0[7], a0[6], a0[7], r1[3], a1[3]);
+
+     proc P0 (clk, a0[0], r0[0], choice[0], P0_state);
+     proc P1 (clk, a0[1], r0[1], choice[1], P1_state);
+@@ -134,7 +134,7 @@
+
+ //typedef enum {I1, I2, R1, R2, A1, A2} CellState;
+
+-module cell (clk, req1, req2, ack1, ack2, req0, ack0);
++module arb_cell (clk, req1, req2, ack1, ack2, req0, ack0);
+     input  clk;
+     input  ack0, req1, req2;
+     output req0, ack1, ack2;

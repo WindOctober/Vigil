@@ -1,0 +1,129 @@
+{
+  "assumptions": [
+    {
+      "form": "s_eventually",
+      "label": "pop_ready_liveness_a",
+      "source_file": "bedrock-rtl/upstream/cdc/fpv/br_cdc_fifo_basic_fpv_monitor.sv",
+      "source_line": 64
+    },
+    {
+      "form": "other",
+      "label": "push_valid_stable_a",
+      "source_file": "bedrock-rtl/upstream/cdc/fpv/br_cdc_fifo_basic_fpv_monitor.sv",
+      "source_line": 67
+    },
+    {
+      "form": "other",
+      "label": "push_data_stable_a",
+      "source_file": "bedrock-rtl/upstream/cdc/fpv/br_cdc_fifo_basic_fpv_monitor.sv",
+      "source_line": 71
+    },
+    {
+      "form": "other",
+      "label": "no_back_pressure_a",
+      "source_file": "bedrock-rtl/upstream/cdc/fpv/br_cdc_fifo_basic_fpv_monitor.sv",
+      "source_line": 75
+    }
+  ],
+  "baseline": {
+    "source": "bedrock-rtl/upstream/cdc/fpv/BUILD.bazel",
+    "status": "upstream_formal_target_configured",
+    "tools": [
+      "jg"
+    ]
+  },
+  "build": {
+    "backend_targets": [
+      {
+        "bazel_target": "//cdc/fpv:br_cdc_fifo_ctrl_1r1w_test_backpressure_jg_eapds0_eapvs0_ecpb0_w1_fpv_test",
+        "custom_tcl_body": "//cdc/fpv:br_cdc_fifo_ctrl_1r1w_fpv.jg.tcl",
+        "tool": "jg"
+      }
+    ],
+    "dependency_closure": "resolved by the upstream Bazel target",
+    "kind": "bazel"
+  },
+  "case_id": "LIV-000231",
+  "configuration": {
+    "configuration_digest": "48fc89a28e59",
+    "defines": [
+      "BR_ASSERT_ON",
+      "BR_ENABLE_IMPL_CHECKS",
+      "BR_DISABLE_FINAL_CHECKS",
+      "BR_ENABLE_FPV",
+      "BR_DISABLE_ASSERT_IMM"
+    ],
+    "elaboration_options": [],
+    "generator_name": "br_cdc_fifo_ctrl_1r1w_test_backpressure",
+    "kind": "bedrock_bazel_formal_target",
+    "package": "//cdc/fpv",
+    "parameters": {
+      "EnableAssertPushDataStability": "0",
+      "EnableAssertPushValidStability": "0",
+      "EnableCoverPushBackpressure": "0",
+      "Width": "1"
+    },
+    "selection": {
+      "candidate_configurations": 4,
+      "policy": "property-family-lower-medoid-v1",
+      "property_family": {
+        "generator_name": "br_cdc_fifo_ctrl_1r1w_test_backpressure",
+        "package": "//cdc/fpv",
+        "source_file": "bedrock-rtl/upstream/cdc/fpv/br_cdc_fifo_basic_fpv_monitor.sv",
+        "target_label": "no_deadlock_pop_a",
+        "top": "br_cdc_fifo_ctrl_1r1w_fpv_monitor"
+      },
+      "score": {
+        "complexity_tiebreak": 0.0,
+        "degenerate_dimensions": 0,
+        "distance_from_lower_medoid": 0.0
+      }
+    }
+  },
+  "design": "br_cdc_fifo_ctrl_1r1w_test_backpressure",
+  "frontend": {
+    "defines": [
+      "BR_ASSERT_ON",
+      "BR_ENABLE_FPV"
+    ],
+    "include_dirs": [],
+    "profile": "bedrock"
+  },
+  "inputs": {
+    "files": [
+      "bedrock-rtl/upstream/cdc/fpv/br_cdc_fifo_basic_fpv_monitor.sv"
+    ]
+  },
+  "notes": [
+    "JG and VC Formal variants with identical elaboration are one case.",
+    "The Bazel target owns the complete RTL and assumption closure.",
+    "Mutually exclusive generate branches reuse this assertion label; all declaration sites are recorded in target.source_variants.",
+    "Selected as the representative configuration for this BedRock design/property family."
+  ],
+  "schema_version": 1,
+  "semantic_key": "bedrock-rtl:bedrock-rtl/upstream/cdc/fpv/br_cdc_fifo_basic_fpv_monitor.sv:no_deadlock_pop_a://cdc/fpv:br_cdc_fifo_ctrl_1r1w_test_backpressure:48fc89a28e59",
+  "suite": "bedrock-rtl",
+  "target": {
+    "form": "s_eventually",
+    "label": "no_deadlock_pop_a",
+    "language": "SVA",
+    "role": "assert",
+    "selection_scope": "source declaration; all elaborated instances",
+    "source_file": "bedrock-rtl/upstream/cdc/fpv/br_cdc_fifo_basic_fpv_monitor.sv",
+    "source_line": 208,
+    "source_variants": [
+      {
+        "form": "s_eventually",
+        "source_line": 208,
+        "text": "`BR_ASSERT(no_deadlock_pop_a, push_valid |-> s_eventually pop_valid)"
+      },
+      {
+        "form": "s_eventually",
+        "source_line": 210,
+        "text": "`BR_ASSERT(no_deadlock_pop_a, push_vr |-> s_eventually pop_valid)"
+      }
+    ],
+    "text": "`BR_ASSERT(no_deadlock_pop_a, push_valid |-> s_eventually pop_valid)"
+  },
+  "top": "br_cdc_fifo_ctrl_1r1w_fpv_monitor"
+}

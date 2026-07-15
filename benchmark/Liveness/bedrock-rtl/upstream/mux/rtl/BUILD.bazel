@@ -1,0 +1,239 @@
+# SPDX-License-Identifier: Apache-2.0
+
+load("@rules_hdl//verilog:providers.bzl", "verilog_library")
+load("//bazel:br_verilog.bzl", "br_verilog_elab_and_lint_test_suite", "br_verilog_synth_suite")
+
+package(default_visibility = ["//visibility:public"])
+
+verilog_library(
+    name = "br_mux_onehot",
+    srcs = ["br_mux_onehot.sv"],
+    deps = [
+        "//macros:br_asserts_internal",
+        "//macros:br_unused",
+    ],
+)
+
+br_verilog_elab_and_lint_test_suite(
+    name = "br_mux_onehot_test_suite",
+    params = {
+        "NumSymbolsIn": [
+            "1",
+            "2",
+            "3",
+            "4",
+        ],
+        "SymbolWidth": [
+            "1",
+            "5",
+            "8",
+        ],
+    },
+    deps = [":br_mux_onehot"],
+)
+
+br_verilog_elab_and_lint_test_suite(
+    name = "br_mux_onehot_test_suite_no_assert_select_onehot",
+    params = {
+        "EnableAssertSelectOnehot": [
+            "0",
+        ],
+        "NumSymbolsIn": [
+            "2",
+            "3",
+        ],
+    },
+    deps = [":br_mux_onehot"],
+)
+
+verilog_library(
+    name = "br_mux_bin",
+    srcs = ["br_mux_bin.sv"],
+    deps = [
+        "//macros:br_asserts_internal",
+        "//macros:br_unused",
+        "//pkg:br_math_pkg",
+    ],
+)
+
+br_verilog_elab_and_lint_test_suite(
+    name = "br_mux_bin_test_suite",
+    params = {
+        "NumSymbolsIn": [
+            "1",
+            "2",
+            "3",
+            "4",
+        ],
+        "SymbolWidth": [
+            "1",
+            "5",
+            "8",
+        ],
+    },
+    deps = [":br_mux_bin"],
+)
+
+verilog_library(
+    name = "br_mux_bin_structured_gates",
+    srcs = ["br_mux_bin_structured_gates.sv"],
+    deps = [
+        "//macros:br_asserts_internal",
+        "//macros:br_unused",
+        "//pkg:br_math_pkg",
+    ],
+)
+
+br_verilog_elab_and_lint_test_suite(
+    name = "br_mux_bin_structured_gates_test_suite",
+    params = {
+        "NumSymbolsIn": [
+            "1",
+            "2",
+            "4",
+            "5",
+            "6",
+            "7",
+            "9",
+            "10",
+            "13",
+            "14",
+        ],
+        "SymbolWidth": [
+            "2",
+        ],
+    },
+    top = "br_mux_bin_structured_gates",
+    deps = [
+        ":br_mux_bin_structured_gates",
+        "//gate/rtl:br_gate_mock",
+        "//pkg:br_math_pkg",
+    ],
+)
+
+br_verilog_synth_suite(
+    name = "br_mux_bin_structured_gates_ppa",
+    params = {
+        "NumSymbolsIn": [
+            "4",
+            "16",
+        ],
+        "SymbolWidth": [
+            "8",
+            "32",
+        ],
+    },
+    top = "br_mux_bin_structured_gates",
+    deps = [":br_mux_bin_structured_gates"],
+)
+
+verilog_library(
+    name = "br_mux_bin_structured_gates_mock",
+    srcs = ["br_mux_bin_structured_gates_mock.sv"],
+    deps = [
+        ":br_mux_bin",
+        "//pkg:br_math_pkg",
+    ],
+)
+
+br_verilog_elab_and_lint_test_suite(
+    name = "br_mux_bin_structured_gates_mock_test_suite",
+    params = {
+        "NumSymbolsIn": [
+            "1",
+            "2",
+            "4",
+            "5",
+            "6",
+            "7",
+            "9",
+            "10",
+            "13",
+            "14",
+        ],
+        "SymbolWidth": [
+            "2",
+        ],
+    },
+    top = "br_mux_bin_structured_gates",
+    deps = [":br_mux_bin_structured_gates_mock"],
+)
+
+verilog_library(
+    name = "br_mux_bin_array",
+    srcs = ["br_mux_bin_array.sv"],
+    deps = [
+        ":br_mux_bin",
+        "//macros:br_asserts_internal",
+        "//pkg:br_math_pkg",
+    ],
+)
+
+br_verilog_elab_and_lint_test_suite(
+    name = "br_mux_bin_array_test_suite",
+    params = {
+        "NumSymbolsIn": [
+            "1",
+            "2",
+            "3",
+            "4",
+        ],
+        "SymbolWidth": [
+            "1",
+            "5",
+            "8",
+        ],
+        "NumSymbolsOut": [
+            "1",
+            "2",
+            "3",
+        ],
+    },
+    deps = [":br_mux_bin_array"],
+)
+
+br_verilog_synth_suite(
+    name = "br_mux_bin_ppa",
+    params = {
+        "NumSymbolsIn": [
+            "4",
+            "16",
+        ],
+        "SymbolWidth": [
+            "8",
+            "32",
+        ],
+    },
+    deps = [":br_mux_bin"],
+)
+
+br_verilog_synth_suite(
+    name = "br_mux_bin_array_ppa",
+    params = {
+        "NumSymbolsIn": [
+            "4",
+            "16",
+        ],
+        "NumSymbolsOut": [
+            "2",
+            "4",
+        ],
+        "SymbolWidth": ["32"],
+    },
+    deps = [":br_mux_bin_array"],
+)
+
+br_verilog_synth_suite(
+    name = "br_mux_onehot_ppa",
+    params = {
+        "NumSymbolsIn": [
+            "4",
+            "16",
+        ],
+        "SymbolWidth": [
+            "8",
+            "32",
+        ],
+    },
+    deps = [":br_mux_onehot"],
+)

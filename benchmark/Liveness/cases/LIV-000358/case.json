@@ -1,0 +1,97 @@
+{
+  "assumptions": [
+    {
+      "form": "other",
+      "label": "am__itlb_iface_transid_sample_no_overflow",
+      "source_file": "autosva/normalized/ft_ptw/ptw_prop.sv",
+      "source_line": 114
+    },
+    {
+      "form": "other",
+      "label": "am__itlb_iface_transid_stability",
+      "source_file": "autosva/normalized/ft_ptw/ptw_prop.sv",
+      "source_line": 123
+    },
+    {
+      "form": "s_eventually",
+      "label": "am__ptw_req_fairness",
+      "source_file": "autosva/normalized/ft_ptw/ptw_prop.sv",
+      "source_line": 168
+    },
+    {
+      "form": "other",
+      "label": "am__ptw_req1",
+      "source_file": "autosva/normalized/ft_ptw/ptw_prop.sv",
+      "source_line": 171
+    },
+    {
+      "form": "s_eventually",
+      "label": "am__ptw_req2",
+      "source_file": "autosva/normalized/ft_ptw/ptw_prop.sv",
+      "source_line": 172
+    },
+    {
+      "form": "other",
+      "label": "am__dtlb_iface_transid_sample_no_overflow",
+      "source_file": "autosva/normalized/ft_ptw/ptw_prop.sv",
+      "source_line": 194
+    },
+    {
+      "form": "other",
+      "label": "am__dtlb_iface_transid_stability",
+      "source_file": "autosva/normalized/ft_ptw/ptw_prop.sv",
+      "source_line": 203
+    }
+  ],
+  "baseline": {
+    "source": "https://arxiv.org/abs/2104.04003",
+    "status": "paper_suite_level_only",
+    "tools": [
+      "JasperGold"
+    ]
+  },
+  "build": {
+    "comparison_tools": [
+      "JasperGold"
+    ],
+    "kind": "source_files",
+    "upstream_files_vc": "autosva/upstream/ft_ptw/files.vc"
+  },
+  "case_id": "LIV-000358",
+  "configuration": {
+    "kind": "autosva_generated_monitor",
+    "parameters": {
+      "ASSERT_INPUTS": 0
+    }
+  },
+  "design": "ptw",
+  "frontend": {
+    "defines": [],
+    "include_dirs": [],
+    "profile": "plain"
+  },
+  "inputs": {
+    "files": [
+      "autosva-cva6/upstream/src/ptw.sv",
+      "autosva/normalized/ft_ptw/ptw_prop.sv",
+      "cases/LIV-000358/bind.sv"
+    ]
+  },
+  "notes": [
+    "PTW generated monitor was activated from the upstream block comment.",
+    "The invalid 0'b0 literal was normalized to 1'b0 for IEEE parsing."
+  ],
+  "schema_version": 1,
+  "semantic_key": "autosva:ptw:as__itlb_iface_transid_eventual_response",
+  "suite": "autosva",
+  "target": {
+    "form": "s_eventually",
+    "label": "as__itlb_iface_transid_eventual_response",
+    "language": "SVA",
+    "role": "assert",
+    "source_file": "autosva/normalized/ft_ptw/ptw_prop.sv",
+    "source_line": 129,
+    "text": "as__itlb_iface_transid_eventual_response: assert property (|itlb_iface_transid_sampled |-> s_eventually(itlb_update_val));"
+  },
+  "top": "ptw"
+}

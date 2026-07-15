@@ -1,0 +1,205 @@
+{
+  "assumptions": [
+    {
+      "form": "other",
+      "label": "counter_nonreachable_values",
+      "source_file": "caliptra-ecc/upstream/src/ecc/formal/properties/fv_ecc_pm_ctrl_abstract.sv",
+      "source_line": 262
+    },
+    {
+      "form": "other",
+      "label": "counter_keygen_a_assume",
+      "source_file": "caliptra-ecc/upstream/src/ecc/formal/properties/fv_ecc_pm_ctrl_abstract.sv",
+      "source_line": 272
+    },
+    {
+      "form": "other",
+      "label": "counter_keygen_b_assume",
+      "source_file": "caliptra-ecc/upstream/src/ecc/formal/properties/fv_ecc_pm_ctrl_abstract.sv",
+      "source_line": 273
+    },
+    {
+      "form": "other",
+      "label": "counter_nonreachable_values_in_sign",
+      "source_file": "caliptra-ecc/upstream/src/ecc/formal/properties/fv_ecc_pm_ctrl_abstract.sv",
+      "source_line": 368
+    },
+    {
+      "form": "other",
+      "label": "counter_sign_a_assume",
+      "source_file": "caliptra-ecc/upstream/src/ecc/formal/properties/fv_ecc_pm_ctrl_abstract.sv",
+      "source_line": 382
+    },
+    {
+      "form": "other",
+      "label": "counter_sign_b_assume",
+      "source_file": "caliptra-ecc/upstream/src/ecc/formal/properties/fv_ecc_pm_ctrl_abstract.sv",
+      "source_line": 383
+    },
+    {
+      "form": "other",
+      "label": "counter_ver_p0_a_assume",
+      "source_file": "caliptra-ecc/upstream/src/ecc/formal/properties/fv_ecc_pm_ctrl_abstract.sv",
+      "source_line": 483
+    },
+    {
+      "form": "other",
+      "label": "counter_ver_p0_a_1_assume",
+      "source_file": "caliptra-ecc/upstream/src/ecc/formal/properties/fv_ecc_pm_ctrl_abstract.sv",
+      "source_line": 484
+    },
+    {
+      "form": "other",
+      "label": "counter_ver_p0_b_assume",
+      "source_file": "caliptra-ecc/upstream/src/ecc/formal/properties/fv_ecc_pm_ctrl_abstract.sv",
+      "source_line": 485
+    },
+    {
+      "form": "other",
+      "label": "counter_ver_p0_b_1_assume",
+      "source_file": "caliptra-ecc/upstream/src/ecc/formal/properties/fv_ecc_pm_ctrl_abstract.sv",
+      "source_line": 486
+    },
+    {
+      "form": "other",
+      "label": "counter_ver_p0_c_assume",
+      "source_file": "caliptra-ecc/upstream/src/ecc/formal/properties/fv_ecc_pm_ctrl_abstract.sv",
+      "source_line": 487
+    },
+    {
+      "form": "other",
+      "label": "counter_ver_p0_c_1_assume",
+      "source_file": "caliptra-ecc/upstream/src/ecc/formal/properties/fv_ecc_pm_ctrl_abstract.sv",
+      "source_line": 488
+    },
+    {
+      "form": "other",
+      "label": "counter_nonreachable_values_in_ver_p1",
+      "source_file": "caliptra-ecc/upstream/src/ecc/formal/properties/fv_ecc_pm_ctrl_abstract.sv",
+      "source_line": 589
+    },
+    {
+      "form": "other",
+      "label": "counter_ver_p1_a_assume",
+      "source_file": "caliptra-ecc/upstream/src/ecc/formal/properties/fv_ecc_pm_ctrl_abstract.sv",
+      "source_line": 598
+    },
+    {
+      "form": "other",
+      "label": "counter_ver_p1_b_assume",
+      "source_file": "caliptra-ecc/upstream/src/ecc/formal/properties/fv_ecc_pm_ctrl_abstract.sv",
+      "source_line": 599
+    },
+    {
+      "form": "other",
+      "label": "counter_nonreachable_values_in_ver_p2",
+      "source_file": "caliptra-ecc/upstream/src/ecc/formal/properties/fv_ecc_pm_ctrl_abstract.sv",
+      "source_line": 701
+    },
+    {
+      "form": "other",
+      "label": "counter_ver_p2_a_assume",
+      "source_file": "caliptra-ecc/upstream/src/ecc/formal/properties/fv_ecc_pm_ctrl_abstract.sv",
+      "source_line": 711
+    },
+    {
+      "form": "other",
+      "label": "counter_ver_p2_a_1_assume",
+      "source_file": "caliptra-ecc/upstream/src/ecc/formal/properties/fv_ecc_pm_ctrl_abstract.sv",
+      "source_line": 712
+    },
+    {
+      "form": "other",
+      "label": "counter_ver_p2_b_assume",
+      "source_file": "caliptra-ecc/upstream/src/ecc/formal/properties/fv_ecc_pm_ctrl_abstract.sv",
+      "source_line": 714
+    },
+    {
+      "form": "other",
+      "label": "counter_ver_p2_b_1_assume",
+      "source_file": "caliptra-ecc/upstream/src/ecc/formal/properties/fv_ecc_pm_ctrl_abstract.sv",
+      "source_line": 715
+    },
+    {
+      "form": "other",
+      "label": "counter_ver_p2_c_assume",
+      "source_file": "caliptra-ecc/upstream/src/ecc/formal/properties/fv_ecc_pm_ctrl_abstract.sv",
+      "source_line": 717
+    },
+    {
+      "form": "other",
+      "label": "counter_ver_p2_c_1_assume",
+      "source_file": "caliptra-ecc/upstream/src/ecc/formal/properties/fv_ecc_pm_ctrl_abstract.sv",
+      "source_line": 718
+    },
+    {
+      "form": "other",
+      "label": "counter_ver_p2_d_assume",
+      "source_file": "caliptra-ecc/upstream/src/ecc/formal/properties/fv_ecc_pm_ctrl_abstract.sv",
+      "source_line": 720
+    },
+    {
+      "form": "other",
+      "label": "counter_ver_p2_d_1_assume",
+      "source_file": "caliptra-ecc/upstream/src/ecc/formal/properties/fv_ecc_pm_ctrl_abstract.sv",
+      "source_line": 721
+    },
+    {
+      "form": "other",
+      "label": "stable_digit_during_ladder",
+      "source_file": "caliptra-ecc/upstream/src/ecc/formal/properties/fv_ecc_pm_ctrl_abstract.sv",
+      "source_line": 934
+    }
+  ],
+  "baseline": {
+    "source": "caliptra-ecc/upstream/src/ecc/formal/fv_ecc_block_overview.pdf",
+    "status": "no_convergence",
+    "tools": [
+      "commercial_formal_unspecified"
+    ]
+  },
+  "build": {
+    "comparison_tools": [
+      "commercial_formal_unspecified"
+    ],
+    "compile_manifest": "caliptra-ecc/upstream/src/ecc/config/compile.yml",
+    "kind": "caliptra_compile_manifest"
+  },
+  "case_id": "LIV-000380",
+  "configuration": {
+    "kind": "source_defaults",
+    "parameters": {}
+  },
+  "design": "ecc-pm-ctrl",
+  "frontend": {
+    "defines": [],
+    "files": [
+      "caliptra-ecc/upstream/src/ecc/formal/properties/fv_ecc_pm_ctrl_abstract.sv"
+    ],
+    "include_dirs": [],
+    "profile": "plain",
+    "scope": "property and constraint syntax; compile.yml owns RTL closure"
+  },
+  "inputs": {
+    "files": [
+      "caliptra-ecc/upstream/src/ecc/rtl/ecc_pm_ctrl.sv",
+      "caliptra-ecc/upstream/src/ecc/formal/properties/fv_ecc_pm_ctrl_abstract.sv"
+    ]
+  },
+  "notes": [
+    "Published block-level result; no_convergence is not a counterexample."
+  ],
+  "schema_version": 1,
+  "semantic_key": "caliptra-ecc.ecc-pm-ctrl.counter_sign_a_liveness_a",
+  "suite": "caliptra-ecc",
+  "target": {
+    "form": "s_eventually",
+    "label": "counter_sign_a_liveness_a",
+    "language": "SVA",
+    "role": "assert",
+    "source_file": "caliptra-ecc/upstream/src/ecc/formal/properties/fv_ecc_pm_ctrl_abstract.sv",
+    "source_line": 404,
+    "text": "counter_sign_a_liveness_a: assert property(disable iff(!rst_n) liveness_p(SIGN_CMD,triggered_counter_sign_a));"
+  },
+  "top": "ecc_pm_ctrl"
+}

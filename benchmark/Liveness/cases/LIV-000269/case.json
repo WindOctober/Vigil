@@ -1,0 +1,154 @@
+{
+  "assumptions": [
+    {
+      "form": "other",
+      "label": "constant_d_a",
+      "source_file": "bedrock-rtl/upstream/csr/fpv/br_csr_demux_fpv_monitor.sv",
+      "source_line": 199
+    },
+    {
+      "form": "other",
+      "label": "only_one_outstanding_req_upstream_a",
+      "source_file": "bedrock-rtl/upstream/csr/fpv/br_csr_demux_fpv_monitor.sv",
+      "source_line": 202
+    },
+    {
+      "form": "other",
+      "label": "addr_base_stable_until_req_forwarded_a",
+      "source_file": "bedrock-rtl/upstream/csr/fpv/br_csr_demux_fpv_monitor.sv",
+      "source_line": 208
+    },
+    {
+      "form": "other",
+      "label": "legal_addr_range_a",
+      "source_file": "bedrock-rtl/upstream/csr/fpv/br_csr_demux_fpv_monitor.sv",
+      "source_line": 214
+    },
+    {
+      "form": "other",
+      "label": "addr_size_power_of_two_a",
+      "source_file": "bedrock-rtl/upstream/csr/fpv/br_csr_demux_fpv_monitor.sv",
+      "source_line": 220
+    },
+    {
+      "form": "other",
+      "label": "addr_base_aligned_a",
+      "source_file": "bedrock-rtl/upstream/csr/fpv/br_csr_demux_fpv_monitor.sv",
+      "source_line": 223
+    },
+    {
+      "form": "other",
+      "label": "addr_mask_preserves_offsets_a",
+      "source_file": "bedrock-rtl/upstream/csr/fpv/br_csr_demux_fpv_monitor.sv",
+      "source_line": 228
+    },
+    {
+      "form": "other",
+      "label": "no_spurious_downstream_resp_a",
+      "source_file": "bedrock-rtl/upstream/csr/fpv/br_csr_demux_fpv_monitor.sv",
+      "source_line": 236
+    },
+    {
+      "form": "other",
+      "label": "no_overlapping_addr_a",
+      "source_file": "bedrock-rtl/upstream/csr/fpv/br_csr_demux_fpv_monitor.sv",
+      "source_line": 243
+    }
+  ],
+  "baseline": {
+    "source": "bedrock-rtl/upstream/csr/fpv/BUILD.bazel",
+    "status": "upstream_formal_target_configured",
+    "tools": [
+      "jg"
+    ]
+  },
+  "build": {
+    "backend_targets": [
+      {
+        "bazel_target": "//csr/fpv:br_csr_demux_num_downstream3_jg_hdd0_fpv_test",
+        "custom_tcl_body": "",
+        "tool": "jg"
+      }
+    ],
+    "dependency_closure": "resolved by the upstream Bazel target",
+    "kind": "bazel"
+  },
+  "case_id": "LIV-000269",
+  "configuration": {
+    "configuration_digest": "353ef7803124",
+    "defines": [
+      "BR_ASSERT_ON",
+      "BR_ENABLE_IMPL_CHECKS",
+      "BR_DISABLE_FINAL_CHECKS",
+      "BR_ENABLE_FPV",
+      "BR_DISABLE_ASSERT_IMM"
+    ],
+    "elaboration_options": [
+      "-parameter AddrWidth 5",
+      "-parameter NumDownstreams 3",
+      "-parameter NumRetimeStages '\"'\"'{6,4,2}"
+    ],
+    "generator_name": "br_csr_demux_num_downstream3",
+    "kind": "bedrock_bazel_formal_target",
+    "package": "//csr/fpv",
+    "parameters": {
+      "HasDefaultDownstream": "0"
+    },
+    "selection": {
+      "candidate_configurations": 2,
+      "policy": "property-family-lower-medoid-v1",
+      "property_family": {
+        "generator_name": "br_csr_demux_num_downstream3",
+        "package": "//csr/fpv",
+        "source_file": "bedrock-rtl/upstream/csr/fpv/br_csr_demux_fpv_monitor.sv",
+        "target_label": "no_deadlock_upstream_resp_a",
+        "top": "br_csr_demux"
+      },
+      "score": {
+        "complexity_tiebreak": 0.0,
+        "degenerate_dimensions": 0,
+        "distance_from_lower_medoid": 0.0
+      }
+    }
+  },
+  "design": "br_csr_demux_num_downstream3",
+  "frontend": {
+    "defines": [
+      "BR_ASSERT_ON",
+      "BR_ENABLE_FPV"
+    ],
+    "include_dirs": [],
+    "profile": "bedrock"
+  },
+  "inputs": {
+    "files": [
+      "bedrock-rtl/upstream/csr/fpv/br_csr_demux_fpv_monitor.sv"
+    ]
+  },
+  "notes": [
+    "JG and VC Formal variants with identical elaboration are one case.",
+    "The Bazel target owns the complete RTL and assumption closure.",
+    "Selected as the representative configuration for this BedRock design/property family."
+  ],
+  "schema_version": 1,
+  "semantic_key": "bedrock-rtl:bedrock-rtl/upstream/csr/fpv/br_csr_demux_fpv_monitor.sv:no_deadlock_upstream_resp_a://csr/fpv:br_csr_demux_num_downstream3:353ef7803124",
+  "suite": "bedrock-rtl",
+  "target": {
+    "form": "s_eventually",
+    "label": "no_deadlock_upstream_resp_a",
+    "language": "SVA",
+    "role": "assert",
+    "selection_scope": "source declaration; all elaborated instances",
+    "source_file": "bedrock-rtl/upstream/csr/fpv/br_csr_demux_fpv_monitor.sv",
+    "source_line": 345,
+    "source_variants": [
+      {
+        "form": "s_eventually",
+        "source_line": 345,
+        "text": "`BR_ASSERT(no_deadlock_upstream_resp_a,\n             fv_downstream_resp_valid |-> s_eventually upstream_resp_valid)"
+      }
+    ],
+    "text": "`BR_ASSERT(no_deadlock_upstream_resp_a,\n             fv_downstream_resp_valid |-> s_eventually upstream_resp_valid)"
+  },
+  "top": "br_csr_demux"
+}

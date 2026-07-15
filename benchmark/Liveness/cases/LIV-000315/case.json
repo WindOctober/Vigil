@@ -1,0 +1,147 @@
+{
+  "assumptions": [
+    {
+      "form": "other",
+      "label": "fv_fifo_id_a",
+      "source_file": "bedrock-rtl/upstream/fifo/fpv/br_fifo_shared_dynamic/br_fifo_shared_dynamic_basic_fpv_monitor.sv",
+      "source_line": 49
+    },
+    {
+      "form": "other",
+      "label": "fv_wr_prt_a",
+      "source_file": "bedrock-rtl/upstream/fifo/fpv/br_fifo_shared_dynamic/br_fifo_shared_dynamic_basic_fpv_monitor.sv",
+      "source_line": 50
+    },
+    {
+      "form": "other",
+      "label": "push_fifo_id_legal_a",
+      "source_file": "bedrock-rtl/upstream/fifo/fpv/br_fifo_shared_dynamic/br_fifo_shared_dynamic_basic_fpv_monitor.sv",
+      "source_line": 62
+    },
+    {
+      "form": "other",
+      "label": "push_valid_stable_a",
+      "source_file": "bedrock-rtl/upstream/fifo/fpv/br_fifo_shared_dynamic/br_fifo_shared_dynamic_basic_fpv_monitor.sv",
+      "source_line": 65
+    },
+    {
+      "form": "other",
+      "label": "push_data_stable_a",
+      "source_file": "bedrock-rtl/upstream/fifo/fpv/br_fifo_shared_dynamic/br_fifo_shared_dynamic_basic_fpv_monitor.sv",
+      "source_line": 68
+    },
+    {
+      "form": "other",
+      "label": "no_backpressure_a",
+      "source_file": "bedrock-rtl/upstream/fifo/fpv/br_fifo_shared_dynamic/br_fifo_shared_dynamic_basic_fpv_monitor.sv",
+      "source_line": 73
+    },
+    {
+      "form": "other",
+      "label": "pop_ready_hold_a",
+      "source_file": "bedrock-rtl/upstream/fifo/fpv/br_fifo_shared_dynamic/br_fifo_shared_dynamic_basic_fpv_monitor.sv",
+      "source_line": 79
+    },
+    {
+      "form": "s_eventually",
+      "label": "pop_ready_liveness_a",
+      "source_file": "bedrock-rtl/upstream/fifo/fpv/br_fifo_shared_dynamic/br_fifo_shared_dynamic_basic_fpv_monitor.sv",
+      "source_line": 86
+    }
+  ],
+  "baseline": {
+    "source": "bedrock-rtl/upstream/fifo/fpv/br_fifo_shared_dynamic/BUILD.bazel",
+    "status": "upstream_formal_target_configured",
+    "tools": [
+      "jg"
+    ]
+  },
+  "build": {
+    "backend_targets": [
+      {
+        "bazel_target": "//fifo/fpv/br_fifo_shared_dynamic:br_fifo_shared_dynamic_ctrl_push_credit_test_ports_jg_d5_nf2_nrp2_nwp2_fpv_test",
+        "custom_tcl_body": "//fifo/fpv/br_fifo_shared_dynamic:br_fifo_shared_dynamic_ctrl_push_credit_fpv.jg.tcl",
+        "tool": "jg"
+      }
+    ],
+    "dependency_closure": "resolved by the upstream Bazel target",
+    "kind": "bazel"
+  },
+  "case_id": "LIV-000315",
+  "configuration": {
+    "configuration_digest": "aaed5a61f88a",
+    "defines": [
+      "BR_ASSERT_ON",
+      "BR_ENABLE_IMPL_CHECKS",
+      "BR_DISABLE_FINAL_CHECKS",
+      "BR_ENABLE_FPV",
+      "BR_DISABLE_ASSERT_IMM"
+    ],
+    "elaboration_options": [],
+    "generator_name": "br_fifo_shared_dynamic_ctrl_push_credit_test_ports",
+    "kind": "bedrock_bazel_formal_target",
+    "package": "//fifo/fpv/br_fifo_shared_dynamic",
+    "parameters": {
+      "Depth": "5",
+      "NumFifos": "2",
+      "NumReadPorts": "2",
+      "NumWritePorts": "2"
+    },
+    "selection": {
+      "candidate_configurations": 12,
+      "policy": "property-family-lower-medoid-v1",
+      "property_family": {
+        "generator_name": "br_fifo_shared_dynamic_ctrl_push_credit_test_ports",
+        "package": "//fifo/fpv/br_fifo_shared_dynamic",
+        "source_file": "bedrock-rtl/upstream/fifo/fpv/br_fifo_shared_dynamic/br_fifo_shared_dynamic_basic_fpv_monitor.sv",
+        "target_label": "no_deadlock_pop_a",
+        "top": "br_fifo_shared_dynamic_ctrl_push_credit"
+      },
+      "score": {
+        "complexity_tiebreak": 3.0,
+        "degenerate_dimensions": 0,
+        "distance_from_lower_medoid": 1.0
+      }
+    }
+  },
+  "design": "br_fifo_shared_dynamic_ctrl_push_credit_test_ports",
+  "frontend": {
+    "defines": [
+      "BR_ASSERT_ON",
+      "BR_ENABLE_FPV"
+    ],
+    "include_dirs": [],
+    "profile": "bedrock"
+  },
+  "inputs": {
+    "files": [
+      "bedrock-rtl/upstream/fifo/fpv/br_fifo_shared_dynamic/br_fifo_shared_dynamic_basic_fpv_monitor.sv"
+    ]
+  },
+  "notes": [
+    "JG and VC Formal variants with identical elaboration are one case.",
+    "The Bazel target owns the complete RTL and assumption closure.",
+    "Selected as the representative configuration for this BedRock design/property family."
+  ],
+  "schema_version": 1,
+  "semantic_key": "bedrock-rtl:bedrock-rtl/upstream/fifo/fpv/br_fifo_shared_dynamic/br_fifo_shared_dynamic_basic_fpv_monitor.sv:no_deadlock_pop_a://fifo/fpv/br_fifo_shared_dynamic:br_fifo_shared_dynamic_ctrl_push_credit_test_ports:aaed5a61f88a",
+  "suite": "bedrock-rtl",
+  "target": {
+    "form": "s_eventually",
+    "label": "no_deadlock_pop_a",
+    "language": "SVA",
+    "role": "assert",
+    "selection_scope": "source declaration; all elaborated instances",
+    "source_file": "bedrock-rtl/upstream/fifo/fpv/br_fifo_shared_dynamic/br_fifo_shared_dynamic_basic_fpv_monitor.sv",
+    "source_line": 88,
+    "source_variants": [
+      {
+        "form": "s_eventually",
+        "source_line": 88,
+        "text": "`BR_ASSERT(no_deadlock_pop_a, fv_push_vr[fv_wr_port] |-> s_eventually pop_valid[fv_fifo_id])"
+      }
+    ],
+    "text": "`BR_ASSERT(no_deadlock_pop_a, fv_push_vr[fv_wr_port] |-> s_eventually pop_valid[fv_fifo_id])"
+  },
+  "top": "br_fifo_shared_dynamic_ctrl_push_credit"
+}

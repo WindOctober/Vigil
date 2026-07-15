@@ -1,0 +1,55 @@
+# Local tool builds
+/tools/slang-src/
+/tools/slang-v*/
+
+# Rust/build outputs for future local tooling
+/target/
+
+# Native build trees accidentally created in the repository
+/build/
+/cmake-build-*/
+/CMakeFiles/
+/CMakeCache.txt
+**/bazel-bin
+**/bazel-out
+**/bazel-testlogs
+**/bazel-Vigil
+**/bazel-upstream
+
+# direnv cache
+/.direnv/
+
+# Local secrets; keep the declarative direnv setup and examples tracked
+.env
+.env.*
+!.env.example
+
+# Generated verification outputs
+/artifacts/
+/audits/
+/var/
+/runs/
+/out/
+/tmp/
+
+# Python caches from benchmark maintenance tooling
+**/__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Editor and operating-system state
+/.idea/
+/.vscode/
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+*~
+
+# Local coverage and profiling output
+/.coverage
+/coverage/
+/htmlcov/
+*.profraw

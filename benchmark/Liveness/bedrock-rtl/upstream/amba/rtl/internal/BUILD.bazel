@@ -1,0 +1,250 @@
+# SPDX-License-Identifier: Apache-2.0
+
+load("@rules_hdl//verilog:providers.bzl", "verilog_library")
+load("//bazel:br_verilog.bzl", "br_verilog_elab_and_lint_test_suite")
+
+package(default_visibility = ["//visibility:public"])
+
+verilog_library(
+    name = "br_amba_axi2axil_core",
+    srcs = ["br_amba_axi2axil_core.sv"],
+    deps = [
+        "//amba/rtl:br_amba_pkg",
+        "//counter/rtl:br_counter_incr",
+        "//fifo/rtl:br_fifo_flops",
+        "//flow/rtl:br_flow_fork",
+        "//flow/rtl:br_flow_join",
+        "//flow/rtl:br_flow_reg_both",
+        "//macros:br_asserts_internal",
+        "//macros:br_registers",
+        "//macros:br_unused",
+    ],
+)
+
+br_verilog_elab_and_lint_test_suite(
+    name = "br_amba_axi2axil_core_test_suite",
+    params = {
+        "AddrWidth": [
+            "40",
+        ],
+        "DataWidth": [
+            "64",
+        ],
+    },
+    deps = [":br_amba_axi2axil_core"],
+)
+
+verilog_library(
+    name = "br_amba_iso_wdata_align",
+    srcs = ["br_amba_iso_wdata_align.sv"],
+    deps = [
+        "//amba/rtl:br_amba_pkg",
+        "//counter/rtl:br_counter",
+        "//counter/rtl:br_counter_incr",
+        "//fifo/rtl:br_fifo_flops",
+        "//macros:br_asserts_internal",
+        "//macros:br_unused",
+        "//pkg:br_math_pkg",
+    ],
+)
+
+br_verilog_elab_and_lint_test_suite(
+    name = "br_amba_iso_wdata_align_test_suite",
+    params = {
+        "MaxTransactionSkew": [
+            "2",
+            "3",
+        ],
+        "MaxAxiBurstLen": [
+            "1",
+            "256",
+        ],
+    },
+    deps = [":br_amba_iso_wdata_align"],
+)
+
+br_verilog_elab_and_lint_test_suite(
+    name = "br_amba_iso_wdata_align_iso_upstream_test_suite",
+    params = {
+        "FakeWriteDataOnAlign": [
+            "1",
+        ],
+        "PreventExcessData": [
+            "1",
+        ],
+        "MaxAxiBurstLen": [
+            "1",
+            "256",
+        ],
+    },
+    deps = [":br_amba_iso_wdata_align"],
+)
+
+verilog_library(
+    name = "br_amba_iso_resp_tracker",
+    srcs = ["br_amba_iso_resp_tracker.sv"],
+    deps = [
+        "//amba/rtl:br_amba_pkg",
+        "//arb/rtl:br_arb_rr",
+        "//counter/rtl:br_counter",
+        "//counter/rtl:br_counter_incr",
+        "//fifo/rtl:br_fifo_flops",
+        "//fifo/rtl:br_fifo_shared_dynamic_flops",
+        "//flow/rtl:br_flow_fork",
+        "//flow/rtl:br_flow_join",
+        "//flow/rtl:br_flow_mux_select_unstable",
+        "//flow/rtl:br_flow_reg_fwd",
+        "//macros:br_asserts_internal",
+        "//macros:br_registers",
+        "//macros:br_unused",
+        "//pkg:br_math_pkg",
+    ],
+)
+
+br_verilog_elab_and_lint_test_suite(
+    name = "br_amba_iso_resp_tracker_test_suite",
+    params = {
+        "MaxAxiBurstLen": [
+            "1",
+            "256",
+        ],
+        "AxiIdCount": [
+            "1",
+            "2",
+            "6",
+            "128",
+        ],
+        "UseDynamicFifo": [
+            "1",
+            "0",
+        ],
+        "PerIdFifoDepth": [
+            "1",
+            "2",
+        ],
+    },
+    deps = [":br_amba_iso_resp_tracker"],
+)
+
+verilog_library(
+    name = "br_amba_iso_ds_fsm",
+    srcs = ["br_amba_iso_ds_fsm.sv"],
+    deps = [
+        "//macros:br_asserts",
+        "//macros:br_registers",
+    ],
+)
+
+br_verilog_elab_and_lint_test_suite(
+    name = "br_amba_iso_ds_fsm_test_suite",
+    deps = [":br_amba_iso_ds_fsm"],
+)
+
+verilog_library(
+    name = "br_amba_iso_req_tracker",
+    srcs = ["br_amba_iso_req_tracker.sv"],
+    deps = [
+        "//amba/rtl:br_amba_pkg",
+        "//counter/rtl:br_counter",
+        "//macros:br_asserts_internal",
+        "//macros:br_registers",
+        "//macros:br_unused",
+        "//pkg:br_math_pkg",
+    ],
+)
+
+br_verilog_elab_and_lint_test_suite(
+    name = "br_amba_iso_req_tracker_test_suite",
+    params = {
+        "MaxOutstanding": [
+            "2",
+            "128",
+        ],
+    },
+    deps = [":br_amba_iso_req_tracker"],
+)
+
+verilog_library(
+    name = "br_amba_iso_us_fsm",
+    srcs = ["br_amba_iso_us_fsm.sv"],
+    deps = [
+        "//macros:br_asserts",
+        "//macros:br_registers",
+    ],
+)
+
+br_verilog_elab_and_lint_test_suite(
+    name = "br_amba_iso_us_fsm_test_suite",
+    deps = [":br_amba_iso_us_fsm"],
+)
+
+verilog_library(
+    name = "br_amba_axi_demux_req_tracker",
+    srcs = ["br_amba_axi_demux_req_tracker.sv"],
+    deps = [
+        "//amba/rtl:br_amba_pkg",
+        "//arb/rtl:br_arb_grant_hold",
+        "//arb/rtl:br_arb_lru",
+        "//counter/rtl:br_counter",
+        "//enc/rtl:br_enc_bin2onehot",
+        "//flow/rtl:br_flow_demux_select_unstable",
+        "//flow/rtl:br_flow_fork",
+        "//flow/rtl:br_flow_reg_fwd",
+        "//flow/rtl:br_flow_reg_rev",
+        "//flow/rtl/internal:br_flow_checks_valid_data_impl",
+        "//macros:br_asserts_internal",
+        "//macros:br_registers",
+        "//macros:br_unused",
+        "//mux/rtl:br_mux_onehot",
+    ],
+)
+
+br_verilog_elab_and_lint_test_suite(
+    name = "br_amba_axi_demux_req_tracker_test_suite",
+    params = {
+        "NumSubordinates": [
+            "2",
+            "3",
+        ],
+        "SingleIdOnly": [
+            "1",
+            "0",
+        ],
+        "AxiIdWidth": [
+            "1",
+            "4",
+        ],
+        "RegisterDownstreamOutputs": [
+            "1",
+            "0",
+        ],
+    },
+    deps = [":br_amba_axi_demux_req_tracker"],
+)
+
+verilog_library(
+    name = "br_amba_axi_resizer_beat_tracker",
+    srcs = ["br_amba_axi_resizer_beat_tracker.sv"],
+    deps = [
+        "//amba/rtl:br_amba_pkg",
+        "//counter/rtl:br_counter_incr",
+        "//macros:br_asserts_internal",
+        "//macros:br_registers",
+        "//pkg:br_math_pkg",
+    ],
+)
+
+br_verilog_elab_and_lint_test_suite(
+    name = "br_amba_axi_resizer_beat_tracker_test_suite",
+    params = {
+        "WideBytes": [
+            "4",
+            "8",
+        ],
+        "NarrowBytes": [
+            "1",
+            "2",
+        ],
+    },
+    deps = [":br_amba_axi_resizer_beat_tracker"],
+)

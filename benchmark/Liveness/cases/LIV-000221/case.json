@@ -1,0 +1,104 @@
+{
+  "assumptions": [
+    {
+      "form": "other",
+      "label": "upstream_awlen0_axilite_a",
+      "source_file": "bedrock-rtl/upstream/amba/fpv/br_amba_axi_isolate_mgr_fpv_monitor.sv",
+      "source_line": 120
+    }
+  ],
+  "baseline": {
+    "source": "bedrock-rtl/upstream/amba/fpv/BUILD.bazel",
+    "status": "upstream_formal_target_configured",
+    "tools": [
+      "jg"
+    ]
+  },
+  "build": {
+    "backend_targets": [
+      {
+        "bazel_target": "//amba/fpv:br_amba_axi_isolate_mgr_test_suite_jg_mabl1_fpv_test",
+        "custom_tcl_body": "//amba/fpv:br_amba_axi_isolate_mgr_fpv.jg.tcl",
+        "tool": "jg"
+      }
+    ],
+    "dependency_closure": "resolved by the upstream Bazel target",
+    "kind": "bazel"
+  },
+  "case_id": "LIV-000221",
+  "configuration": {
+    "configuration_digest": "9bbb5d1caf77",
+    "defines": [
+      "BR_ASSERT_ON",
+      "BR_ENABLE_IMPL_CHECKS",
+      "BR_DISABLE_FINAL_CHECKS",
+      "BR_ENABLE_FPV",
+      "BR_DISABLE_ASSERT_IMM"
+    ],
+    "elaboration_options": [
+      "-parameter MaxOutstanding 4"
+    ],
+    "generator_name": "br_amba_axi_isolate_mgr_test_suite",
+    "kind": "bedrock_bazel_formal_target",
+    "package": "//amba/fpv",
+    "parameters": {
+      "MaxAxiBurstLen": "1"
+    },
+    "selection": {
+      "candidate_configurations": 2,
+      "policy": "property-family-lower-medoid-v1",
+      "property_family": {
+        "generator_name": "br_amba_axi_isolate_mgr_test_suite",
+        "package": "//amba/fpv",
+        "source_file": "bedrock-rtl/upstream/amba/fpv/br_amba_axi_isolate_mgr_fpv_monitor.sv",
+        "target_label": "req_eventually_done_a",
+        "top": "br_amba_axi_isolate_mgr"
+      },
+      "score": {
+        "complexity_tiebreak": 0.0,
+        "degenerate_dimensions": 0,
+        "distance_from_lower_medoid": 0.0
+      }
+    }
+  },
+  "design": "br_amba_axi_isolate_mgr_test_suite",
+  "frontend": {
+    "defines": [
+      "BR_ASSERT_ON",
+      "BR_ENABLE_FPV"
+    ],
+    "include_dirs": [],
+    "profile": "bedrock"
+  },
+  "inputs": {
+    "files": [
+      "bedrock-rtl/upstream/amba/fpv/br_amba_axi_isolate_mgr_fpv_monitor.sv"
+    ]
+  },
+  "notes": [
+    "JG and VC Formal variants with identical elaboration are one case.",
+    "The Bazel target owns the complete RTL and assumption closure.",
+    "Selected as the representative configuration for this BedRock design/property family."
+  ],
+  "schema_version": 1,
+  "semantic_key": "bedrock-rtl:bedrock-rtl/upstream/amba/fpv/br_amba_axi_isolate_mgr_fpv_monitor.sv:req_eventually_done_a://amba/fpv:br_amba_axi_isolate_mgr_test_suite:9bbb5d1caf77",
+  "suite": "bedrock-rtl",
+  "target": {
+    "form": "s_eventually",
+    "label": "req_eventually_done_a",
+    "language": "SVA",
+    "role": "assert",
+    "selection_scope": "source declaration; all elaborated instances",
+    "source_file": "bedrock-rtl/upstream/amba/fpv/br_amba_axi_isolate_mgr_fpv_monitor.sv",
+    "source_line": 124,
+    "source_variants": [
+      {
+        "form": "s_eventually",
+        "source_line": 124,
+        "text": "`BR_ASSERT(req_eventually_done_a, isolate_req |-> s_eventually isolate_done)"
+      }
+    ],
+    "text": "`BR_ASSERT(req_eventually_done_a, isolate_req |-> s_eventually isolate_done)"
+  },
+  "top": "br_amba_axi_isolate_mgr"
+}

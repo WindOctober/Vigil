@@ -1,0 +1,106 @@
+{
+  "assumptions": [
+    {
+      "form": "other",
+      "label": "am__rst",
+      "source_file": "autosva/upstream/ft_mmu/sva/mmu_prop.sv",
+      "source_line": 107
+    },
+    {
+      "form": "other",
+      "label": "am__dtlb_lookup_transid_sample_no_overflow",
+      "source_file": "autosva/upstream/ft_mmu/sva/mmu_prop.sv",
+      "source_line": 147
+    },
+    {
+      "form": "other",
+      "label": "am__itlb_lookup_transid_sample_no_overflow",
+      "source_file": "autosva/upstream/ft_mmu/sva/mmu_prop.sv",
+      "source_line": 171
+    },
+    {
+      "form": "other",
+      "label": "am__itlb_lookup_transid_stability",
+      "source_file": "autosva/upstream/ft_mmu/sva/mmu_prop.sv",
+      "source_line": 179
+    },
+    {
+      "form": "other",
+      "label": "am__itrans",
+      "source_file": "autosva/upstream/ft_mmu/sva/mmu_prop.sv",
+      "source_line": 206
+    },
+    {
+      "form": "other",
+      "label": "am__dtrans",
+      "source_file": "autosva/upstream/ft_mmu/sva/mmu_prop.sv",
+      "source_line": 207
+    },
+    {
+      "form": "other",
+      "label": "am__no_flush",
+      "source_file": "autosva/upstream/ft_mmu/sva/mmu_prop.sv",
+      "source_line": 208
+    },
+    {
+      "form": "other",
+      "label": "am__no_flush_itlb",
+      "source_file": "autosva/upstream/ft_mmu/sva/mmu_prop.sv",
+      "source_line": 209
+    },
+    {
+      "form": "s_eventually",
+      "label": "am__no_dtlb_forever",
+      "source_file": "autosva/upstream/ft_mmu/sva/mmu_prop.sv",
+      "source_line": 210
+    }
+  ],
+  "baseline": {
+    "source": "https://arxiv.org/abs/2104.04003",
+    "status": "paper_suite_level_only",
+    "tools": [
+      "JasperGold"
+    ]
+  },
+  "build": {
+    "comparison_tools": [
+      "JasperGold"
+    ],
+    "kind": "source_files",
+    "upstream_files_vc": "autosva/upstream/ft_mmu/files.vc"
+  },
+  "case_id": "LIV-000355",
+  "configuration": {
+    "kind": "autosva_generated_monitor",
+    "parameters": {
+      "ASSERT_INPUTS": 0
+    }
+  },
+  "design": "mmu",
+  "frontend": {
+    "defines": [],
+    "include_dirs": [],
+    "profile": "plain"
+  },
+  "inputs": {
+    "files": [
+      "autosva-cva6/upstream/src/mmu.sv",
+      "autosva/upstream/ft_mmu/sva/mmu_prop.sv",
+      "cases/LIV-000355/bind.sv"
+    ]
+  },
+  "notes": [],
+  "schema_version": 1,
+  "semantic_key": "autosva:mmu:as__itlb_lookup_transid_hsk_or_drop",
+  "suite": "autosva",
+  "target": {
+    "form": "s_eventually",
+    "label": "as__itlb_lookup_transid_hsk_or_drop",
+    "language": "SVA",
+    "role": "assert",
+    "source_file": "autosva/upstream/ft_mmu/sva/mmu_prop.sv",
+    "source_line": 183,
+    "text": "as__itlb_lookup_transid_hsk_or_drop: assert property (itlb_req_val |-> s_eventually(!itlb_req_val || itlb_req_rdy));"
+  },
+  "top": "mmu"
+}

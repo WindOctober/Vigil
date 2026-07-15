@@ -1,0 +1,53 @@
+{
+  "assumptions": [],
+  "baseline": {
+    "source": "opentitan-fpv/upstream/hw/formal",
+    "status": "configured_no_public_result",
+    "tools": [
+      "JasperGold",
+      "VC Formal"
+    ]
+  },
+  "build": {
+    "comparison_tools": [
+      "JasperGold",
+      "VC Formal"
+    ],
+    "core_file": "opentitan-fpv/upstream/hw/ip/prim/prim_subreg.core",
+    "kind": "fusesoc_core"
+  },
+  "case_id": "LIV-000404",
+  "configuration": {
+    "kind": "fusesoc_core_defaults",
+    "parameters": {}
+  },
+  "design": "prim_reg_cdc",
+  "frontend": {
+    "defines": [],
+    "include_dirs": [
+      "opentitan-fpv/upstream/hw/ip/prim/rtl"
+    ],
+    "profile": "opentitan"
+  },
+  "inputs": {
+    "files": [
+      "opentitan-fpv/upstream/hw/ip/prim/rtl/prim_reg_cdc.sv"
+    ]
+  },
+  "notes": [
+    "Active source property at Earlgrey-PROD-M6."
+  ],
+  "schema_version": 1,
+  "semantic_key": "opentitan-fpv.prim_reg_cdc.HungHandShake_A",
+  "suite": "opentitan-fpv",
+  "target": {
+    "form": "strong_unbounded_delay",
+    "label": "HungHandShake_A",
+    "language": "SVA",
+    "role": "assert",
+    "source_file": "opentitan-fpv/upstream/hw/ip/prim/rtl/prim_reg_cdc.sv",
+    "source_line": 207,
+    "text": "`ASSERT(HungHandShake_A, $rose(src_req) |-> strong(##[0:$] src_ack), clk_src_i, !rst_src_ni)"
+  },
+  "top": "prim_reg_cdc"
+}

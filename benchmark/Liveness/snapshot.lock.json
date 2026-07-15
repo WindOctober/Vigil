@@ -1,0 +1,129 @@
+{
+  "format_version": 1,
+  "materialization": "vendored_source_snapshot",
+  "policy": "Retain source-semantic benchmark inputs and their practical build closure; exclude nested VCS metadata, unrelated designs, generated results, and bundled tool binaries.",
+  "exact_file_lock": "source-closure.lock.json",
+  "source_lock": "sources.lock.json",
+  "suites": {
+    "autosva-cva6": {
+      "retained_paths": [
+        "src",
+        "include",
+        "LICENSE",
+        "LICENSE.Berkeley",
+        "LICENSE.SiFive"
+      ]
+    },
+    "autosva": {
+      "retained_paths": [
+        "ft_fifo",
+        "ft_mmu",
+        "ft_ptw",
+        "ft_tlb",
+        "quickstart",
+        "LICENSE"
+      ]
+    },
+    "avr-liveness": {
+      "retained_paths": [
+        "tests/opensource/h_TreeArb",
+        "tests/opensource/h_Vending",
+        "tests/opensource/v_Unidec",
+        "LICENSE"
+      ]
+    },
+    "bedrock-rtl": {
+      "excluded_globs": [
+        "**/sim",
+        "**/sim/**"
+      ],
+      "excluded_paths": [
+        ".gitleaks.toml",
+        ".pre-commit-config.yaml",
+        "AGENTS.md",
+        "Dockerfile",
+        "LIBRARIES.adoc",
+        "MACROS.adoc",
+        "PPA.md",
+        "SCRIPTS.adoc",
+        "SECURITY.md",
+        "bazel/verilog_rules.md",
+        "bedrock-rtl-logo-dark.jpg",
+        "bedrock-rtl-logo-light.jpg",
+        "check_env.py",
+        "macros/br_asserts_in_pkg_test.sv",
+        "macros/br_asserts_internal_test.sv",
+        "macros/br_asserts_test.sv",
+        "macros/br_assign_test.sv",
+        "macros/br_gates_test.sv",
+        "macros/br_tieoff_tb.sv",
+        "macros/br_unused_tb.sv",
+        "pkg/br_ecc_secded_pkg_tb.sv",
+        "pkg/br_math_pkg_tb.sv",
+        "python/sim_tb_coverage_inventory.py",
+        "python/verilog_runner/README.adoc",
+        "requirements_3_12.in",
+        "requirements_lock_3_12.txt",
+        "scripts/generate_test_summary.sh",
+        "scripts/generate_testplan.py",
+        "scripts/generate_testreport.py"
+      ],
+      "retained_paths": [
+        "."
+      ]
+    },
+    "caliptra-ecc": {
+      "excluded_paths": [
+        "src/ecc/coverage",
+        "src/ecc/stimulus",
+        "src/ecc/tb",
+        "src/ecc/uvmf_ecc"
+      ],
+      "retained_paths": [
+        "src/ecc",
+        "LICENSE"
+      ]
+    },
+    "neuralmc": {
+      "retained_paths": [
+        "Benchmarks",
+        "NeurIPS25/Experiments/Liveness",
+        "LICENSE"
+      ]
+    },
+    "opentitan-fpv": {
+      "excluded_paths": [
+        "hw/formal/lec_sv2v.do",
+        "hw/formal/rtl_diff",
+        "hw/formal/rtl_diff.do",
+        "hw/formal/rtl_diff_all",
+        "hw/ip/prim/doc",
+        "hw/ip/prim/dv",
+        "hw/ip/prim/lint",
+        "hw/ip/prim/pre_dv",
+        "hw/ip/tlul/doc",
+        "hw/ip/tlul/generic_dv",
+        "hw/ip/tlul/lint",
+        "hw/top_earlgrey/ip_autogen/alert_handler/doc",
+        "hw/top_earlgrey/ip_autogen/alert_handler/dv",
+        "hw/top_earlgrey/ip_autogen/alert_handler/lint"
+      ],
+      "retained_paths": [
+        "hw/formal",
+        "hw/ip/prim",
+        "hw/ip/tlul",
+        "hw/top_earlgrey/ip_autogen/alert_handler",
+        "LICENSE",
+        "NOTICE"
+      ]
+    },
+    "symbiyosys": {
+      "retained_paths": [
+        "docs/examples/demos/fib.sby",
+        "docs/examples/demos/fib.sv",
+        "tests/regression/aiger_options.sby",
+        "COPYING"
+      ]
+    }
+  }
+}

@@ -1,0 +1,57 @@
+{
+  "assumptions": [
+    {
+      "form": "s_eventually",
+      "label": "eventually_unpaused_M",
+      "source_file": "symbiyosys/upstream/docs/examples/demos/fib.sv",
+      "source_line": 57
+    }
+  ],
+  "baseline": {
+    "source": "symbiyosys/upstream/docs/examples/demos/fib.sby",
+    "status": "official_example",
+    "tools": [
+      "SymbiYosys",
+      "sprove"
+    ]
+  },
+  "build": {
+    "engine": "aiger suprove",
+    "kind": "symbiyosys",
+    "sby_file": "symbiyosys/upstream/docs/examples/demos/fib.sby",
+    "task": "live"
+  },
+  "case_id": "LIV-000364",
+  "configuration": {
+    "kind": "sby_task",
+    "parameters": {},
+    "task": "live"
+  },
+  "design": "fib",
+  "frontend": {
+    "defines": [
+      "FORMAL"
+    ],
+    "include_dirs": [],
+    "profile": "plain"
+  },
+  "inputs": {
+    "files": [
+      "symbiyosys/upstream/docs/examples/demos/fib.sv"
+    ]
+  },
+  "notes": [],
+  "schema_version": 1,
+  "semantic_key": "symbiyosys:fib:eventually-done",
+  "suite": "symbiyosys",
+  "target": {
+    "form": "s_eventually",
+    "label": "eventually_done_A",
+    "language": "SVA",
+    "role": "assert",
+    "source_file": "symbiyosys/upstream/docs/examples/demos/fib.sv",
+    "source_line": 60,
+    "text": "assert property (s_eventually done);"
+  },
+  "top": "fib"
+}

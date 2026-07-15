@@ -1,0 +1,63 @@
+{
+  "format_version": 1,
+  "sources": {
+    "autosva-cva6": {
+      "branch": "autosva",
+      "commit": "60f8aa07956e2528a61020a6fff5b2d25561b735",
+      "kind": "git",
+      "license": "SHL-0.51 OR Apache-2.0",
+      "url": "https://github.com/morenes/cva6.git"
+    },
+    "autosva": {
+      "commit": "cfeb42d827fa80282db552aac2a9ee917ad04dcd",
+      "kind": "git",
+      "license": "Clear-BSD-Academic-Research-Only",
+      "url": "https://github.com/PrincetonUniversity/AutoSVA.git"
+    },
+    "bedrock-rtl": {
+      "commit": "90f02d50c056f48ad4b51928b30609cacb5fbdca",
+      "kind": "git",
+      "license": "Apache-2.0",
+      "url": "https://github.com/xlsynth/bedrock-rtl.git"
+    },
+    "caliptra-ecc": {
+      "commit": "ecbfb6c847829438814b7f68cda1c0ba01d5e022",
+      "kind": "git",
+      "license": "Apache-2.0",
+      "url": "https://github.com/chipsalliance/caliptra-rtl.git"
+    },
+    "neuralmc": {
+      "commit": "f2bd71cbc2976a00897c22301f3aafbfa77a0658",
+      "kind": "git",
+      "license": "BSD-3-Clause",
+      "url": "https://github.com/aiverification/neuralmc.git"
+    },
+    "opentitan-fpv": {
+      "commit": "a78922f14a8cc20c7ee569f322a04626f2ac6127",
+      "kind": "git-sparse",
+      "license": "Apache-2.0",
+      "sparse_paths": [
+        "hw/formal",
+        "hw/ip/kmac",
+        "hw/ip/prim",
+        "hw/ip/tlul",
+        "hw/top_earlgrey/ip_autogen/alert_handler",
+        "util"
+      ],
+      "tag": "Earlgrey-PROD-M6",
+      "url": "https://github.com/lowRISC/opentitan.git"
+    },
+    "symbiyosys": {
+      "commit": "8f8833c6176be263907dea5b50da7759632aaff6",
+      "kind": "git",
+      "license": "ISC",
+      "url": "https://github.com/YosysHQ/sby.git"
+    },
+    "avr-liveness": {
+      "commit": "9a76dc632066c4416cebccda3a4974a4f8adede8",
+      "kind": "git",
+      "license": "GPL-3.0",
+      "url": "https://github.com/aman-goel/avr.git"
+    }
+  }
+}

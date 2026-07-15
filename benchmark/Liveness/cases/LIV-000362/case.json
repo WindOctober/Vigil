@@ -1,0 +1,76 @@
+{
+  "assumptions": [
+    {
+      "form": "other",
+      "label": "am__lookup_transid_sample_no_overflow",
+      "source_file": "autosva/upstream/ft_tlb/sva/tlb_prop.sv",
+      "source_line": 73
+    },
+    {
+      "form": "other",
+      "label": "am__lookup_transid_stability",
+      "source_file": "autosva/upstream/ft_tlb/sva/tlb_prop.sv",
+      "source_line": 81
+    },
+    {
+      "form": "other",
+      "label": "am__update1",
+      "source_file": "autosva/upstream/ft_tlb/sva/tlb_prop.sv",
+      "source_line": 118
+    },
+    {
+      "form": "s_eventually",
+      "label": "am__update2",
+      "source_file": "autosva/upstream/ft_tlb/sva/tlb_prop.sv",
+      "source_line": 119
+    }
+  ],
+  "baseline": {
+    "source": "https://arxiv.org/abs/2104.04003",
+    "status": "paper_suite_level_only",
+    "tools": [
+      "JasperGold"
+    ]
+  },
+  "build": {
+    "comparison_tools": [
+      "JasperGold"
+    ],
+    "kind": "source_files",
+    "upstream_files_vc": "autosva/upstream/ft_tlb/files.vc"
+  },
+  "case_id": "LIV-000362",
+  "configuration": {
+    "kind": "autosva_generated_monitor",
+    "parameters": {
+      "ASSERT_INPUTS": 1
+    }
+  },
+  "design": "tlb",
+  "frontend": {
+    "defines": [],
+    "include_dirs": [],
+    "profile": "plain"
+  },
+  "inputs": {
+    "files": [
+      "autosva-cva6/upstream/src/tlb.sv",
+      "autosva/upstream/ft_tlb/sva/tlb_prop.sv",
+      "cases/LIV-000362/bind.sv"
+    ]
+  },
+  "notes": [],
+  "schema_version": 1,
+  "semantic_key": "autosva:tlb:as__update2",
+  "suite": "autosva",
+  "target": {
+    "form": "s_eventually",
+    "label": "as__update2",
+    "language": "SVA",
+    "role": "assert",
+    "source_file": "autosva/upstream/ft_tlb/sva/tlb_prop.sv",
+    "source_line": 113,
+    "text": "as__update2: assert property (update_outstanding_req_r |-> s_eventually(alloc_hsk&&\n\t (alloc_data == update_outstanding_req_data_r) ));"
+  },
+  "top": "tlb"
+}

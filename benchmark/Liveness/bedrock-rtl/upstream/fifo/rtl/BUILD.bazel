@@ -1,0 +1,1559 @@
+# SPDX-License-Identifier: Apache-2.0
+
+load("@rules_hdl//verilog:providers.bzl", "verilog_library")
+load("//bazel:br_verilog.bzl", "br_verilog_elab_and_lint_test_suite", "br_verilog_synth_suite")
+load("//fifo/rtl/fifo_codegen:fifo_codegen.bzl", "shared_fifo_verilog_library")
+
+package(default_visibility = ["//visibility:public"])
+
+verilog_library(
+    name = "br_fifo_ctrl_1r1w",
+    srcs = ["br_fifo_ctrl_1r1w.sv"],
+    deps = [
+        "//fifo/rtl/internal:br_fifo_pop_ctrl",
+        "//fifo/rtl/internal:br_fifo_push_ctrl",
+        "//macros:br_asserts_internal",
+        "//macros:br_registers",
+        "//macros:br_unused",
+    ],
+)
+
+verilog_library(
+    name = "br_fifo_ctrl_1r1w_push_credit",
+    srcs = ["br_fifo_ctrl_1r1w_push_credit.sv"],
+    deps = [
+        "//fifo/rtl/internal:br_fifo_pop_ctrl",
+        "//fifo/rtl/internal:br_fifo_push_ctrl_credit",
+        "//macros:br_asserts_internal",
+        "//macros:br_registers",
+        "//macros:br_unused",
+    ],
+)
+
+verilog_library(
+    name = "br_fifo_flops",
+    srcs = ["br_fifo_flops.sv"],
+    deps = [
+        ":br_fifo_ctrl_1r1w",
+        "//ram/rtl:br_ram_flops",
+    ],
+)
+
+br_verilog_synth_suite(
+    name = "br_fifo_flops_baseline_ppa",
+    params = {
+        "Depth": [
+            "4",
+            "16",
+        ],
+        "EnableBypass": ["1"],
+        "RegisterPopOutputs": ["0"],
+        "Width": ["32"],
+    },
+    deps = [":br_fifo_flops"],
+)
+
+br_verilog_synth_suite(
+    name = "br_fifo_flops_timing_ppa",
+    params = {
+        "Depth": ["16"],
+        "EnableBypass": ["0"],
+        "RegisterPopOutputs": ["1"],
+        "Width": ["64"],
+    },
+    deps = [":br_fifo_flops"],
+)
+
+br_verilog_synth_suite(
+    name = "br_fifo_flops_pipelined_ppa",
+    params = {
+        "Depth": ["32"],
+        "FlopRamAddressDepthStages": ["1"],
+        "FlopRamDepthTiles": ["2"],
+        "FlopRamReadDataDepthStages": ["1"],
+        "FlopRamReadDataWidthStages": ["1"],
+        "FlopRamWidthTiles": ["2"],
+        "Width": ["64"],
+    },
+    deps = [":br_fifo_flops"],
+)
+
+verilog_library(
+    name = "br_fifo_flops_push_credit",
+    srcs = ["br_fifo_flops_push_credit.sv"],
+    deps = [
+        ":br_fifo_ctrl_1r1w_push_credit",
+        "//ram/rtl:br_ram_flops",
+    ],
+)
+
+shared_fifo_verilog_library(
+    name = "br_fifo_shared_dynamic_ctrl",
+    src = "br_fifo_shared_dynamic_ctrl.sv",
+    ctrl_only = True,
+    ext_arbiter = False,
+    pop_intf = "ready",
+    push_intf = "ready",
+    sharing_type = "dynamic",
+    template = "//fifo/rtl/fifo_codegen:br_fifo_shared_template",
+    deps = [
+        ":br_fifo_shared_pop_ctrl",
+        "//fifo/rtl/internal:br_fifo_shared_dynamic_ptr_mgr",
+        "//fifo/rtl/internal:br_fifo_shared_dynamic_push_ctrl",
+        "//macros:br_asserts_internal",
+    ],
+)
+
+shared_fifo_verilog_library(
+    name = "br_fifo_shared_dynamic_ctrl_ext_arbiter",
+    src = "br_fifo_shared_dynamic_ctrl_ext_arbiter.sv",
+    ctrl_only = True,
+    ext_arbiter = True,
+    pop_intf = "ready",
+    push_intf = "ready",
+    sharing_type = "dynamic",
+    template = "//fifo/rtl/fifo_codegen:br_fifo_shared_template",
+    deps = [
+        ":br_fifo_shared_pop_ctrl_ext_arbiter",
+        "//fifo/rtl/internal:br_fifo_shared_dynamic_ptr_mgr",
+        "//fifo/rtl/internal:br_fifo_shared_dynamic_push_ctrl",
+        "//macros:br_asserts_internal",
+    ],
+)
+
+shared_fifo_verilog_library(
+    name = "br_fifo_shared_dynamic_flops",
+    src = "br_fifo_shared_dynamic_flops.sv",
+    ctrl_only = False,
+    ext_arbiter = False,
+    pop_intf = "ready",
+    push_intf = "ready",
+    sharing_type = "dynamic",
+    template = "//fifo/rtl/fifo_codegen:br_fifo_shared_template",
+    deps = [
+        ":br_fifo_shared_dynamic_ctrl",
+        "//ram/rtl:br_ram_flops",
+    ],
+)
+
+shared_fifo_verilog_library(
+    name = "br_fifo_shared_dynamic_ctrl_push_credit",
+    src = "br_fifo_shared_dynamic_ctrl_push_credit.sv",
+    ctrl_only = True,
+    ext_arbiter = False,
+    pop_intf = "ready",
+    push_intf = "credit",
+    sharing_type = "dynamic",
+    template = "//fifo/rtl/fifo_codegen:br_fifo_shared_template",
+    deps = [
+        ":br_fifo_shared_pop_ctrl",
+        "//fifo/rtl/internal:br_fifo_shared_dynamic_ptr_mgr",
+        "//fifo/rtl/internal:br_fifo_shared_dynamic_push_ctrl_credit",
+        "//macros:br_asserts_internal",
+    ],
+)
+
+shared_fifo_verilog_library(
+    name = "br_fifo_shared_dynamic_ctrl_push_credit_ext_arbiter",
+    src = "br_fifo_shared_dynamic_ctrl_push_credit_ext_arbiter.sv",
+    ctrl_only = True,
+    ext_arbiter = True,
+    pop_intf = "ready",
+    push_intf = "credit",
+    sharing_type = "dynamic",
+    template = "//fifo/rtl/fifo_codegen:br_fifo_shared_template",
+    deps = [
+        ":br_fifo_shared_pop_ctrl_ext_arbiter",
+        "//fifo/rtl/internal:br_fifo_shared_dynamic_ptr_mgr",
+        "//fifo/rtl/internal:br_fifo_shared_dynamic_push_ctrl_credit",
+        "//macros:br_asserts_internal",
+    ],
+)
+
+shared_fifo_verilog_library(
+    name = "br_fifo_shared_dynamic_flops_push_credit",
+    src = "br_fifo_shared_dynamic_flops_push_credit.sv",
+    ctrl_only = False,
+    ext_arbiter = False,
+    pop_intf = "ready",
+    push_intf = "credit",
+    sharing_type = "dynamic",
+    template = "//fifo/rtl/fifo_codegen:br_fifo_shared_template",
+    deps = [
+        ":br_fifo_shared_dynamic_ctrl_push_credit",
+        "//ram/rtl:br_ram_flops",
+    ],
+)
+
+verilog_library(
+    name = "br_fifo_shared_pop_ctrl",
+    srcs = ["br_fifo_shared_pop_ctrl.sv"],
+    deps = [
+        ":br_fifo_shared_pop_ctrl_ext_arbiter",
+        "//arb/rtl/internal:br_arb_lru_internal",
+    ],
+)
+
+br_verilog_elab_and_lint_test_suite(
+    name = "br_fifo_shared_pop_ctrl_test_suite",
+    params = {
+        "NumFifos": [
+            "2",
+            "4",
+        ],
+        "NumReadPorts": [
+            "1",
+            "2",
+        ],
+        "Depth": ["5"],
+        "Width": ["8"],
+        "StagingBufferDepth": [
+            "1",
+            "2",
+        ],
+        "RamReadLatency": [
+            "1",
+            "2",
+        ],
+        "RegisterDeallocation": [
+            "0",
+            "1",
+        ],
+        "RegisterPopOutputs": [
+            "0",
+            "1",
+        ],
+        "EnableBypass": [
+            "0",
+            "1",
+        ],
+    },
+    deps = [":br_fifo_shared_pop_ctrl"],
+)
+
+verilog_library(
+    name = "br_fifo_shared_pop_ctrl_ext_arbiter",
+    srcs = ["br_fifo_shared_pop_ctrl_ext_arbiter.sv"],
+    deps = [
+        "//arb/rtl/internal:br_arb_lru_internal",
+        "//fifo/rtl/internal:br_fifo_shared_read_xbar",
+        "//fifo/rtl/internal:br_fifo_staging_buffer",
+        "//flow/rtl:br_flow_fork",
+        "//flow/rtl:br_flow_join",
+        "//flow/rtl:br_flow_mux_select_unstable",
+    ],
+)
+
+br_verilog_elab_and_lint_test_suite(
+    name = "br_fifo_shared_pop_ctrl_ext_arbiter_test_suite",
+    params = {
+        "NumFifos": [
+            "2",
+            "4",
+        ],
+        "NumReadPorts": [
+            "1",
+            "2",
+        ],
+        "Depth": ["5"],
+        "Width": ["8"],
+        "StagingBufferDepth": [
+            "1",
+            "2",
+        ],
+        "RamReadLatency": [
+            "1",
+            "2",
+        ],
+        "RegisterDeallocation": [
+            "0",
+            "1",
+        ],
+        "RegisterPopOutputs": [
+            "0",
+            "1",
+        ],
+        "EnableBypass": [
+            "0",
+            "1",
+        ],
+    },
+    deps = [":br_fifo_shared_pop_ctrl_ext_arbiter"],
+)
+
+br_verilog_elab_and_lint_test_suite(
+    name = "br_fifo_ctrl_1r1w_test_suite",
+    params = {
+        "Depth": [
+            "4",
+        ],
+        "Width": [
+            "8",
+        ],
+        "EnableBypass": [
+            "0",
+            "1",
+        ],
+        "RegisterPopOutputs": [
+            "0",
+            "1",
+        ],
+        "RamReadLatency": [
+            "0",
+            "1",
+            "2",
+        ],
+    },
+    deps = [":br_fifo_ctrl_1r1w"],
+)
+
+br_verilog_elab_and_lint_test_suite(
+    name = "br_fifo_ctrl_1r1w_push_credit_test_suite",
+    params = {
+        "Depth": [
+            "4",
+        ],
+        "Width": [
+            "8",
+        ],
+        "EnableBypass": [
+            "0",
+            "1",
+        ],
+        "MaxCredit": [
+            "16",
+        ],
+        "RegisterPushOutputs": [
+            "0",
+            "1",
+        ],
+        "RegisterPopOutputs": [
+            "0",
+            "1",
+        ],
+        "RamReadLatency": [
+            "0",
+            "1",
+            "2",
+        ],
+    },
+    deps = [":br_fifo_ctrl_1r1w_push_credit"],
+)
+
+br_verilog_elab_and_lint_test_suite(
+    name = "br_fifo_flops_test_suite_zero_read_latency",
+    params = {
+        "Depth": [
+            "2",
+            "4",
+        ],
+        "Width": [
+            "1",
+            "8",
+        ],
+        "EnableBypass": [
+            "0",
+            "1",
+        ],
+        "RegisterPopOutputs": [
+            "0",
+            "1",
+        ],
+    },
+    deps = [":br_fifo_flops"],
+)
+
+br_verilog_elab_and_lint_test_suite(
+    name = "br_fifo_flops_test_suite_nonzero_read_latency",
+    params = {
+        "Depth": ["4"],
+        "Width": ["8"],
+        "EnableBypass": [
+            "0",
+            "1",
+        ],
+        "RegisterPopOutputs": [
+            "0",
+            "1",
+        ],
+        "FlopRamAddressDepthStages": [
+            "1",
+            "2",
+        ],
+    },
+    deps = [":br_fifo_flops"],
+)
+
+br_verilog_elab_and_lint_test_suite(
+    name = "br_fifo_flops_test_suite_flop_ram_params",
+    params = {
+        "Depth": ["4"],
+        "Width": ["8"],
+        "FlopRamDepthTiles": [
+            "1",
+            "2",
+        ],
+        "FlopRamWidthTiles": [
+            "1",
+            "2",
+        ],
+    },
+    deps = [":br_fifo_flops"],
+)
+
+br_verilog_elab_and_lint_test_suite(
+    name = "br_fifo_flops_push_credit_test_suite_zero_read_latency",
+    params = {
+        "Depth": [
+            "2",
+            "4",
+        ],
+        "Width": [
+            "1",
+            "8",
+        ],
+        "EnableBypass": [
+            "0",
+            "1",
+        ],
+        "MaxCredit": [
+            "4",
+            "16",
+        ],
+        "RegisterPushOutputs": [
+            "0",
+            "1",
+        ],
+        "RegisterPopOutputs": [
+            "0",
+            "1",
+        ],
+    },
+    deps = [":br_fifo_flops_push_credit"],
+)
+
+br_verilog_elab_and_lint_test_suite(
+    name = "br_fifo_flops_push_credit_test_suite_nonzero_read_latency",
+    params = {
+        "Depth": ["4"],
+        "Width": ["8"],
+        "EnableBypass": [
+            "0",
+            "1",
+        ],
+        "MaxCredit": [
+            "4",
+            "16",
+        ],
+        "RegisterPushOutputs": [
+            "0",
+            "1",
+        ],
+        "RegisterPopOutputs": [
+            "0",
+            "1",
+        ],
+        "FlopRamAddressDepthStages": [
+            "1",
+            "2",
+        ],
+    },
+    deps = [":br_fifo_flops_push_credit"],
+)
+
+br_verilog_elab_and_lint_test_suite(
+    name = "br_fifo_flops_push_credit_test_suite_flop_ram_params",
+    params = {
+        "Depth": ["4"],
+        "Width": ["8"],
+        "FlopRamDepthTiles": [
+            "1",
+            "2",
+        ],
+        "FlopRamWidthTiles": [
+            "1",
+            "2",
+        ],
+    },
+    deps = [":br_fifo_flops_push_credit"],
+)
+
+br_verilog_elab_and_lint_test_suite(
+    name = "br_fifo_shared_dynamic_ctrl_test_suite_fifo_port_sweep",
+    params = {
+        "Depth": ["5"],
+        "Width": ["8"],
+        "NumFifos": [
+            "2",
+            "4",
+        ],
+        "NumWritePorts": [
+            "1",
+            "2",
+        ],
+        "NumReadPorts": [
+            "1",
+            "2",
+        ],
+    },
+    deps = [":br_fifo_shared_dynamic_ctrl"],
+)
+
+br_verilog_elab_and_lint_test_suite(
+    name = "br_fifo_shared_dynamic_flops_test_suite_pop_ctrl_sweep",
+    params = {
+        "Depth": ["5"],
+        "Width": ["8"],
+        "NumFifos": ["2"],
+        "StagingBufferDepth": [
+            "1",
+            "2",
+        ],
+        "NumLinkedListsPerFifo": [
+            "1",
+            "2",
+        ],
+        "PointerRamAddressDepthStages": [
+            "0",
+            "1",
+        ],
+        "DataRamAddressDepthStages": [
+            "1",
+        ],
+        "RegisterPopOutputs": [
+            "0",
+            "1",
+        ],
+        "RegisterDeallocation": [
+            "0",
+            "1",
+        ],
+    },
+    deps = [":br_fifo_shared_dynamic_flops"],
+)
+
+br_verilog_elab_and_lint_test_suite(
+    name = "br_fifo_shared_dynamic_flops_test_suite",
+    params = {
+        "Depth": ["5"],
+        "Width": ["8"],
+        "NumFifos": ["2"],
+        "NumWritePorts": [
+            "1",
+            "2",
+        ],
+        "NumReadPorts": [
+            "1",
+            "2",
+        ],
+        "DataRamAddressDepthStages": [
+            "0",
+            "1",
+        ],
+        "PointerRamAddressDepthStages": [
+            "0",
+            "1",
+        ],
+    },
+    deps = [":br_fifo_shared_dynamic_flops"],
+)
+
+br_verilog_elab_and_lint_test_suite(
+    name = "br_fifo_shared_dynamic_flops_test_suite_flop_ram_params",
+    params = {
+        "Depth": ["16"],  # clog2(Depth) must be multiple of 2 for PointerRamDepthTiles=2
+        "Width": ["8"],
+        "NumFifos": ["2"],
+        "NumWritePorts": [
+            "1",
+            "2",
+        ],
+        "DataRamDepthTiles": [
+            "1",
+            "2",
+        ],
+        "DataRamWidthTiles": [
+            "1",
+            "2",
+        ],
+        "PointerRamDepthTiles": [
+            "1",
+            "2",
+        ],
+        "PointerRamWidthTiles": [
+            "1",
+            "2",
+        ],
+    },
+    deps = [":br_fifo_shared_dynamic_flops"],
+)
+
+br_verilog_elab_and_lint_test_suite(
+    name = "br_fifo_shared_dynamic_ctrl_push_credit_test_suite_fifo_port_sweep",
+    params = {
+        "Depth": ["5"],
+        "Width": ["8"],
+        "NumFifos": [
+            "2",
+            "4",
+        ],
+        "NumWritePorts": [
+            "1",
+            "2",
+        ],
+        "NumReadPorts": [
+            "1",
+            "2",
+        ],
+        "RegisterPushOutputs": [
+            "0",
+            "1",
+        ],
+    },
+    deps = [":br_fifo_shared_dynamic_ctrl_push_credit"],
+)
+
+br_verilog_elab_and_lint_test_suite(
+    name = "br_fifo_shared_dynamic_ctrl_ext_arbiter_test_suite_fifo_port_sweep",
+    params = {
+        "Depth": ["5"],
+        "Width": ["8"],
+        "NumFifos": [
+            "2",
+            "4",
+        ],
+        "NumWritePorts": [
+            "1",
+            "2",
+        ],
+        "NumReadPorts": [
+            "1",
+            "2",
+        ],
+    },
+    deps = [":br_fifo_shared_dynamic_ctrl_ext_arbiter"],
+)
+
+br_verilog_elab_and_lint_test_suite(
+    name = "br_fifo_shared_dynamic_ctrl_push_credit_ext_arbiter_test_suite_fifo_port_sweep",
+    params = {
+        "Depth": ["5"],
+        "Width": ["8"],
+        "NumFifos": [
+            "2",
+            "4",
+        ],
+        "NumWritePorts": [
+            "1",
+            "2",
+        ],
+        "NumReadPorts": [
+            "1",
+            "2",
+        ],
+        "RegisterPushOutputs": [
+            "0",
+            "1",
+        ],
+    },
+    deps = [":br_fifo_shared_dynamic_ctrl_push_credit_ext_arbiter"],
+)
+
+br_verilog_elab_and_lint_test_suite(
+    name = "br_fifo_shared_dynamic_flops_push_credit_test_suite",
+    params = {
+        "Depth": ["5"],
+        "Width": ["8"],
+        "NumFifos": ["2"],
+        "NumWritePorts": [
+            "1",
+            "2",
+        ],
+        "NumReadPorts": [
+            "1",
+            "2",
+        ],
+        "DataRamAddressDepthStages": [
+            "0",
+            "1",
+        ],
+        "PointerRamAddressDepthStages": [
+            "0",
+            "1",
+        ],
+        "RegisterPushOutputs": [
+            "0",
+            "1",
+        ],
+    },
+    deps = [":br_fifo_shared_dynamic_flops_push_credit"],
+)
+
+br_verilog_elab_and_lint_test_suite(
+    name = "br_fifo_shared_dynamic_flops_push_credit_test_suite_flop_ram_params",
+    params = {
+        "Depth": ["16"],  # clog2(Depth) must be multiple of 2 for PointerRamDepthTiles=2
+        "Width": ["8"],
+        "NumFifos": ["2"],
+        "NumWritePorts": [
+            "1",
+            "2",
+        ],
+        "DataRamDepthTiles": [
+            "1",
+            "2",
+        ],
+        "DataRamWidthTiles": [
+            "1",
+            "2",
+        ],
+        "PointerRamDepthTiles": [
+            "1",
+            "2",
+        ],
+        "PointerRamWidthTiles": [
+            "1",
+            "2",
+        ],
+    },
+    deps = [":br_fifo_shared_dynamic_flops_push_credit"],
+)
+
+shared_fifo_verilog_library(
+    name = "br_fifo_shared_pstatic_ctrl",
+    src = "br_fifo_shared_pstatic_ctrl.sv",
+    ctrl_only = True,
+    ext_arbiter = False,
+    pop_intf = "ready",
+    push_intf = "ready",
+    sharing_type = "pseudo-static",
+    template = "//fifo/rtl/fifo_codegen:br_fifo_shared_template",
+    deps = [
+        ":br_fifo_shared_pop_ctrl",
+        "//fifo/rtl/internal:br_fifo_shared_pstatic_ptr_mgr",
+        "//fifo/rtl/internal:br_fifo_shared_pstatic_push_ctrl",
+        "//fifo/rtl/internal:br_fifo_shared_pstatic_size_calc",
+        "//macros:br_asserts_internal",
+    ],
+)
+
+br_verilog_elab_and_lint_test_suite(
+    name = "br_fifo_shared_pstatic_ctrl_test_suite",
+    params = {
+        "NumFifos": [
+            "2",
+            "4",
+        ],
+        "Depth": [
+            "5",
+            "8",
+        ],
+        "Width": ["8"],
+        "StagingBufferDepth": [
+            "1",
+            "2",
+        ],
+        "RamReadLatency": [
+            "1",
+            "2",
+        ],
+        "RegisterPopOutputs": [
+            "0",
+            "1",
+        ],
+        "EnableBypass": [
+            "0",
+            "1",
+        ],
+    },
+    deps = [":br_fifo_shared_pstatic_ctrl"],
+)
+
+br_verilog_elab_and_lint_test_suite(
+    name = "br_fifo_shared_pstatic_ctrl_test_suite_zero_lat",
+    params = {
+        "NumFifos": [
+            "2",
+        ],
+        "Depth": [
+            "8",
+        ],
+        "Width": ["8"],
+        "StagingBufferDepth": [
+            "1",
+        ],
+        "RamReadLatency": [
+            "0",
+        ],
+        "RegisterPopOutputs": [
+            "0",
+            "1",
+        ],
+        "EnableBypass": [
+            "0",
+            "1",
+        ],
+    },
+    deps = [":br_fifo_shared_pstatic_ctrl"],
+)
+
+shared_fifo_verilog_library(
+    name = "br_fifo_shared_pstatic_flops",
+    src = "br_fifo_shared_pstatic_flops.sv",
+    ctrl_only = False,
+    ext_arbiter = False,
+    pop_intf = "ready",
+    push_intf = "ready",
+    sharing_type = "pseudo-static",
+    template = "//fifo/rtl/fifo_codegen:br_fifo_shared_template",
+    deps = [
+        ":br_fifo_shared_pstatic_ctrl",
+        "//ram/rtl:br_ram_flops",
+    ],
+)
+
+br_verilog_elab_and_lint_test_suite(
+    name = "br_fifo_shared_pstatic_flops_test_suite",
+    params = {
+        "NumFifos": [
+            "2",
+            "4",
+        ],
+        "Depth": [
+            "5",
+            "8",
+        ],
+        "Width": ["8"],
+        "StagingBufferDepth": [
+            "1",
+        ],
+        "RamAddressDepthStages": [
+            "0",
+            "1",
+        ],
+        "RegisterPopOutputs": [
+            "0",
+            "1",
+        ],
+        "EnableBypass": [
+            "0",
+            "1",
+        ],
+    },
+    deps = [":br_fifo_shared_pstatic_flops"],
+)
+
+shared_fifo_verilog_library(
+    name = "br_fifo_shared_pstatic_ctrl_push_credit",
+    src = "br_fifo_shared_pstatic_ctrl_push_credit.sv",
+    ctrl_only = True,
+    ext_arbiter = False,
+    pop_intf = "ready",
+    push_intf = "credit",
+    sharing_type = "pseudo-static",
+    template = "//fifo/rtl/fifo_codegen:br_fifo_shared_template",
+    deps = [
+        ":br_fifo_shared_pop_ctrl",
+        "//fifo/rtl/internal:br_fifo_shared_pstatic_ptr_mgr",
+        "//fifo/rtl/internal:br_fifo_shared_pstatic_push_ctrl_credit",
+        "//fifo/rtl/internal:br_fifo_shared_pstatic_size_calc",
+        "//macros:br_asserts_internal",
+    ],
+)
+
+br_verilog_elab_and_lint_test_suite(
+    name = "br_fifo_shared_pstatic_ctrl_push_credit_test_suite",
+    params = {
+        "NumFifos": [
+            "2",
+            "4",
+        ],
+        "Depth": [
+            "5",
+            "8",
+        ],
+        "Width": ["8"],
+        "StagingBufferDepth": [
+            "1",
+            "2",
+        ],
+        "RegisterPushOutputs": [
+            "0",
+            "1",
+        ],
+        "RegisterPopOutputs": [
+            "0",
+            "1",
+        ],
+        "RamReadLatency": [
+            "1",
+            "2",
+        ],
+        "EnableBypass": [
+            "0",
+            "1",
+        ],
+    },
+    deps = [":br_fifo_shared_pstatic_ctrl_push_credit"],
+)
+
+br_verilog_elab_and_lint_test_suite(
+    name = "br_fifo_shared_pstatic_ctrl_push_credit_test_suite_zero_latency",
+    params = {
+        "NumFifos": [
+            "2",
+        ],
+        "Depth": [
+            "5",
+        ],
+        "Width": ["8"],
+        "StagingBufferDepth": [
+            "1",
+        ],
+        "RegisterPushOutputs": [
+            "0",
+            "1",
+        ],
+        "RegisterPopOutputs": [
+            "0",
+            "1",
+        ],
+        "RamReadLatency": [
+            "0",
+        ],
+        "EnableBypass": [
+            "0",
+            "1",
+        ],
+    },
+    deps = [":br_fifo_shared_pstatic_ctrl_push_credit"],
+)
+
+shared_fifo_verilog_library(
+    name = "br_fifo_shared_pstatic_flops_push_credit",
+    src = "br_fifo_shared_pstatic_flops_push_credit.sv",
+    ctrl_only = False,
+    ext_arbiter = False,
+    pop_intf = "ready",
+    push_intf = "credit",
+    sharing_type = "pseudo-static",
+    template = "//fifo/rtl/fifo_codegen:br_fifo_shared_template",
+    deps = [
+        ":br_fifo_shared_pstatic_ctrl_push_credit",
+        "//ram/rtl:br_ram_flops",
+    ],
+)
+
+br_verilog_elab_and_lint_test_suite(
+    name = "br_fifo_shared_pstatic_flops_push_credit_test_suite",
+    params = {
+        "NumFifos": [
+            "2",
+            "4",
+        ],
+        "Depth": [
+            "5",
+            "8",
+        ],
+        "Width": ["8"],
+        "StagingBufferDepth": [
+            "1",
+        ],
+        "RegisterPushOutputs": [
+            "0",
+            "1",
+        ],
+        "RegisterPopOutputs": [
+            "0",
+            "1",
+        ],
+        "RamAddressDepthStages": [
+            "0",
+            "1",
+        ],
+        "EnableBypass": [
+            "0",
+            "1",
+        ],
+    },
+    deps = [":br_fifo_shared_pstatic_flops_push_credit"],
+)
+
+verilog_library(
+    name = "br_fifo_shared_pop_ctrl_credit_ext_arbiter",
+    srcs = ["br_fifo_shared_pop_ctrl_credit_ext_arbiter.sv"],
+    deps = [
+        "//credit/rtl:br_credit_counter",
+        "//delay/rtl:br_delay_valid",
+        "//enc/rtl:br_enc_onehot2bin",
+        "//fifo/rtl/internal:br_fifo_shared_read_xbar",
+        "//flow/rtl:br_flow_join",
+    ],
+)
+
+br_verilog_elab_and_lint_test_suite(
+    name = "br_fifo_shared_pop_ctrl_credit_ext_arbiter_test_suite",
+    params = {
+        "NumFifos": ["2"],
+        "Depth": [
+            "5",
+            "8",
+        ],
+        "Width": ["8"],
+        "NumReadPorts": [
+            "1",
+            "2",
+        ],
+        "PopMaxCredits": [
+            "1",
+            "4",
+        ],
+        "RamReadLatency": [
+            "0",
+            "1",
+        ],
+        "RegisterDeallocation": [
+            "0",
+            "1",
+        ],
+    },
+    deps = [":br_fifo_shared_pop_ctrl_credit_ext_arbiter"],
+)
+
+verilog_library(
+    name = "br_fifo_shared_pop_ctrl_credit",
+    srcs = ["br_fifo_shared_pop_ctrl_credit.sv"],
+    deps = [
+        ":br_fifo_shared_pop_ctrl_credit_ext_arbiter",
+        "//arb/rtl/internal:br_arb_lru_internal",
+    ],
+)
+
+br_verilog_elab_and_lint_test_suite(
+    name = "br_fifo_shared_pop_ctrl_credit_test_suite",
+    params = {
+        "NumFifos": ["2"],
+        "Depth": [
+            "5",
+            "8",
+        ],
+        "Width": ["8"],
+        "NumReadPorts": [
+            "1",
+            "2",
+        ],
+        "PopMaxCredits": [
+            "1",
+            "4",
+        ],
+        "RamReadLatency": [
+            "0",
+            "1",
+        ],
+        "RegisterDeallocation": [
+            "0",
+            "1",
+        ],
+    },
+    deps = [":br_fifo_shared_pop_ctrl_credit"],
+)
+
+shared_fifo_verilog_library(
+    name = "br_fifo_shared_dynamic_ctrl_push_credit_pop_credit",
+    src = "br_fifo_shared_dynamic_ctrl_push_credit_pop_credit.sv",
+    ctrl_only = True,
+    ext_arbiter = False,
+    pop_intf = "credit",
+    push_intf = "credit",
+    sharing_type = "dynamic",
+    template = "//fifo/rtl/fifo_codegen:br_fifo_shared_template",
+    deps = [
+        ":br_fifo_shared_pop_ctrl_credit",
+        "//fifo/rtl/internal:br_fifo_shared_dynamic_ptr_mgr",
+        "//fifo/rtl/internal:br_fifo_shared_dynamic_push_ctrl_credit",
+        "//macros:br_asserts_internal",
+    ],
+)
+
+br_verilog_elab_and_lint_test_suite(
+    name = "br_fifo_shared_dynamic_ctrl_push_credit_pop_credit_test_suite",
+    params = {
+        "NumFifos": ["2"],
+        "Depth": [
+            "5",
+            "8",
+        ],
+        "Width": ["8"],
+        # TODO(zhemao): Sweep read and write ports
+        "DataRamReadLatency": [
+            "0",
+            "1",
+        ],
+        "PointerRamReadLatency": [
+            "0",
+            "1",
+        ],
+        "RegisterDeallocation": [
+            "0",
+            "1",
+        ],
+        "RegisterPushOutputs": [
+            "0",
+            "1",
+        ],
+    },
+    deps = [":br_fifo_shared_dynamic_ctrl_push_credit_pop_credit"],
+)
+
+shared_fifo_verilog_library(
+    name = "br_fifo_shared_dynamic_ctrl_push_credit_pop_credit_ext_arbiter",
+    src = "br_fifo_shared_dynamic_ctrl_push_credit_pop_credit_ext_arbiter.sv",
+    ctrl_only = True,
+    ext_arbiter = True,
+    pop_intf = "credit",
+    push_intf = "credit",
+    sharing_type = "dynamic",
+    template = "//fifo/rtl/fifo_codegen:br_fifo_shared_template",
+    deps = [
+        ":br_fifo_shared_pop_ctrl_credit_ext_arbiter",
+        "//fifo/rtl/internal:br_fifo_shared_dynamic_ptr_mgr",
+        "//fifo/rtl/internal:br_fifo_shared_dynamic_push_ctrl_credit",
+        "//macros:br_asserts_internal",
+    ],
+)
+
+br_verilog_elab_and_lint_test_suite(
+    name = "br_fifo_shared_dynamic_ctrl_push_credit_pop_credit_ext_arbiter_test_suite",
+    params = {
+        "NumFifos": ["2"],
+        "Depth": [
+            "5",
+            "8",
+        ],
+        "Width": ["8"],
+        # TODO(zhemao): Sweep read and write ports
+        "DataRamReadLatency": [
+            "0",
+            "1",
+        ],
+        "PointerRamReadLatency": [
+            "0",
+            "1",
+        ],
+        "RegisterDeallocation": [
+            "0",
+            "1",
+        ],
+        "RegisterPushOutputs": [
+            "0",
+            "1",
+        ],
+    },
+    deps = [":br_fifo_shared_dynamic_ctrl_push_credit_pop_credit_ext_arbiter"],
+)
+
+shared_fifo_verilog_library(
+    name = "br_fifo_shared_dynamic_flops_push_credit_pop_credit",
+    src = "br_fifo_shared_dynamic_flops_push_credit_pop_credit.sv",
+    ctrl_only = False,
+    ext_arbiter = False,
+    pop_intf = "credit",
+    push_intf = "credit",
+    sharing_type = "dynamic",
+    template = "//fifo/rtl/fifo_codegen:br_fifo_shared_template",
+    deps = [
+        ":br_fifo_shared_dynamic_ctrl_push_credit_pop_credit",
+        "//ram/rtl:br_ram_flops",
+    ],
+)
+
+br_verilog_elab_and_lint_test_suite(
+    name = "br_fifo_shared_dynamic_flops_push_credit_pop_credit_test_suite",
+    params = {
+        "NumFifos": ["2"],
+        "Depth": [
+            "5",
+            "8",
+        ],
+        "Width": ["8"],
+        "RegisterDeallocation": [
+            "0",
+            "1",
+        ],
+        "RegisterPushOutputs": [
+            "0",
+            "1",
+        ],
+    },
+    deps = [":br_fifo_shared_dynamic_flops_push_credit_pop_credit"],
+)
+
+# Representative synthesis points emphasize storage depth, logical FIFO count,
+# and practical interface pipelining. Assertion- and cover-only parameters are
+# intentionally left at their defaults.
+
+br_verilog_synth_suite(
+    name = "br_fifo_ctrl_1r1w_ppa",
+    params = {
+        "Depth": [
+            "8",
+            "32",
+        ],
+        "EnableBypass": ["1"],
+        "RamReadLatency": ["1"],
+        "RegisterPopOutputs": ["1"],
+        "Width": ["32"],
+    },
+    deps = [":br_fifo_ctrl_1r1w"],
+)
+
+br_verilog_synth_suite(
+    name = "br_fifo_ctrl_1r1w_push_credit_ppa",
+    params = {
+        "Depth": [
+            "8",
+            "32",
+        ],
+        "EnableBypass": ["1"],
+        "RamReadLatency": ["1"],
+        "RegisterPopOutputs": ["1"],
+        "RegisterPushOutputs": ["1"],
+        "Width": ["32"],
+    },
+    deps = [":br_fifo_ctrl_1r1w_push_credit"],
+)
+
+br_verilog_synth_suite(
+    name = "br_fifo_flops_push_credit_ppa",
+    params = {
+        "Depth": [
+            "8",
+            "32",
+        ],
+        "EnableBypass": ["1"],
+        "FlopRamAddressDepthStages": ["1"],
+        "RegisterPopOutputs": ["1"],
+        "RegisterPushOutputs": ["1"],
+        "Width": ["32"],
+    },
+    deps = [":br_fifo_flops_push_credit"],
+)
+
+br_verilog_synth_suite(
+    name = "br_fifo_shared_dynamic_ctrl_ppa",
+    params = {
+        "DataRamReadLatency": ["1"],
+        "Depth": ["32"],
+        "NumFifos": [
+            "2",
+            "4",
+        ],
+        "NumReadPorts": ["2"],
+        "NumWritePorts": ["2"],
+        "PointerRamReadLatency": ["1"],
+        "RegisterDeallocation": ["1"],
+        "RegisterPopOutputs": ["1"],
+        "StagingBufferDepth": ["2"],
+        "Width": ["32"],
+    },
+    deps = [":br_fifo_shared_dynamic_ctrl"],
+)
+
+br_verilog_synth_suite(
+    name = "br_fifo_shared_dynamic_ctrl_ext_arbiter_ppa",
+    params = {
+        "DataRamReadLatency": ["1"],
+        "Depth": ["32"],
+        "NumFifos": [
+            "2",
+            "4",
+        ],
+        "NumReadPorts": ["2"],
+        "NumWritePorts": ["2"],
+        "PointerRamReadLatency": ["1"],
+        "RegisterDeallocation": ["1"],
+        "RegisterPopOutputs": ["1"],
+        "StagingBufferDepth": ["2"],
+        "Width": ["32"],
+    },
+    deps = [":br_fifo_shared_dynamic_ctrl_ext_arbiter"],
+)
+
+br_verilog_synth_suite(
+    name = "br_fifo_shared_dynamic_ctrl_push_credit_ppa",
+    params = {
+        "DataRamReadLatency": ["1"],
+        "Depth": ["32"],
+        "NumFifos": [
+            "2",
+            "4",
+        ],
+        "NumReadPorts": ["2"],
+        "NumWritePorts": ["2"],
+        "PointerRamReadLatency": ["1"],
+        "RegisterDeallocation": ["1"],
+        "RegisterPopOutputs": ["1"],
+        "RegisterPushOutputs": ["1"],
+        "StagingBufferDepth": ["2"],
+        "Width": ["32"],
+    },
+    deps = [":br_fifo_shared_dynamic_ctrl_push_credit"],
+)
+
+br_verilog_synth_suite(
+    name = "br_fifo_shared_dynamic_ctrl_push_credit_ext_arbiter_ppa",
+    params = {
+        "DataRamReadLatency": ["1"],
+        "Depth": ["32"],
+        "NumFifos": [
+            "2",
+            "4",
+        ],
+        "NumReadPorts": ["2"],
+        "NumWritePorts": ["2"],
+        "PointerRamReadLatency": ["1"],
+        "RegisterDeallocation": ["1"],
+        "RegisterPopOutputs": ["1"],
+        "RegisterPushOutputs": ["1"],
+        "StagingBufferDepth": ["2"],
+        "Width": ["32"],
+    },
+    deps = [":br_fifo_shared_dynamic_ctrl_push_credit_ext_arbiter"],
+)
+
+br_verilog_synth_suite(
+    name = "br_fifo_shared_dynamic_ctrl_push_credit_pop_credit_ppa",
+    params = {
+        "DataRamReadLatency": ["1"],
+        "Depth": ["32"],
+        "NumFifos": [
+            "2",
+            "4",
+        ],
+        "NumReadPorts": ["2"],
+        "NumWritePorts": ["2"],
+        "PointerRamReadLatency": ["1"],
+        "PopMaxCredits": ["4"],
+        "RegisterDeallocation": ["1"],
+        "RegisterPushOutputs": ["1"],
+        "Width": ["32"],
+    },
+    deps = [":br_fifo_shared_dynamic_ctrl_push_credit_pop_credit"],
+)
+
+br_verilog_synth_suite(
+    name = "br_fifo_shared_dynamic_ctrl_push_credit_pop_credit_ext_arbiter_ppa",
+    params = {
+        "DataRamReadLatency": ["1"],
+        "Depth": ["32"],
+        "NumFifos": [
+            "2",
+            "4",
+        ],
+        "NumReadPorts": ["2"],
+        "NumWritePorts": ["2"],
+        "PointerRamReadLatency": ["1"],
+        "PopMaxCredits": ["4"],
+        "RegisterDeallocation": ["1"],
+        "RegisterPushOutputs": ["1"],
+        "Width": ["32"],
+    },
+    deps = [":br_fifo_shared_dynamic_ctrl_push_credit_pop_credit_ext_arbiter"],
+)
+
+br_verilog_synth_suite(
+    name = "br_fifo_shared_dynamic_flops_ppa",
+    params = {
+        "DataRamAddressDepthStages": ["1"],
+        "Depth": ["32"],
+        "NumFifos": [
+            "2",
+            "4",
+        ],
+        "NumReadPorts": ["2"],
+        "NumWritePorts": ["2"],
+        "PointerRamAddressDepthStages": ["1"],
+        "RegisterDeallocation": ["1"],
+        "RegisterPopOutputs": ["1"],
+        "StagingBufferDepth": ["2"],
+        "Width": ["32"],
+    },
+    deps = [":br_fifo_shared_dynamic_flops"],
+)
+
+br_verilog_synth_suite(
+    name = "br_fifo_shared_dynamic_flops_push_credit_ppa",
+    params = {
+        "DataRamAddressDepthStages": ["1"],
+        "Depth": ["32"],
+        "NumFifos": [
+            "2",
+            "4",
+        ],
+        "NumReadPorts": ["2"],
+        "NumWritePorts": ["2"],
+        "PointerRamAddressDepthStages": ["1"],
+        "RegisterDeallocation": ["1"],
+        "RegisterPopOutputs": ["1"],
+        "RegisterPushOutputs": ["1"],
+        "StagingBufferDepth": ["2"],
+        "Width": ["32"],
+    },
+    deps = [":br_fifo_shared_dynamic_flops_push_credit"],
+)
+
+br_verilog_synth_suite(
+    name = "br_fifo_shared_dynamic_flops_push_credit_pop_credit_ppa",
+    params = {
+        "DataRamAddressDepthStages": ["1"],
+        "Depth": ["32"],
+        "NumFifos": [
+            "2",
+            "4",
+        ],
+        "NumReadPorts": ["2"],
+        "NumWritePorts": ["2"],
+        "PointerRamAddressDepthStages": ["1"],
+        "PopMaxCredits": ["4"],
+        "RegisterDeallocation": ["1"],
+        "RegisterPushOutputs": ["1"],
+        "Width": ["32"],
+    },
+    deps = [":br_fifo_shared_dynamic_flops_push_credit_pop_credit"],
+)
+
+br_verilog_synth_suite(
+    name = "br_fifo_shared_pop_ctrl_ppa",
+    params = {
+        "Depth": ["32"],
+        "NumFifos": [
+            "2",
+            "4",
+        ],
+        "NumReadPorts": ["2"],
+        "RamReadLatency": ["1"],
+        "RegisterDeallocation": ["1"],
+        "RegisterPopOutputs": ["1"],
+        "StagingBufferDepth": ["2"],
+        "Width": ["32"],
+    },
+    deps = [":br_fifo_shared_pop_ctrl"],
+)
+
+br_verilog_synth_suite(
+    name = "br_fifo_shared_pop_ctrl_ext_arbiter_ppa",
+    params = {
+        "Depth": ["32"],
+        "NumFifos": [
+            "2",
+            "4",
+        ],
+        "NumReadPorts": ["2"],
+        "RamReadLatency": ["1"],
+        "RegisterDeallocation": ["1"],
+        "RegisterPopOutputs": ["1"],
+        "StagingBufferDepth": ["2"],
+        "Width": ["32"],
+    },
+    deps = [":br_fifo_shared_pop_ctrl_ext_arbiter"],
+)
+
+br_verilog_synth_suite(
+    name = "br_fifo_shared_pop_ctrl_credit_ppa",
+    params = {
+        "Depth": ["32"],
+        "NumFifos": [
+            "2",
+            "4",
+        ],
+        "NumReadPorts": ["2"],
+        "PopMaxCredits": ["4"],
+        "RamReadLatency": ["1"],
+        "RegisterDeallocation": ["1"],
+        "Width": ["32"],
+    },
+    deps = [":br_fifo_shared_pop_ctrl_credit"],
+)
+
+br_verilog_synth_suite(
+    name = "br_fifo_shared_pop_ctrl_credit_ext_arbiter_ppa",
+    params = {
+        "Depth": ["32"],
+        "NumFifos": [
+            "2",
+            "4",
+        ],
+        "NumReadPorts": ["2"],
+        "PopMaxCredits": ["4"],
+        "RamReadLatency": ["1"],
+        "RegisterDeallocation": ["1"],
+        "Width": ["32"],
+    },
+    deps = [":br_fifo_shared_pop_ctrl_credit_ext_arbiter"],
+)
+
+br_verilog_synth_suite(
+    name = "br_fifo_shared_pstatic_ctrl_ppa",
+    params = {
+        "Depth": ["32"],
+        "NumFifos": [
+            "2",
+            "4",
+        ],
+        "RamReadLatency": ["1"],
+        "RegisterPopOutputs": ["1"],
+        "StagingBufferDepth": ["2"],
+        "Width": ["32"],
+    },
+    deps = [":br_fifo_shared_pstatic_ctrl"],
+)
+
+br_verilog_synth_suite(
+    name = "br_fifo_shared_pstatic_ctrl_push_credit_ppa",
+    params = {
+        "Depth": ["32"],
+        "NumFifos": [
+            "2",
+            "4",
+        ],
+        "RamReadLatency": ["1"],
+        "RegisterPopOutputs": ["1"],
+        "RegisterPushOutputs": ["1"],
+        "StagingBufferDepth": ["2"],
+        "Width": ["32"],
+    },
+    deps = [":br_fifo_shared_pstatic_ctrl_push_credit"],
+)
+
+br_verilog_synth_suite(
+    name = "br_fifo_shared_pstatic_flops_ppa",
+    params = {
+        "Depth": ["32"],
+        "NumFifos": [
+            "2",
+            "4",
+        ],
+        "RamAddressDepthStages": ["1"],
+        "RegisterPopOutputs": ["1"],
+        "StagingBufferDepth": ["2"],
+        "Width": ["32"],
+    },
+    deps = [":br_fifo_shared_pstatic_flops"],
+)
+
+br_verilog_synth_suite(
+    name = "br_fifo_shared_pstatic_flops_push_credit_ppa",
+    params = {
+        "Depth": ["32"],
+        "NumFifos": [
+            "2",
+            "4",
+        ],
+        "RamAddressDepthStages": ["1"],
+        "RegisterPopOutputs": ["1"],
+        "RegisterPushOutputs": ["1"],
+        "StagingBufferDepth": ["2"],
+        "Width": ["32"],
+    },
+    deps = [":br_fifo_shared_pstatic_flops_push_credit"],
+)

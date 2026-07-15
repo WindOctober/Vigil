@@ -1,0 +1,77 @@
+--- upstream/tests/opensource/h_Vending/main.sv
++++ normalized/vending_rtl.sv
+@@ -119,9 +119,9 @@
+     //  Initially the machine has no money and is ready to start a
+     // transaction.
+     initial begin
+-	t5 = BITS'd0;
+-	t10 = BITS'd0;
+-	t25 = BITS'd0;
++	t5 = BITS'(0);
++	t10 = BITS'(0);
++	t25 = BITS'(0);
+ 	l5 = 3'd0;
+ 	l10 = 2'd0;
+ 	l25 = 1'd0;
+@@ -145,7 +145,7 @@
+ 			    change = NICKEL;
+ 			end else begin
+ 			    change = NONE;
+-			    t5 = t5 + BITS'd1;
++			    t5 = t5 + BITS'(1);
+ 			    l5 = l5 + 3'd1;
+ 			end
+ 		    end
+@@ -154,7 +154,7 @@
+ 			    change = DIME;
+ 			end else begin
+ 			    change = NONE;
+-			    t10 = t10 + BITS'd1;
++			    t10 = t10 + BITS'(1);
+ 			    l10 = l10 + 2'd1;
+ 			end
+ 		    end
+@@ -163,7 +163,7 @@
+ 			    change = QUARTER;
+ 			end else begin
+ 			    change = NONE;
+-			    t25 = t25 + BITS'd1;
++			    t25 = t25 + BITS'(1);
+ 			    l25 = l25 + 1'd1;
+ 			end
+ 		    end
+@@ -182,9 +182,9 @@
+ 		  change = NONE;
+ 		  state = BEVERAGE;
+ 	      end else if (total == 4'd6) begin
+-		  if (t5 > BITS'd0) begin
++		  if (t5 > BITS'(0)) begin
+ 		      change = NICKEL;
+-		      t5 = t5 - BITS'd1;
++		      t5 = t5 - BITS'(1);
+ 		      // Updating l5 here is not strictly necessary because
+ 		      // we are going to reset it in the next state, and in
+ 		      // any case, we do not guarantee that total will be
+@@ -197,11 +197,11 @@
+ 	      end else begin	// at least 35c
+ 		  if (l10 > 2'd0) begin
+ 		      change = DIME;
+-		      t10 = t10 - BITS'd1;
++		      t10 = t10 - BITS'(1);
+ 		      l10 = l10 - 2'd1;
+ 		  end else begin
+ 		      change = NICKEL;
+-		      t5 = t5 - BITS'd1;
++		      t5 = t5 - BITS'(1);
+ 		      l5 = l5 - 2'd1;
+ 		  end
+ 	      end
+@@ -218,7 +218,7 @@
+ 	  REFUND: begin
+ 	      if (l10 > 2'd0) begin
+ 		  l10 = l10 - 2'd1;
+-		  t10 = t10 - BITS'd1;
++		  t10 = t10 - BITS'(1);
+ 		  change = DIME;
+ 	      end else begin
+ 		  state = ACCEPTING;

@@ -1,0 +1,50 @@
+{
+  "assumptions": [],
+  "baseline": {
+    "source": "avr-liveness/upstream/tests/opensource/h_Vending/main.sv",
+    "status": "pass",
+    "tools": [
+      "legacy_upstream_unspecified"
+    ]
+  },
+  "build": {
+    "comparison_tools": [
+      "legacy_upstream_unspecified"
+    ],
+    "kind": "source_files",
+    "upstream_source": "avr-liveness/upstream/tests/opensource/h_Vending/main.sv"
+  },
+  "case_id": "LIV-000420",
+  "configuration": {
+    "kind": "normalized_source",
+    "parameters": {}
+  },
+  "design": "h_Vending",
+  "frontend": {
+    "defines": [],
+    "include_dirs": [],
+    "profile": "plain"
+  },
+  "inputs": {
+    "files": [
+      "avr-liveness/normalized/vending_rtl.sv",
+      "avr-liveness/normalized/vending_liveness.sv"
+    ]
+  },
+  "notes": [
+    "Normalized from the upstream commented ##[0:$] property."
+  ],
+  "schema_version": 1,
+  "semantic_key": "avr-liveness.vending.beverage-eventually",
+  "suite": "avr-liveness",
+  "target": {
+    "form": "normalized_s_eventually",
+    "label": "BeverageEventually_A",
+    "language": "SVA",
+    "role": "assert",
+    "source_file": "avr-liveness/normalized/vending_liveness.sv",
+    "source_line": 10,
+    "text": "BeverageEventually_A: assert property (@(posedge clock)\n      state == CHANGE && !(total == 4'd6 && t5 == 4'd0)\n      |-> s_eventually state == BEVERAGE);"
+  },
+  "top": "main"
+}

@@ -1,0 +1,57 @@
+{
+  "assumptions": [],
+  "baseline": {
+    "source": "neuralmc/upstream/NeurIPS25/Experiments/Liveness/1_vga.py",
+    "status": "published_benchmark_instance",
+    "tools": [
+      "NeuralMC",
+      "nuXmv"
+    ]
+  },
+  "build": {
+    "comparison_tools": [
+      "NeuralMC",
+      "nuXmv"
+    ],
+    "kind": "source_files",
+    "upstream_driver": "neuralmc/upstream/NeurIPS25/Experiments/Liveness/1_vga.py"
+  },
+  "case_id": "LIV-000215",
+  "configuration": {
+    "family": "vga",
+    "kind": "published_source_variant",
+    "parameters": {},
+    "property_id": 1,
+    "variant": 5
+  },
+  "design": "vga_5",
+  "frontend": {
+    "defines": [],
+    "include_dirs": [],
+    "profile": "plain"
+  },
+  "inputs": {
+    "files": [
+      "neuralmc/upstream/Benchmarks/vga_5.sv",
+      "neuralmc/normalized/property_templates.sv",
+      "cases/LIV-000215/bind.sv"
+    ]
+  },
+  "notes": [],
+  "schema_version": 1,
+  "semantic_key": "neuralmc:vga_5_spc1",
+  "suite": "neuralmc",
+  "target": {
+    "form": "source_ltl",
+    "label": "liveness_a",
+    "language": "LTL",
+    "natural_language": "F G ! rst-> G F disp_ena",
+    "normalized_sva_file": "neuralmc/normalized/property_templates.sv",
+    "normalized_sva_module": "vigil_neuralmc_vga_spc1",
+    "role": "assert",
+    "source_file": "neuralmc/upstream/NeurIPS25/Experiments/Liveness/1_vga.py",
+    "source_line": 18,
+    "text": "LTLSPEC F G (Verilog.VGA.rst = FALSE) -> G F (Verilog.VGA.disp_ena = TRUE)"
+  },
+  "top": "VGA"
+}

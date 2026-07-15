@@ -1,0 +1,122 @@
+{
+  "assumptions": [
+    {
+      "form": "other",
+      "label": "constant_d_a",
+      "source_file": "bedrock-rtl/upstream/csr/fpv/br_csr_demux_select_onehot_fpv_monitor.sv",
+      "source_line": 126
+    },
+    {
+      "form": "other",
+      "label": "select_onehot0_a",
+      "source_file": "bedrock-rtl/upstream/csr/fpv/br_csr_demux_select_onehot_fpv_monitor.sv",
+      "source_line": 129
+    },
+    {
+      "form": "other",
+      "label": "only_one_outstanding_req_upstream_a",
+      "source_file": "bedrock-rtl/upstream/csr/fpv/br_csr_demux_select_onehot_fpv_monitor.sv",
+      "source_line": 132
+    },
+    {
+      "form": "other",
+      "label": "no_spurious_downstream_resp_a",
+      "source_file": "bedrock-rtl/upstream/csr/fpv/br_csr_demux_select_onehot_fpv_monitor.sv",
+      "source_line": 136
+    }
+  ],
+  "baseline": {
+    "source": "bedrock-rtl/upstream/csr/fpv/BUILD.bazel",
+    "status": "upstream_formal_target_configured",
+    "tools": [
+      "jg"
+    ]
+  },
+  "build": {
+    "backend_targets": [
+      {
+        "bazel_target": "//csr/fpv:br_csr_demux_select_onehot_num_downstream4_jg_fpv_test",
+        "custom_tcl_body": "",
+        "tool": "jg"
+      }
+    ],
+    "dependency_closure": "resolved by the upstream Bazel target",
+    "kind": "bazel"
+  },
+  "case_id": "LIV-000276",
+  "configuration": {
+    "configuration_digest": "8ae844d9ac9d",
+    "defines": [
+      "BR_ASSERT_ON",
+      "BR_ENABLE_IMPL_CHECKS",
+      "BR_DISABLE_FINAL_CHECKS",
+      "BR_ENABLE_FPV",
+      "BR_DISABLE_ASSERT_IMM"
+    ],
+    "elaboration_options": [
+      "-parameter AddrWidth 4",
+      "-parameter NumDownstreams 4",
+      "-parameter NumRetimeStages '\"'\"'{0,3,5,7}"
+    ],
+    "generator_name": "br_csr_demux_select_onehot_num_downstream4",
+    "kind": "bedrock_bazel_formal_target",
+    "package": "//csr/fpv",
+    "parameters": {},
+    "selection": {
+      "candidate_configurations": 1,
+      "policy": "property-family-lower-medoid-v1",
+      "property_family": {
+        "generator_name": "br_csr_demux_select_onehot_num_downstream4",
+        "package": "//csr/fpv",
+        "source_file": "bedrock-rtl/upstream/csr/fpv/br_csr_demux_select_onehot_fpv_monitor.sv",
+        "target_label": "no_deadlock_downstream_req_a",
+        "top": "br_csr_demux_select_onehot"
+      },
+      "score": {
+        "complexity_tiebreak": 0.0,
+        "degenerate_dimensions": 0,
+        "distance_from_lower_medoid": 0.0
+      }
+    }
+  },
+  "design": "br_csr_demux_select_onehot_num_downstream4",
+  "frontend": {
+    "defines": [
+      "BR_ASSERT_ON",
+      "BR_ENABLE_FPV"
+    ],
+    "include_dirs": [],
+    "profile": "bedrock"
+  },
+  "inputs": {
+    "files": [
+      "bedrock-rtl/upstream/csr/fpv/br_csr_demux_select_onehot_fpv_monitor.sv"
+    ]
+  },
+  "notes": [
+    "JG and VC Formal variants with identical elaboration are one case.",
+    "The Bazel target owns the complete RTL and assumption closure.",
+    "Selected as the representative configuration for this BedRock design/property family."
+  ],
+  "schema_version": 1,
+  "semantic_key": "bedrock-rtl:bedrock-rtl/upstream/csr/fpv/br_csr_demux_select_onehot_fpv_monitor.sv:no_deadlock_downstream_req_a://csr/fpv:br_csr_demux_select_onehot_num_downstream4:8ae844d9ac9d",
+  "suite": "bedrock-rtl",
+  "target": {
+    "form": "s_eventually",
+    "label": "no_deadlock_downstream_req_a",
+    "language": "SVA",
+    "role": "assert",
+    "selection_scope": "source declaration; all elaborated instances",
+    "source_file": "bedrock-rtl/upstream/csr/fpv/br_csr_demux_select_onehot_fpv_monitor.sv",
+    "source_line": 230,
+    "source_variants": [
+      {
+        "form": "s_eventually",
+        "source_line": 230,
+        "text": "`BR_ASSERT(no_deadlock_downstream_req_a,\n             magic_upstream_req_valid |-> s_eventually downstream_req_valid[d])"
+      }
+    ],
+    "text": "`BR_ASSERT(no_deadlock_downstream_req_a,\n             magic_upstream_req_valid |-> s_eventually downstream_req_valid[d])"
+  },
+  "top": "br_csr_demux_select_onehot"
+}

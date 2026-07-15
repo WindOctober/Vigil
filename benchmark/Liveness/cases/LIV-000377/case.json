@@ -1,0 +1,111 @@
+{
+  "assumptions": [
+    {
+      "form": "other",
+      "label": "hash_msg_less_than_grp_order",
+      "source_file": "caliptra-ecc/upstream/src/ecc/formal/properties/fv_ecc_hmac_drbg_interface.sv",
+      "source_line": 69
+    },
+    {
+      "form": "other",
+      "label": "assume_hmac_drbg_ready_after_reset",
+      "source_file": "caliptra-ecc/upstream/src/ecc/formal/properties/fv_ecc_hmac_drbg_interface_constraints.sv",
+      "source_line": 39
+    },
+    {
+      "form": "other",
+      "label": "assume_hmac_drbg_not_ready",
+      "source_file": "caliptra-ecc/upstream/src/ecc/formal/properties/fv_ecc_hmac_drbg_interface_constraints.sv",
+      "source_line": 53
+    },
+    {
+      "form": "other",
+      "label": "assume_hmac_drbg_result_then_ready",
+      "source_file": "caliptra-ecc/upstream/src/ecc/formal/properties/fv_ecc_hmac_drbg_interface_constraints.sv",
+      "source_line": 61
+    },
+    {
+      "form": "other",
+      "label": "assume_hmac_drbg_valid_after_init_next",
+      "source_file": "caliptra-ecc/upstream/src/ecc/formal/properties/fv_ecc_hmac_drbg_interface_constraints.sv",
+      "source_line": 70
+    },
+    {
+      "form": "other",
+      "label": "assume_hmac_drbg_valid_continous",
+      "source_file": "caliptra-ecc/upstream/src/ecc/formal/properties/fv_ecc_hmac_drbg_interface_constraints.sv",
+      "source_line": 79
+    },
+    {
+      "form": "other",
+      "label": "assume_hmac_drbg_ready_until_init_next",
+      "source_file": "caliptra-ecc/upstream/src/ecc/formal/properties/fv_ecc_hmac_drbg_interface_constraints.sv",
+      "source_line": 87
+    },
+    {
+      "form": "other",
+      "label": "assume_hmac_drbg_valid_zero_in_all_states",
+      "source_file": "caliptra-ecc/upstream/src/ecc/formal/properties/fv_ecc_hmac_drbg_interface_constraints.sv",
+      "source_line": 98
+    },
+    {
+      "form": "other",
+      "label": "assume_cntr_nonce_only_64bit",
+      "source_file": "caliptra-ecc/upstream/src/ecc/formal/properties/fv_ecc_hmac_drbg_interface_constraints.sv",
+      "source_line": 101
+    }
+  ],
+  "baseline": {
+    "source": "caliptra-ecc/upstream/src/ecc/formal/fv_ecc_block_overview.pdf",
+    "status": "holds",
+    "tools": [
+      "commercial_formal_unspecified"
+    ]
+  },
+  "build": {
+    "comparison_tools": [
+      "commercial_formal_unspecified"
+    ],
+    "compile_manifest": "caliptra-ecc/upstream/src/ecc/config/compile.yml",
+    "kind": "caliptra_compile_manifest"
+  },
+  "case_id": "LIV-000377",
+  "configuration": {
+    "kind": "source_defaults",
+    "parameters": {}
+  },
+  "design": "ecc-hmac-drbg-interface",
+  "frontend": {
+    "defines": [],
+    "files": [
+      "caliptra-ecc/upstream/src/ecc/formal/properties/fv_ecc_hmac_drbg_interface.sv",
+      "caliptra-ecc/upstream/src/ecc/formal/properties/fv_ecc_hmac_drbg_interface_constraints.sv"
+    ],
+    "include_dirs": [],
+    "profile": "plain",
+    "scope": "property and constraint syntax; compile.yml owns RTL closure"
+  },
+  "inputs": {
+    "files": [
+      "caliptra-ecc/upstream/src/ecc/rtl/ecc_hmac_drbg_interface.sv",
+      "caliptra-ecc/upstream/src/ecc/formal/properties/fv_ecc_hmac_drbg_interface.sv",
+      "caliptra-ecc/upstream/src/ecc/formal/properties/fv_ecc_hmac_drbg_interface_constraints.sv"
+    ]
+  },
+  "notes": [
+    "Published block-level result; no_convergence is not a counterexample."
+  ],
+  "schema_version": 1,
+  "semantic_key": "caliptra-ecc.ecc-hmac-drbg-interface.ready_liveliness_a",
+  "suite": "caliptra-ecc",
+  "target": {
+    "form": "s_eventually",
+    "label": "ready_liveliness_a",
+    "language": "SVA",
+    "role": "assert",
+    "source_file": "caliptra-ecc/upstream/src/ecc/formal/properties/fv_ecc_hmac_drbg_interface.sv",
+    "source_line": 516,
+    "text": "ready_liveliness_a: assert property(disable iff(!rst_n) ready_liveliness_p);"
+  },
+  "top": "ecc_hmac_drbg_interface"
+}
