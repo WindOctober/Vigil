@@ -19,10 +19,12 @@
 # direnv cache
 /.direnv/
 
-# Local secrets; keep the declarative direnv setup and examples tracked
+# Local environment and secrets; keep example configuration tracked
 .env
 .env.*
 !.env.example
+/.envrc
+/.envrc.local
 
 # Generated verification outputs
 /artifacts/
@@ -31,6 +33,10 @@
 /runs/
 /out/
 /tmp/
+/local/
+
+# Local papers and reading material
+/references/
 
 # Python caches from benchmark maintenance tooling
 **/__pycache__/

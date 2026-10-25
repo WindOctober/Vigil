@@ -1,0 +1,14 @@
+[package]
+name = "vigil"
+version = "0.1.0"
+edition = "2024"
+license = "Apache-2.0"
+description = "Slang-based SystemVerilog verification research"
+build = false
+
+[lib]
+name = "vigil"
+path = "src/lib.rs"
+
+[profile.release]
+strip = "debuginfo"
