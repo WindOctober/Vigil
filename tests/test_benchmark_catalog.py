@@ -1,7 +1,9 @@
 """Regression checks for the descriptor-based benchmark interface."""
 
 import importlib.util
+import os
 from pathlib import Path
+import runpy
 import unittest
 from unittest.mock import patch
 
@@ -22,6 +24,12 @@ class BenchmarkCatalogTests(unittest.TestCase):
         self.assertEqual(len(self.cases), len(paths))
         self.assertEqual(len({c["case_id"] for c in self.cases}), len(paths))
         self.assertEqual(len({c["semantic_key"] for c in self.cases}), len(paths))
+
+    def test_slang_discovery_uses_explicit_root_or_path(self):
+        with patch.dict(os.environ, {"SLANG_ROOT": "/opt/slang"}):
+            self.assertEqual(runpy.run_path(str(SCRIPT))["SLANG"], Path("/opt/slang/bin/slang"))
+        with patch.dict(os.environ, {"SLANG_ROOT": ""}), patch("shutil.which", return_value="/usr/bin/slang"):
+            self.assertEqual(runpy.run_path(str(SCRIPT))["SLANG"], Path("/usr/bin/slang"))
 
     def test_ambiguous_and_missing_selectors_fail(self):
         for selector in ("NoStarvation_A", "no-such-case"):

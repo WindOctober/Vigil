@@ -23,8 +23,9 @@ python3 benchmark/Liveness/tools/check_case.py LIV-000421 --elaborate
 The default single-case check parses source syntax. `--elaborate` compiles the
 complete declared input list with the selected top and parameters. Some upstream
 cases retain external build requirements and cannot elaborate independently.
-Neither mode executes the RTL or proves a property. Set `SLANG_ROOT` to select
-a Slang installation; the default is `tools/slang-v11.0`.
+Neither mode executes the RTL or proves a property. Install Slang separately
+and place its executable on `PATH`, or set `SLANG_ROOT` to an installation
+containing `bin/slang`. Slang is not bundled with this repository.
 
 `LIV-000421` is a PPC arbiter implementation variant. `LIV-000422` and
 `LIV-000423` contain LFSR and Ibex recurrence properties with incomplete formal

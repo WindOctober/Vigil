@@ -11,11 +11,16 @@ import os
 from pathlib import Path
 import re
 import shlex
+import shutil
 import subprocess
 
 ROOT = Path(__file__).resolve().parents[1]
 CASES = ROOT / "cases"
-SLANG = Path(os.environ.get("SLANG_ROOT", str(ROOT.parent.parent / "tools/slang-v11.0"))) / "bin/slang"
+SLANG = (
+    Path(os.environ["SLANG_ROOT"]) / "bin/slang"
+    if os.environ.get("SLANG_ROOT")
+    else Path(shutil.which("slang") or "slang")
+)
 
 VCS_METADATA = {".git", ".gitattributes", ".gitignore", ".gitmodules"}
 GENERATED_DIRECTORIES = {"__pycache__", ".pytest_cache", ".mypy_cache"}
@@ -300,7 +305,7 @@ def main() -> None:
     if args.print_command:
         return
     if not SLANG.is_file():
-        raise SystemExit(f"Slang executable not found: {SLANG}")
+        raise SystemExit(f"Slang executable not found: {SLANG}; install Slang on PATH or set SLANG_ROOT")
     for requirement in case["build"].get("required_harness", []):
         print(f"UNIMPLEMENTED HARNESS REQUIREMENT: {requirement}", flush=True)
     subprocess.run(command, cwd=ROOT, check=True, timeout=120)
