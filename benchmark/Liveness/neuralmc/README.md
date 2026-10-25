@@ -18,7 +18,7 @@ liveness tasks across 11 design families. The DUT files do not embed SVA. Their
 properties are external LTL strings in the experiment drivers and generated
 SMV files.
 
-`../manifests/neuralmc.csv` aligns every task with:
+Each task descriptor under `../cases/` records:
 
 - its source `.sv` design;
 - the source-level LTL from the experiment driver;

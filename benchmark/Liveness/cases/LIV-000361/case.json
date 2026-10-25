@@ -50,7 +50,8 @@
   "frontend": {
     "defines": [],
     "include_dirs": [],
-    "profile": "plain"
+    "profile": "plain",
+    "top_parameters": {}
   },
   "inputs": {
     "files": [

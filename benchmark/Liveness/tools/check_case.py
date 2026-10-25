@@ -1,62 +1,250 @@
 #!/usr/bin/env python3
-"""Inspect or run the Slang frontend on one numbered liveness case."""
+"""Inspect benchmark descriptors, validate inputs, or invoke the Slang frontend."""
 
 from __future__ import annotations
 
 import argparse
-import csv
+from collections import Counter
+import hashlib
 import json
+import os
+from pathlib import Path
+import re
 import shlex
 import subprocess
-from pathlib import Path
-
 
 ROOT = Path(__file__).resolve().parents[1]
-MANIFEST = ROOT / "cases/index.csv"
-SLANG = ROOT.parent.parent / "tools/slang-v11.0/bin/slang"
+CASES = ROOT / "cases"
+SLANG = Path(os.environ.get("SLANG_ROOT", str(ROOT.parent.parent / "tools/slang-v11.0"))) / "bin/slang"
+
+VCS_METADATA = {".git", ".gitattributes", ".gitignore", ".gitmodules"}
+GENERATED_DIRECTORIES = {"__pycache__", ".pytest_cache", ".mypy_cache"}
+GENERATED_FILENAMES = {"transcript"}
+GENERATED_SUFFIXES = {
+    ".aag",
+    ".aig",
+    ".btor2",
+    ".exe",
+    ".pyc",
+    ".smv",
+    ".ucdb",
+    ".wlf",
+}
 
 
-def load_index() -> list[dict[str, str]]:
-    with MANIFEST.open(newline="", encoding="utf-8") as stream:
-        return list(csv.DictReader(stream))
+def allowed(relative: Path, retained: list[str]) -> bool:
+    if "." in retained:
+        return True
+    text = relative.as_posix()
+    return any(text == prefix or text.startswith(prefix.rstrip("/") + "/") for prefix in retained)
 
 
-def select_case(rows: list[dict[str, str]], selector: str) -> dict[str, str]:
-    exact = [
-        row
-        for row in rows
-        if row["case_id"] == selector or row["semantic_key"] == selector
+def excluded(relative: Path, prefixes: list[str], globs: list[str]) -> bool:
+    text = relative.as_posix()
+    if any(
+        text == prefix or text.startswith(prefix.rstrip("/") + "/")
+        for prefix in prefixes
+    ):
+        return True
+    return any(relative.match(pattern) for pattern in globs)
+
+
+def validate_file_hashes() -> None:
+    """Check individually pinned files outside the upstream snapshot roots."""
+    lock = json.loads((ROOT / "sources.lock.json").read_text(encoding="utf-8"))
+    for filename, record in lock.get("files", {}).items():
+        relative = Path(filename)
+        if relative.is_absolute() or ".." in relative.parts:
+            raise ValueError(f"unsafe locked path: {filename}")
+        path = ROOT / relative
+        if not path.resolve().is_relative_to(ROOT.resolve()):
+            raise ValueError(f"locked path escapes source root: {filename}")
+        if hashlib.sha256(path.read_bytes()).hexdigest() != record["sha256"]:
+            raise ValueError(f"source checksum mismatch: {filename}")
+        if not record.get("origin"):
+            raise ValueError(f"missing source provenance: {filename}")
+
+
+def validate_liveness() -> None:
+    validate_file_hashes()
+    source_lock = json.loads((ROOT / "sources.lock.json").read_text(encoding="utf-8"))
+    snapshot = json.loads((ROOT / "snapshot.lock.json").read_text(encoding="utf-8"))
+    closure = json.loads(
+        (ROOT / "source-closure.lock.json").read_text(encoding="utf-8")
+    )
+    if set(source_lock["sources"]) != set(snapshot["suites"]):
+        raise ValueError("source and snapshot lock suite sets differ")
+    if not set(closure["suites"]).issubset(snapshot["suites"]):
+        raise ValueError("source closure lock names an unknown suite")
+
+    for suite, policy in sorted(snapshot["suites"].items()):
+        upstream = ROOT / suite / "upstream"
+        retained = [str(path) for path in policy["retained_paths"]]
+        excluded_paths = [str(path) for path in policy.get("excluded_paths", [])]
+        excluded_globs = [str(pattern) for pattern in policy.get("excluded_globs", [])]
+        if not upstream.is_dir():
+            raise FileNotFoundError(f"missing vendored source root: {upstream}")
+        for required in retained:
+            if required != "." and not (upstream / required).exists():
+                raise FileNotFoundError(f"{suite}: missing retained path {required}")
+        for path in upstream.rglob("*"):
+            relative = path.relative_to(upstream)
+            if any(part in VCS_METADATA for part in relative.parts):
+                raise ValueError(f"{suite}: nested VCS metadata remains at {path}")
+            if any(part in GENERATED_DIRECTORIES for part in relative.parts):
+                raise ValueError(f"{suite}: generated cache remains at {path}")
+            if excluded(relative, excluded_paths, excluded_globs):
+                raise ValueError(f"{suite}: explicitly excluded content remains at {path}")
+            if path.is_file() and (
+                path.name in GENERATED_FILENAMES
+                or path.suffix.lower() in GENERATED_SUFFIXES
+            ):
+                raise ValueError(f"{suite}: generated result or binary remains at {path}")
+            if (path.is_file() or path.is_symlink()) and not allowed(
+                relative, retained
+            ):
+                raise ValueError(f"{suite}: file is outside the retained snapshot: {path}")
+
+        exact = closure["suites"].get(suite)
+        if exact is not None:
+            expected = set(exact["retained_files"])
+            actual = {
+                path.relative_to(upstream).as_posix()
+                for path in upstream.rglob("*")
+                if path.is_file() or path.is_symlink()
+            }
+            missing = sorted(expected - actual)
+            extra = sorted(actual - expected)
+            if missing:
+                raise FileNotFoundError(
+                    f"{suite}: exact source closure is missing {missing[0]}"
+                )
+            if extra:
+                raise ValueError(
+                    f"{suite}: file is outside the exact source closure: {extra[0]}"
+                )
+
+
+def source_path(filename: str) -> Path:
+    path = Path(filename)
+    if path.is_absolute() or ".." in path.parts:
+        raise ValueError(f"unsafe source path: {filename}")
+    resolved = (ROOT / path).resolve()
+    if not resolved.is_relative_to(ROOT.resolve()) or not resolved.is_file():
+        raise ValueError(f"missing or external source file: {filename}")
+    return resolved
+
+
+def validate_case(case: dict, directory: Path) -> None:
+    schema = json.loads((CASES / "schema.json").read_text())
+    if not set(schema["required"]).issubset(case):
+        raise ValueError(f"{directory.name}: missing descriptor fields")
+    if set(case) - set(schema["properties"]):
+        raise ValueError(f"{directory.name}: unknown descriptor fields")
+    if case["case_id"] != directory.name or case["schema_version"] != 1:
+        raise ValueError(f"{directory.name}: invalid case identity or schema version")
+    for key in ("semantic_key", "suite", "design", "top"):
+        if not isinstance(case[key], str) or not case[key]:
+            raise ValueError(f"{directory.name}: invalid {key}")
+    for key in ("configuration", "build", "frontend", "baseline"):
+        if not isinstance(case[key], dict):
+            raise ValueError(f"{directory.name}: invalid {key}")
+    target = case["target"]
+    if not isinstance(target, dict) or not set(schema["properties"]["target"]["required"]).issubset(target):
+        raise ValueError(f"{directory.name}: incomplete target")
+    if target["role"] != "assert" or target["language"] not in ("SVA", "LTL"):
+        raise ValueError(f"{directory.name}: invalid target role or language")
+    lines = source_path(target["source_file"]).read_text().splitlines()
+    line = target["source_line"]
+    if type(line) is not int or not 1 <= line <= len(lines):
+        raise ValueError(f"{directory.name}: invalid target source line")
+    if not target["label"] or not target["text"]:
+        raise ValueError(f"{directory.name}: empty target")
+    if not isinstance(case["assumptions"], list):
+        raise ValueError(f"{directory.name}: invalid assumptions")
+    for assumption in case["assumptions"]:
+        if not {"label", "source_file", "source_line", "form"}.issubset(assumption):
+            raise ValueError(f"{directory.name}: incomplete assumption")
+        assumption_lines = source_path(assumption["source_file"]).read_text().splitlines()
+        if type(assumption["source_line"]) is not int or not 1 <= assumption["source_line"] <= len(assumption_lines):
+            raise ValueError(f"{directory.name}: invalid assumption source line")
+    files = case["inputs"].get("files")
+    if not isinstance(files, list) or not files:
+        raise ValueError(f"{directory.name}: empty input list")
+    for filename in files + case["frontend"].get("files", []):
+        path = source_path(filename)
+        if path.suffix.lower() in {".aig", ".aag", ".smv", ".btor2"}:
+            raise ValueError(f"{directory.name}: lowered representation is not a source input")
+    for filename in case["frontend"].get("include_dirs", []):
+        relative = Path(filename)
+        path = (ROOT / relative).resolve()
+        if relative.is_absolute() or ".." in relative.parts or not path.is_relative_to(ROOT.resolve()) or not path.is_dir():
+            raise ValueError(f"{directory.name}: invalid include directory {filename}")
+
+
+def load_cases() -> list[dict]:
+    cases = []
+    keys = set()
+    for directory in sorted(CASES.iterdir()):
+        if not directory.is_dir() or not directory.name.startswith("LIV-"):
+            continue
+        if not re.fullmatch(r"LIV-[0-9]{6}", directory.name):
+            raise ValueError(f"invalid case directory: {directory.name}")
+        case = json.loads((directory / "case.json").read_text())
+        validate_case(case, directory)
+        if case["semantic_key"] in keys:
+            raise ValueError(f"duplicate semantic key: {case['semantic_key']}")
+        keys.add(case["semantic_key"])
+        cases.append(case)
+    if not cases:
+        raise ValueError("no benchmark cases found")
+    return cases
+
+
+def select_case(cases: list[dict], selector: str) -> dict:
+    exact = [c for c in cases if selector in (c["case_id"], c["semantic_key"])]
+    matches = exact or [
+        c for c in cases
+        if c["semantic_key"].endswith(selector) or c["target"]["label"] == selector
     ]
-    if exact:
-        return exact[0]
-    suffix = [
-        row
-        for row in rows
-        if row["semantic_key"].endswith(selector)
-        or row["target_label"] == selector
-    ]
-    if len(suffix) == 1:
-        return suffix[0]
-    if len(suffix) > 1:
-        choices = "\n  ".join(
-            f"{row['case_id']}  {row['semantic_key']}" for row in suffix[:30]
-        )
-        remainder = "" if len(suffix) <= 30 else f"\n  ... {len(suffix) - 30} more"
-        raise SystemExit(f"ambiguous case selector {selector!r}:\n  {choices}{remainder}")
-    raise SystemExit(f"unknown case: {selector}")
+    if len(matches) != 1:
+        names = ", ".join(c["case_id"] for c in matches)
+        raise ValueError(f"selector {selector!r} matched {len(matches)} cases: {names}")
+    return matches[0]
 
 
-def slang_command(case: dict[str, object]) -> list[str]:
+def slang_command(case: dict[str, object], elaborate: bool = False) -> list[str]:
     frontend = case["frontend"]
     assert isinstance(frontend, dict)
     files = case["inputs"]
     assert isinstance(files, dict)
-    command = [str(SLANG), "--std", "1800-2023", "--parse-only"]
+    command = [str(SLANG), "--std", "1800-2023"]
+    if elaborate:
+        command.extend(["--top", str(case["top"])])
+        parameters = frontend.get(
+            "top_parameters", case["configuration"].get("parameters", {})
+        )
+        for name, value in parameters.items():
+            if isinstance(value, bool):
+                value = int(value)
+            command.extend(["-G", f"{name}={value}"])
+    else:
+        command.append("--parse-only")
+    if frontend.get("single_compilation_unit", False):
+        command.append("--single-unit")
+    # Keep compatibility switches explicit; never let metadata turn a full
+    # elaboration request into parse-only or ignore missing modules.
+    for option in frontend.get("options", []):
+        if option != "--allow-hierarchical-const":
+            raise ValueError(f"unsupported frontend option: {option}")
+        command.append(option)
     profile = frontend.get("profile", "plain")
     if profile in {"bedrock", "opentitan"}:
         command.extend(["--compat", "vcs"])
     for define in frontend.get("defines", []):
         command.append(f"-D{define}")
+    for undefine in frontend.get("undefines", []):
+        command.append(f"-U{undefine}")
     include_dirs = list(frontend.get("include_dirs", []))
     if profile == "bedrock":
         include_dirs.extend(
@@ -69,75 +257,55 @@ def slang_command(case: dict[str, object]) -> list[str]:
         )
     for include_dir in include_dirs:
         command.append(f"-I{include_dir}")
-    frontend_files = frontend.get("files", files["files"])
+    # Syntax-only projections are not a complete design closure.
+    frontend_files = files["files"] if elaborate else frontend.get("files", files["files"])
     command.extend(str(filename) for filename in frontend_files)
     return command
 
 
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument(
-        "selector",
-        nargs="?",
-        help="Numbered ID, exact semantic key, unique key suffix, or unique label.",
-    )
-    parser.add_argument(
-        "--list",
-        dest="list_suite",
-        nargs="?",
-        const="",
-        metavar="SUITE",
-        help="List cases, optionally restricted to one suite.",
-    )
-    parser.add_argument(
-        "--show",
-        action="store_true",
-        help="Print case.json instead of invoking Slang.",
-    )
-    parser.add_argument(
-        "--print-command",
-        action="store_true",
-        help="Print the Slang command without running it.",
-    )
+    parser.add_argument("selector", nargs="?", help="Case ID, semantic key, or unique target label.")
+    actions = parser.add_mutually_exclusive_group()
+    actions.add_argument("--list", nargs="?", const="", metavar="SUITE", help="List cases, optionally by suite.")
+    actions.add_argument("--stats", action="store_true", help="Compute case counts from descriptors.")
+    actions.add_argument("--validate", action="store_true", help="Validate descriptors, source paths, hashes, and snapshots.")
+    actions.add_argument("--show", action="store_true", help="Print the selected descriptor.")
+    actions.add_argument("--print-command", action="store_true", help="Print the Slang command without executing it.")
+    parser.add_argument("--elaborate", action="store_true", help="Compile the full design instead of parsing a syntax projection.")
     args = parser.parse_args()
-    rows = load_index()
-
-    if args.list_suite is not None:
-        for row in rows:
-            if not args.list_suite or row["suite"] == args.list_suite:
-                print(
-                    f"{row['case_id']}  {row['suite']:<16} "
-                    f"{row['design']:<44} {row['target_label']}"
-                )
+    cases = load_cases()
+    if args.validate:
+        validate_liveness()
+        print(f"PASS: {len(cases)} descriptors and source integrity checks; no proof run.")
+        return
+    if args.stats:
+        print(json.dumps({"total_cases": len(cases), "suites": dict(sorted(Counter(c["suite"] for c in cases).items()))}, indent=2))
+        return
+    if args.list is not None:
+        for case in cases:
+            if not args.list or case["suite"] == args.list:
+                print(f"{case['case_id']}  {case['suite']:<16} {case['top']:<44} {case['target']['label']}")
         return
     if not args.selector:
-        parser.error("selector is required unless --list is used")
-
-    row = select_case(rows, args.selector)
-    case_path = ROOT / row["case_dir"] / "case.json"
-    case = json.loads(case_path.read_text(encoding="utf-8"))
+        parser.error("a selector or --list/--stats/--validate is required")
+    case = select_case(cases, args.selector)
     if args.show:
         print(json.dumps(case, indent=2, sort_keys=True))
         return
-    if not SLANG.is_file():
-        raise SystemExit(f"local Slang v11 is missing: {SLANG}")
-
-    missing = [
-        filename
-        for filename in case["inputs"]["files"]
-        if not (ROOT / filename).is_file()
-    ]
-    if missing:
-        raise SystemExit(f"missing case input: {missing[0]}")
-    command = slang_command(case)
-    print(shlex.join(command))
+    validate_file_hashes()
+    command = slang_command(case, elaborate=args.elaborate)
+    print(shlex.join(command), flush=True)
     if args.print_command:
         return
-    subprocess.run(command, cwd=ROOT, check=True)
-    print(
-        f"PASS {case['case_id']} {case['semantic_key']} "
-        f"(target={case['target']['label']}, baseline={case['baseline']['status']})"
-    )
+    if not SLANG.is_file():
+        raise SystemExit(f"Slang executable not found: {SLANG}")
+    for requirement in case["build"].get("required_harness", []):
+        print(f"UNIMPLEMENTED HARNESS REQUIREMENT: {requirement}", flush=True)
+    subprocess.run(command, cwd=ROOT, check=True, timeout=120)
+    mode = "elaboration" if args.elaborate else "parse-only"
+    print(f"PASS {case['case_id']} ({mode}; no proof run)")
 
 
 if __name__ == "__main__":

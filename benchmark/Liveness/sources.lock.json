@@ -59,5 +59,79 @@
       "license": "GPL-3.0",
       "url": "https://github.com/aman-goel/avr.git"
     }
+  },
+  "files": {
+    "ibex/rtl/ibex_dummy_instr.sv": {
+      "sha256": "2115ace67ef2bb407d198cc4cf756992f0e63c33a73a69d7968009cbcec21f59",
+      "origin": {
+        "kind": "archive",
+        "name": "samples.zip",
+        "sha256": "0d8a8b90c8ae431abcabdbffe876bbdcdb21ada8c8f5e749a1079c970b13e9cf",
+        "member": "samples/ibex_dummy_instr.sv"
+      }
+    },
+    "opentitan-fpv/local/prim_arbiter_ppc.sv": {
+      "sha256": "0e877e1238584bc590b4a8f225c1736b6682e5303f929701a46b5c96cd4e6b98",
+      "origin": {
+        "kind": "archive",
+        "name": "samples.zip",
+        "sha256": "0d8a8b90c8ae431abcabdbffe876bbdcdb21ada8c8f5e749a1079c970b13e9cf",
+        "member": "samples/prim_arbiter_ppc.sv"
+      }
+    },
+    "opentitan-fpv/local/prim_lfsr.sv": {
+      "sha256": "3013dcc47d26107aac66086f09cef6ba1846f884cb5c476ea754db0b3716c62a",
+      "origin": {
+        "kind": "archive",
+        "name": "samples.zip",
+        "sha256": "0d8a8b90c8ae431abcabdbffe876bbdcdb21ada8c8f5e749a1079c970b13e9cf",
+        "member": "samples/prim_lfsr.sv"
+      }
+    },
+    "ibex/LICENSE": {
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+      "origin": {
+        "kind": "git",
+        "url": "https://github.com/lowRISC/ibex.git",
+        "commit": "654ac71f91f7da5dc71942c9ba8d3103666c484e",
+        "path": "LICENSE"
+      }
+    },
+    "ibex/compile-support/ibex_pkg.sv": {
+      "sha256": "18c986c83664daee64660dab3a57796d9b6ae2cb95fd4fc76543753cfe57110e",
+      "origin": {
+        "kind": "git",
+        "url": "https://github.com/lowRISC/ibex.git",
+        "commit": "654ac71f91f7da5dc71942c9ba8d3103666c484e",
+        "path": "rtl/ibex_pkg.sv"
+      }
+    },
+    "opentitan-fpv/compile-support/local/prim_leading_one_ppc.sv": {
+      "sha256": "5fd9c8bc227da9d599e6f7cdf7acf75214c7e0e776e0e30892be6fc9d71106c9",
+      "origin": {
+        "kind": "git",
+        "url": "https://github.com/lowRISC/ibex.git",
+        "commit": "654ac71f91f7da5dc71942c9ba8d3103666c484e",
+        "path": "vendor/lowrisc_ip/ip/prim/rtl/prim_leading_one_ppc.sv"
+      }
+    },
+    "opentitan-fpv/compile-support/local/prim_util_pkg.sv": {
+      "sha256": "f71235ef5b92eaa3d2ed5c676f76108082df93b8aae8f9baa816584d1d285208",
+      "origin": {
+        "kind": "git",
+        "url": "https://github.com/lowRISC/ibex.git",
+        "commit": "654ac71f91f7da5dc71942c9ba8d3103666c484e",
+        "path": "vendor/lowrisc_ip/ip/prim/rtl/prim_util_pkg.sv"
+      }
+    },
+    "opentitan-fpv/compile-support/local/LICENSE": {
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+      "origin": {
+        "kind": "git",
+        "url": "https://github.com/lowRISC/ibex.git",
+        "commit": "654ac71f91f7da5dc71942c9ba8d3103666c484e",
+        "path": "LICENSE"
+      }
+    }
   }
 }

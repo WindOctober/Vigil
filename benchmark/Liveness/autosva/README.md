@@ -30,7 +30,7 @@ as an unbounded liveness baseline without modification:
 
 Vigil generates one bind and one target selection per numbered case. This is a
 source-SVA benchmark layer, not yet an open unbounded-proof baseline. See
-`../cases/index.csv` for the 13 canonical cases.
+the descriptors under `../cases/` for the 13 maintained cases.
 
 The upstream PTW monitor also contains three illegal `0'b0` zero-width
 literals, while its generated transaction section is enclosed in a block

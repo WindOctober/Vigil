@@ -1,0 +1,69 @@
+{
+  "assumptions": [
+    {
+      "form": "s_eventually",
+      "label": "DummyServiceFairness_M",
+      "source_file": "ibex/rtl/ibex_dummy_instr.sv",
+      "source_line": 168
+    }
+  ],
+  "baseline": {
+    "source": "user-provided samples.zip",
+    "status": "not_run",
+    "tools": []
+  },
+  "build": {
+    "kind": "source_files",
+    "required_harness": [
+      "dummy_instr_en_i=rst_ni",
+      "dummy_instr_mask_i=7",
+      "dummy_instr_seed_en_i=0",
+      "dummy_instr_seed_i=0",
+      "dummy_instr_16regs_i=0",
+      "insert_hold_i=0",
+      "fetch_valid_i=id_in_ready_i=service",
+      "Reset initially asserted then permanently released"
+    ],
+    "verification_status": "missing_formal_harness"
+  },
+  "case_id": "LIV-000423",
+  "configuration": {
+    "kind": "source_files",
+    "parameters": {}
+  },
+  "design": "ibex_dummy_instr",
+  "frontend": {
+    "defines": [
+      "FORMAL_DUMMY_FAIR_RECURRENCE"
+    ],
+    "include_dirs": [
+      "opentitan-fpv/upstream/hw/ip/prim/rtl"
+    ],
+    "options": [],
+    "profile": "plain"
+  },
+  "inputs": {
+    "files": [
+      "ibex/compile-support/ibex_pkg.sv",
+      "opentitan-fpv/local/prim_lfsr.sv",
+      "ibex/rtl/ibex_dummy_instr.sv"
+    ]
+  },
+  "notes": [
+    "Imported source; compilation/elaboration is not a proof.",
+    "Required harness settings are not implemented; inputs remain unconstrained except for active source assumptions."
+  ],
+  "schema_version": 1,
+  "semantic_key": "ibex.local.ibex_dummy_instr.DummyInsertionRecurs_A",
+  "suite": "ibex",
+  "target": {
+    "form": "s_eventually",
+    "label": "DummyInsertionRecurs_A",
+    "language": "SVA",
+    "role": "assert",
+    "source_file": "ibex/rtl/ibex_dummy_instr.sv",
+    "source_line": 169,
+    "text": "DummyInsertionRecurs_A: assert property (\n        s_eventually (insert_dummy_instr_o && id_in_ready_i)\n      );"
+  },
+  "top": "ibex_dummy_instr"
+}

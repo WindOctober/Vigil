@@ -3,3 +3,8 @@
 
 # Preserve the pinned upstream blob's original CRLF bytes.
 benchmark/Liveness/caliptra-ecc/upstream/src/ecc/rtl/ecc_pe_final.sv -text
+
+# Preserve exact bytes for imported inputs pinned in sources.lock.json.
+benchmark/Liveness/ibex/** -text whitespace=cr-at-eol
+benchmark/Liveness/opentitan-fpv/local/** -text whitespace=cr-at-eol
+benchmark/Liveness/opentitan-fpv/compile-support/local/** -text whitespace=cr-at-eol

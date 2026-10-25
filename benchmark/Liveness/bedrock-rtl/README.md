@@ -38,6 +38,6 @@ stubs for them. An open Vigil baseline
 therefore needs to normalize each target and assumption, lower it to `$live` /
 `$fair` or AIGER justice, and run SBY/SuperProve or nuXmv.
 
-See `../manifests/bedrock-formal-configs.json` for the Bazel expansion cache,
-and `../manifests/bedrock-selection.csv` and `../cases/index.csv` for the
-selected canonical cases.
+See `../manifests/bedrock-formal-configs.json` for the upstream configuration
+graph. Selected configurations and their selection metadata are recorded
+directly in the corresponding `../cases/LIV-*/case.json` descriptors.

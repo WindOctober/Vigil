@@ -1,42 +1,23 @@
-# OpenTitan Source FPV Liveness Suite
+# OpenTitan Formal Benchmarks
 
-## Provenance
+Upstream: <https://github.com/lowRISC/opentitan>, revision
+`a78922f14a8cc20c7ee569f322a04626f2ac6127` (`Earlgrey-PROD-M6`).
+See `upstream/LICENSE` and `../source-closure.lock.json`.
 
-- Upstream: <https://github.com/lowRISC/opentitan>
-- Pinned production tag: `Earlgrey-PROD-M6`
-- Pinned commit: `a78922f14a8cc20c7ee569f322a04626f2ac6127`
-- License: Apache-2.0; see `upstream/LICENSE`.
+The focused upstream snapshot supplies 20 assertion targets. Two additional
+descriptors select the local PPC arbiter variant and LFSR recurrence property.
+Their input lists and assumptions are recorded in the corresponding
+`../cases/LIV-*/case.json` files.
 
-The vendored snapshot contains 46 selected/transitive SystemVerilog files,
-eight referenced FuseSoC core files, the generic JasperGold/VC Formal drivers,
-and license/provenance material (69 files total). Unrelated prim, RAM, crypto,
-DV, lint, documentation, and SoC RTL are excluded. The exact list is locked in
-`../source-closure.lock.json`.
+`compile-support/local/` contains the auxiliary modules required by the local
+PPC variant. Their revisions and hashes are recorded in `../sources.lock.json`.
+Other upstream tasks can require generated SoC packages, external primitives,
+or formal-testbench hierarchy that is not present in this focused snapshot.
 
-## Vigil Scope
+The upstream JasperGold and VC Formal drivers require commercial installations.
+The snapshot does not provide per-property proof logs; configured tasks are not
+reported as proven. The LFSR recurrence harness remains incomplete.
 
-The inventory contains 21 active unbounded temporal constructs in 9 source
-files: 20 assertions and one fairness assumption. They cover alert and
-escalation handshakes, FSM return-to-idle, arbiter starvation, CDC progress,
-TL-UL error responses, and escalation reaching its terminal state.
-
-Commented assertions and KMAC DV coverage-only assertions are not benchmark
-cases. The exact property labels, roles, source lines, and available FuseSoC
-cores are listed in `../manifests/opentitan-fpv.csv`.
-
-The source includes the generic formal drivers under
-`upstream/hw/formal/tools/{jaspergold,vcformal}`. Those flows require the
-corresponding commercial installation and license. OpenTitan does not publish
-per-property proof-result logs in this snapshot, so the manifest uses
-`configured_no_public_result` rather than assuming that every task passed.
-
-The selected core files are retained as upstream build provenance, not as a
-claim that this focused copy is a standalone FuseSoC workspace. VIP properties
-use hierarchical FPV-testbench references, and TL-UL relies on generated
-monorepo inputs such as `top_pkg` and technology-specific primitives.
-
-Run a frontend check for one case with:
-
-```bash
-python3 ../tools/check_case.py opentitan-fpv.alert_handler_esc_timer.TerminalState_A
+```sh
+python3 benchmark/Liveness/tools/check_case.py --list opentitan-fpv
 ```

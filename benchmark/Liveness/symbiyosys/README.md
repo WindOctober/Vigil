@@ -13,4 +13,4 @@ examples are obtained separately from the source-locked upstream revision.
 The pinned tree contains 2 source/config files with 3 `s_eventually`
 occurrences. The documented proof path is `mode live` with `aiger suprove`.
 This suite is intended for parser/lowering/runner conformance rather than scale
-claims. Its two canonical targets are recorded in `../cases/index.csv`.
+claims. Its two targets are recorded in the corresponding `../cases/` descriptors.

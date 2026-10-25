@@ -1,61 +1,26 @@
-# Numbered Liveness Cases
+# Case Descriptors
 
-This directory is the canonical solver-task view of the source benchmark.
-Each `LIV-NNNNNN/` directory selects exactly one assertion target under one
-fixed design configuration. Assumptions are environment metadata and are not
-numbered as targets. JasperGold and VC Formal variants of an otherwise
-identical elaboration are comparison backends of one case, not separate cases.
+Each `LIV-NNNNNN/case.json` is the authoritative description of one design
+configuration and one assertion target. The schema is defined in `schema.json`.
+Optional sibling files provide property bindings or source adapters.
 
-## Layout
+Maintain descriptors directly. Preserve existing identifiers and assign unused
+identifiers to new cases. The inspection tool discovers descriptors, checks
+unique identities, and computes listings and counts without generated metadata.
 
-Each numbered directory contains:
+`assumptions` identifies source assumptions. `build.required_harness` records
+missing environment settings; these are not active assumptions or proof results.
+Published baseline outcomes remain separate from local frontend checks.
 
-- `case.json`: complete machine-readable case metadata, including source files,
-  frontend options, assumptions, and the single selected assertion target.
-- Optional generated adapters such as `bind.sv` or an extracted embedded
-  `top.sv`.
+`frontend.top_parameters` specifies top-level overrides when
+`configuration.parameters` describes a bound monitor instead. Syntax checks may
+use `frontend.files`; full elaboration always uses `inputs.files`.
 
-`index.csv` is the master benchmark table. `id-map.json` preserves the mapping
-from semantic keys to opaque numeric IDs, so later regeneration appends IDs
-instead of renumbering existing cases. `stats.json` records the checked totals.
-`schema.json` documents the required `case.json` shape.
+Previously generated binding files are retained as ordinary source inputs.
+Source revisions and hashes are recorded in `../sources.lock.json`.
 
-## BedRock Selection
-
-BedRock publishes parameterized Bazel formal targets. A source assertion label
-is therefore not by itself a fixed solver task. Vigil first expands each label
-over the upstream legal configurations and merges tool-only JG/VCF duplicates.
-It then groups the matrix by `(Bazel package, generator, top, property)` and
-keeps one representative from each of the 130 groups.
-
-The `property-family-lower-medoid-v1` policy prefers omitted parameter
-overrides, otherwise minimizes distance from each parameter's lower median. It
-avoids structurally degenerate `Depth=1` and `Num*=1` values when a nontrivial
-candidate exists, then uses lower complexity and canonical JSON as tie-breaks.
-The selected Bazel target remains in `case.json` and owns the complete RTL,
-bind, and assumption dependency closure. `manifests/bedrock-selection.csv`
-records every selection and its original candidate count.
-
-When mutually exclusive generate branches reuse one assertion label, Vigil
-creates one logical target for that configuration and records every declaration
-site in `target.source_variants`.
-
-## Regeneration
-
-From the `Vigil` directory:
-
-```bash
-python3 benchmark/Liveness/tools/build_inventory.py
-python3 benchmark/Liveness/tools/build_cases.py
-python3 benchmark/Liveness/tools/validate_cases.py
+```sh
+python3 benchmark/Liveness/tools/check_case.py --validate
+python3 benchmark/Liveness/tools/check_case.py LIV-000421 --show
+python3 benchmark/Liveness/tools/check_case.py LIV-000421 --elaborate
 ```
-
-The committed BedRock configuration cache makes normal regeneration independent
-of a local Bazel installation. Refresh it only after updating BedRock:
-
-```bash
-python3 benchmark/Liveness/tools/build_cases.py \
-  --refresh-bedrock --bazel /path/to/compatible/bazel
-```
-
-Inspect or frontend-parse one case with `tools/check_case.py`.

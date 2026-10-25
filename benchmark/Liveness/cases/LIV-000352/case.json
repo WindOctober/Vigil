@@ -44,7 +44,11 @@
   "frontend": {
     "defines": [],
     "include_dirs": [],
-    "profile": "plain"
+    "options": [
+      "--allow-hierarchical-const"
+    ],
+    "profile": "plain",
+    "top_parameters": {}
   },
   "inputs": {
     "files": [

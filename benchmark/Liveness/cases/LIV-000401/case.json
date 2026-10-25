@@ -72,7 +72,9 @@
   },
   "design": "prim_arbiter_tree",
   "frontend": {
-    "defines": [],
+    "defines": [
+      "FPV_ON"
+    ],
     "include_dirs": [
       "opentitan-fpv/upstream/hw/ip/prim/rtl"
     ],

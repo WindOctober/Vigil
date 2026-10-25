@@ -1,0 +1,102 @@
+{
+  "assumptions": [
+    {
+      "form": "other",
+      "label": "ReqStaysHighUntilGranted0_M",
+      "source_file": "opentitan-fpv/local/prim_arbiter_ppc.sv",
+      "source_line": 156
+    },
+    {
+      "form": "other",
+      "label": "KStable_M",
+      "source_file": "opentitan-fpv/local/prim_arbiter_ppc.sv",
+      "source_line": 170
+    },
+    {
+      "form": "other",
+      "label": "KRange_M",
+      "source_file": "opentitan-fpv/local/prim_arbiter_ppc.sv",
+      "source_line": 171
+    },
+    {
+      "form": "other",
+      "label": "ReadyIsStable_M",
+      "source_file": "opentitan-fpv/local/prim_arbiter_ppc.sv",
+      "source_line": 174
+    },
+    {
+      "form": "other",
+      "label": "ReqsAreStable_M",
+      "source_file": "opentitan-fpv/local/prim_arbiter_ppc.sv",
+      "source_line": 175
+    },
+    {
+      "form": "other",
+      "label": "ReadyStable_M",
+      "source_file": "opentitan-fpv/local/prim_arbiter_ppc.sv",
+      "source_line": 176
+    },
+    {
+      "form": "other",
+      "label": "ReqsStable_M",
+      "source_file": "opentitan-fpv/local/prim_arbiter_ppc.sv",
+      "source_line": 177
+    },
+    {
+      "form": "other",
+      "label": "ReqStaysHighUntilGranted1_M",
+      "source_file": "opentitan-fpv/local/prim_arbiter_ppc.sv",
+      "source_line": 206
+    }
+  ],
+  "baseline": {
+    "source": "user-provided samples.zip",
+    "status": "not_run",
+    "tools": []
+  },
+  "build": {
+    "kind": "source_files",
+    "required_harness": [],
+    "verification_status": "implementation_variant_pending_validation"
+  },
+  "case_id": "LIV-000421",
+  "configuration": {
+    "kind": "source_files",
+    "parameters": {}
+  },
+  "design": "prim_arbiter_ppc",
+  "frontend": {
+    "defines": [
+      "FPV_ON"
+    ],
+    "include_dirs": [
+      "opentitan-fpv/upstream/hw/ip/prim/rtl"
+    ],
+    "options": [],
+    "profile": "plain"
+  },
+  "inputs": {
+    "files": [
+      "opentitan-fpv/compile-support/local/prim_util_pkg.sv",
+      "opentitan-fpv/compile-support/local/prim_leading_one_ppc.sv",
+      "opentitan-fpv/local/prim_arbiter_ppc.sv"
+    ]
+  },
+  "notes": [
+    "Imported source; compilation/elaboration is not a proof.",
+    "Implementation variant of LIV-000400; no prior proof result is inherited."
+  ],
+  "schema_version": 1,
+  "semantic_key": "opentitan-fpv.local.prim_arbiter_ppc.NoStarvation_A",
+  "suite": "opentitan-fpv",
+  "target": {
+    "form": "strong_unbounded_delay",
+    "label": "NoStarvation_A",
+    "language": "SVA",
+    "role": "assert",
+    "source_file": "opentitan-fpv/local/prim_arbiter_ppc.sv",
+    "source_line": 183,
+    "text": "`ASSERT(NoStarvation_A,\n      ReqsAreStable && ReadyIsStable && ready_i && req_i[k] |->\n      strong(##[0:$] gnt_o[k]))"
+  },
+  "top": "prim_arbiter_ppc"
+}
