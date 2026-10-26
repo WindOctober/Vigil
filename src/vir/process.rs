@@ -22,9 +22,11 @@ pub struct Process {
 
 impl Process {
     /// Collect syntactically assigned module signals in the process's statement,
-    /// expression, and timing trees. Includes assignments in call arguments but
+    /// expression, timing, and procedural assertion trees (including actions).
+    /// Includes assignments in call arguments but
     /// excludes callee bodies and output/ref copy effects, local variables, and
     /// continuous drivers, static properties, and module declaration initialization.
+    /// Assertion actions are included syntactically, not assumed to execute immediately.
     /// This is not reachability or complete effect analysis.
     pub fn direct_writes(&self, design: &super::Design) -> Vec<SignalId> {
         let mut collector = DirectWrites {
@@ -33,6 +35,7 @@ impl Process {
             expressions: std::collections::HashSet::new(),
             statements: std::collections::HashSet::new(),
             timings: std::collections::HashSet::new(),
+            temporals: std::collections::HashSet::new(),
         };
         collector.statement(self.body);
         collector.signals.sort_unstable();
@@ -47,6 +50,7 @@ struct DirectWrites<'a> {
     expressions: std::collections::HashSet<super::ExprId>,
     statements: std::collections::HashSet<StatementId>,
     timings: std::collections::HashSet<super::TimingId>,
+    temporals: std::collections::HashSet<super::TemporalId>,
 }
 
 impl DirectWrites<'_> {
@@ -60,8 +64,24 @@ impl DirectWrites<'_> {
                     self.statement(*id);
                 }
             }
-            Statement::Expression(expr) | Statement::Assert(expr) | Statement::Assume(expr) => {
-                self.expression(*expr)
+            Statement::Expression(expr) => self.expression(*expr),
+            Statement::ImmediateAssertion {
+                condition, actions, ..
+            } => {
+                self.expression(*condition);
+                self.actions(*actions);
+            }
+            Statement::ConcurrentAssertion {
+                expression,
+                actions,
+                ..
+            }
+            | Statement::Expect {
+                expression,
+                actions,
+            } => {
+                self.temporal(*expression);
+                self.actions(*actions);
             }
             Statement::Return(value) => {
                 if let Some(value) = value {
@@ -88,6 +108,7 @@ impl DirectWrites<'_> {
                 condition,
                 then_branch,
                 else_branch,
+                ..
             } => {
                 self.expression(*condition);
                 self.statement(*then_branch);
@@ -99,6 +120,7 @@ impl DirectWrites<'_> {
                 subject,
                 items,
                 default,
+                ..
             } => {
                 self.expression(*subject);
                 for item in items {
@@ -126,6 +148,91 @@ impl DirectWrites<'_> {
                 }
             }
             Statement::Empty | Statement::WaitFork | Statement::DisableFork => {}
+        }
+    }
+
+    fn actions(&mut self, actions: super::AssertionActionBlock) {
+        for branch in actions.pass.iter().chain(&actions.fail) {
+            self.statement(*branch);
+        }
+    }
+
+    fn temporal(&mut self, id: super::TemporalId) {
+        use super::TemporalExprKind;
+        if !self.temporals.insert(id) {
+            return;
+        }
+        match &self.design.temporal(id).kind {
+            TemporalExprKind::Invalid => {}
+            TemporalExprKind::Simple { expression, .. } => self.expression(*expression),
+            TemporalExprKind::SequenceConcat(elements) => {
+                for element in elements {
+                    self.temporal(element.sequence);
+                }
+            }
+            TemporalExprKind::SequenceWithMatch {
+                sequence,
+                match_items,
+                ..
+            }
+            | TemporalExprKind::FirstMatch {
+                sequence,
+                match_items,
+            } => {
+                self.temporal(*sequence);
+                for item in match_items {
+                    self.expression(*item);
+                }
+            }
+            TemporalExprKind::Unary { operand, .. } => self.temporal(*operand),
+            TemporalExprKind::Binary { left, right, .. } => {
+                self.temporal(*left);
+                self.temporal(*right);
+            }
+            TemporalExprKind::Clocking { timing, expression } => {
+                self.timing(*timing);
+                self.temporal(*expression);
+            }
+            TemporalExprKind::StrongWeak { sequence, .. } => self.temporal(*sequence),
+            TemporalExprKind::Abort {
+                condition,
+                expression,
+                ..
+            }
+            | TemporalExprKind::DisableIff {
+                condition,
+                expression,
+            } => {
+                self.expression(*condition);
+                self.temporal(*expression);
+            }
+            TemporalExprKind::Conditional {
+                condition,
+                then_expr,
+                else_expr,
+            } => {
+                self.expression(*condition);
+                self.temporal(*then_expr);
+                if let Some(other) = else_expr {
+                    self.temporal(*other);
+                }
+            }
+            TemporalExprKind::Case {
+                subject,
+                items,
+                default,
+            } => {
+                self.expression(*subject);
+                for item in items {
+                    for value in &item.matches {
+                        self.expression(*value);
+                    }
+                    self.temporal(item.body);
+                }
+                if let Some(other) = default {
+                    self.temporal(*other);
+                }
+            }
         }
     }
 

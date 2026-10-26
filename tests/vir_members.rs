@@ -83,6 +83,7 @@ fn instance_walk_expands_generate_scopes_without_crossing_ownership_boundaries()
         scope: generate,
         kind: PropertyKind::Assert,
         expression: temporal,
+        actions: AssertionActionBlock::default(),
         source: None,
     });
     let assignment = design.add_expr(Expr::new(

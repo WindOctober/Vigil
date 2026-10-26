@@ -1,4 +1,5 @@
 mod assignment;
+mod case;
 mod design;
 mod expr;
 mod function;
@@ -19,6 +20,7 @@ pub use assignment::{
     AssignmentExpr, AssignmentKind, CompoundAssignmentOp, ContinuousAssign, DriveStrength,
     DriveStrengthPair,
 };
+pub use case::{CaseCondition, UniquePriorityCheck};
 pub use design::Design;
 pub use expr::{
     BinaryOp, ConversionKind, Expr, ExprKind, InsideItem, IntegralBuiltin, LValue, RangeSelection,
@@ -34,7 +36,9 @@ pub use module::{
     PortConnection, PortDirection,
 };
 pub use process::{Process, ProcessKind};
-pub use property::{Property, PropertyKind};
+pub use property::{
+    AssertionActionBlock, ImmediateAssertionKind, ImmediateAssertionTiming, Property, PropertyKind,
+};
 pub use sampled::{SampledValueExpr, SamplingClock, ValueChangeKind};
 pub use scope::{Scope, ScopeKind, ScopeMember};
 pub use source::SourceSpan;

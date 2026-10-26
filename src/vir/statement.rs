@@ -1,4 +1,7 @@
-use super::{ExprId, ScopeId, StatementId, TimingId, VariableId};
+use super::{
+    AssertionActionBlock, CaseCondition, ExprId, ImmediateAssertionKind, ImmediateAssertionTiming,
+    PropertyKind, ScopeId, StatementId, TemporalId, TimingId, UniquePriorityCheck, VariableId,
+};
 
 /// Mirrors Slang's sequential and parallel block categories.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -43,17 +46,38 @@ pub enum Statement {
         timing: Option<TimingId>,
     },
     If {
+        check: UniquePriorityCheck,
         condition: ExprId,
         then_branch: StatementId,
         else_branch: Option<StatementId>,
     },
     Case {
+        condition: CaseCondition,
+        check: UniquePriorityCheck,
         subject: ExprId,
         items: Vec<CaseItem>,
         default: Option<StatementId>,
     },
-    Assume(ExprId),
-    Assert(ExprId),
+    ImmediateAssertion {
+        kind: ImmediateAssertionKind,
+        timing: ImmediateAssertionTiming,
+        condition: ExprId,
+        actions: AssertionActionBlock,
+    },
+    /// A procedural concurrent assertion at this control-flow position.
+    /// It must not be hoisted into the design's static property collection.
+    /// Attempt activation, value capture, and scheduling are not evaluated by VIR.
+    ConcurrentAssertion {
+        kind: PropertyKind,
+        expression: TemporalId,
+        actions: AssertionActionBlock,
+    },
+    /// Starts a property evaluation and blocks the enclosing process until completion.
+    /// This is distinct from a static assertion item or an asynchronous attempt.
+    Expect {
+        expression: TemporalId,
+        actions: AssertionActionBlock,
+    },
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]

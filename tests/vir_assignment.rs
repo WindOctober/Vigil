@@ -138,6 +138,7 @@ fn direct_writes_find_nested_assignments_without_importing_drivers_or_callee_eff
         Statement::Return(Some(outer)),
         Statement::VariableDecl(local),
         Statement::If {
+            check: UniquePriorityCheck::None,
             condition: outer,
             then_branch: empty,
             else_branch: None,
