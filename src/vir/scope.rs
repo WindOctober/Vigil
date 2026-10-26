@@ -1,4 +1,22 @@
-use super::{ScopeId, SourceSpan};
+use super::{
+    ContinuousAssignId, FunctionId, InstanceId, ModuleId, ProcessId, PropertyId, ScopeId, SignalId,
+    SourceSpan, VariableId,
+};
+
+/// Direct lexical members. Storage remains in Design's typed arenas.
+/// Insertion order is structural, not a procedural execution order.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ScopeMember {
+    Module(ModuleId),
+    Instance(InstanceId),
+    Function(FunctionId),
+    Scope(ScopeId),
+    Signal(SignalId),
+    Variable(VariableId),
+    Process(ProcessId),
+    Property(PropertyId),
+    ContinuousAssign(ContinuousAssignId),
+}
 
 /// Lexical scopes after elaboration; generate scopes represent selected instances.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -17,6 +35,14 @@ pub struct Scope {
     pub parent: Option<ScopeId>,
     pub kind: ScopeKind,
     pub source: Option<SourceSpan>,
+    pub(super) members: Vec<ScopeMember>,
+}
+
+impl Scope {
+    /// Direct members only; child instance and function bodies are separate scopes.
+    pub fn members(&self) -> &[ScopeMember] {
+        &self.members
+    }
 }
 
 impl ScopeId {

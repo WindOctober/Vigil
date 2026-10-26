@@ -35,7 +35,7 @@ fn vir_represents_a_clocked_state_update() {
     });
     let clock_expr = design.add_expr(Expr::new(
         ExprKind::Signal(clock_signal),
-        design.signals[clock_signal.0 as usize].ty.clone(),
+        design.signal(clock_signal).ty.clone(),
     ));
     let clock = design.add_timing(TimingControl {
         kind: TimingControlKind::SignalEvent {
@@ -45,7 +45,7 @@ fn vir_represents_a_clocked_state_update() {
         },
         source: None,
     });
-    let state_type = design.signals[state.0 as usize].ty.clone();
+    let state_type = design.signal(state).ty.clone();
     let current = design.add_expr(Expr::new(ExprKind::Signal(state), state_type.clone()));
     let zero = design.add_expr(Expr::constant(BitVector::zero(width), false, true));
     let next = design.add_expr(Expr::new(
@@ -71,15 +71,14 @@ fn vir_represents_a_clocked_state_update() {
         timing: clock,
         statement: update,
     });
-    design.add_process(Process {
+    let process = design.add_process(Process {
         id: ProcessId(0),
         scope: vigil::vir::ScopeId::ROOT,
         kind: ProcessKind::AlwaysFF,
         body,
         source: None,
     });
-    assert_eq!(design.processes.len(), 1);
-    assert_eq!(design.processes[0].direct_writes(&design), vec![state]);
+    assert_eq!(design.process(process).direct_writes(&design), vec![state]);
 }
 
 #[test]

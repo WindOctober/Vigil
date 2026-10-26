@@ -1,28 +1,28 @@
 use super::{
-    AssignmentKind, ContinuousAssign, ContinuousAssignId, Expr, ExprId, ExprKind, Function,
-    FunctionId, InstanceId, ModuleDefinition, ModuleId, ModuleInstance, Process, ProcessId,
-    Property, PropertyId, Scope, ScopeId, ScopeKind, Signal, SignalId, Statement, StatementId,
-    TemporalExpr, TemporalId, TimingControl, TimingId, Variable, VariableId, VariableLifetime,
-    VirType,
+    AssignmentKind, ContinuousAssign, ContinuousAssignId, Expr, ExprId, ExprKind, FormalArgument,
+    Function, FunctionId, InstanceId, InstanceMembers, ModuleDefinition, ModuleId, ModuleInstance,
+    ModulePort, Parameter, ParameterValue, Process, ProcessId, Property, PropertyId, Scope,
+    ScopeId, ScopeKind, ScopeMember, Signal, SignalId, Statement, StatementId, TemporalExpr,
+    TemporalId, TimingControl, TimingId, Variable, VariableId, VariableLifetime, VirType,
 };
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Design {
     pub name: String,
-    pub scopes: Vec<Scope>,
-    pub modules: Vec<ModuleDefinition>,
-    pub instances: Vec<ModuleInstance>,
-    pub functions: Vec<Function>,
-    pub variables: Vec<Variable>,
-    pub signals: Vec<Signal>,
+    scopes: Vec<Scope>,
+    modules: Vec<ModuleDefinition>,
+    instances: Vec<ModuleInstance>,
+    functions: Vec<Function>,
+    variables: Vec<Variable>,
+    signals: Vec<Signal>,
     pub timings: Vec<TimingControl>,
     pub expressions: Vec<Expr>,
     pub statements: Vec<Statement>,
     pub temporals: Vec<TemporalExpr>,
     /// Concurrent design members, associated with scopes rather than statement order.
-    pub processes: Vec<Process>,
-    pub properties: Vec<Property>,
-    pub continuous_assignments: Vec<ContinuousAssign>,
+    processes: Vec<Process>,
+    properties: Vec<Property>,
+    continuous_assignments: Vec<ContinuousAssign>,
 }
 
 impl Design {
@@ -35,6 +35,7 @@ impl Design {
                 parent: None,
                 kind: ScopeKind::Root,
                 source: None,
+                members: Vec::new(),
             }],
             modules: Vec::new(),
             instances: Vec::new(),
@@ -55,7 +56,11 @@ impl Design {
         self.scope(signal.scope);
         signal.id = SignalId(self.signals.len() as u32);
         let id = signal.id;
+        let owner = signal.scope;
         self.signals.push(signal);
+        self.scopes[owner.0 as usize]
+            .members
+            .push(ScopeMember::Signal(id));
         id
     }
 
@@ -105,7 +110,11 @@ impl Design {
                 .expect("continuous assignment arena exceeds u32"),
         );
         driver.id = id;
+        let owner = driver.scope;
         self.continuous_assignments.push(driver);
+        self.scopes[owner.0 as usize]
+            .members
+            .push(ScopeMember::ContinuousAssign(id));
         id
     }
 
@@ -123,7 +132,11 @@ impl Design {
         self.scope(process.scope);
         process.id = ProcessId(self.processes.len() as u32);
         let id = process.id;
+        let owner = process.scope;
         self.processes.push(process);
+        self.scopes[owner.0 as usize]
+            .members
+            .push(ScopeMember::Process(id));
         id
     }
 
@@ -131,7 +144,11 @@ impl Design {
         self.scope(property.scope);
         property.id = PropertyId(self.properties.len() as u32);
         let id = property.id;
+        let owner = property.scope;
         self.properties.push(property);
+        self.scopes[owner.0 as usize]
+            .members
+            .push(ScopeMember::Property(id));
         id
     }
 
@@ -158,6 +175,23 @@ impl Design {
         kind: ScopeKind,
         name: impl Into<String>,
     ) -> ScopeId {
+        assert!(
+            matches!(kind, ScopeKind::Block | ScopeKind::Generate),
+            "module and function scopes must be created with their owning declarations"
+        );
+        let id = self.allocate_scope(parent, kind, name);
+        self.scopes[parent.0 as usize]
+            .members
+            .push(ScopeMember::Scope(id));
+        id
+    }
+
+    fn allocate_scope(
+        &mut self,
+        parent: ScopeId,
+        kind: ScopeKind,
+        name: impl Into<String>,
+    ) -> ScopeId {
         self.scope(parent);
         assert_ne!(kind, ScopeKind::Root, "the design already has a root scope");
         let id = ScopeId(u32::try_from(self.scopes.len()).expect("scope arena exceeds u32"));
@@ -167,6 +201,7 @@ impl Design {
             parent: Some(parent),
             kind,
             source: None,
+            members: Vec::new(),
         });
         id
     }
@@ -178,6 +213,9 @@ impl Design {
             name: name.into(),
             source: None,
         });
+        self.scopes[ScopeId::ROOT.0 as usize]
+            .members
+            .push(ScopeMember::Module(id));
         id
     }
 
@@ -189,7 +227,7 @@ impl Design {
         name: impl Into<String>,
     ) -> InstanceId {
         self.module(definition);
-        let scope = self.add_scope(parent, ScopeKind::ModuleInstance, name);
+        let scope = self.allocate_scope(parent, ScopeKind::ModuleInstance, name);
         let id =
             InstanceId(u32::try_from(self.instances.len()).expect("instance arena exceeds u32"));
         self.instances.push(ModuleInstance {
@@ -200,6 +238,9 @@ impl Design {
             ports: Vec::new(),
             source: None,
         });
+        self.scopes[parent.0 as usize]
+            .members
+            .push(ScopeMember::Instance(id));
         id
     }
 
@@ -213,7 +254,7 @@ impl Design {
         lifetime: VariableLifetime,
     ) -> FunctionId {
         let name = name.into();
-        let scope = self.add_scope(parent, ScopeKind::Function, name.clone());
+        let scope = self.allocate_scope(parent, ScopeKind::Function, name.clone());
         let return_variable = if return_type == VirType::Void {
             None
         } else {
@@ -241,6 +282,9 @@ impl Design {
             body: None,
             source: None,
         });
+        self.scopes[parent.0 as usize]
+            .members
+            .push(ScopeMember::Function(id));
         id
     }
 
@@ -249,7 +293,11 @@ impl Design {
         let id =
             VariableId(u32::try_from(self.variables.len()).expect("variable arena exceeds u32"));
         variable.id = id;
+        let owner = variable.scope;
         self.variables.push(variable);
+        self.scopes[owner.0 as usize]
+            .members
+            .push(ScopeMember::Variable(id));
         id
     }
 
@@ -267,5 +315,106 @@ impl Design {
     }
     pub fn variable(&self, id: VariableId) -> &Variable {
         &self.variables[id.0 as usize]
+    }
+
+    /// Instance-local members, recursively including generate scopes only.
+    pub fn instance_members(&self, id: InstanceId) -> InstanceMembers<'_> {
+        InstanceMembers::new(self, id)
+    }
+
+    pub fn top_instances(&self) -> impl Iterator<Item = InstanceId> + '_ {
+        self.scope(ScopeId::ROOT)
+            .members()
+            .iter()
+            .filter_map(|member| match member {
+                ScopeMember::Instance(id) => Some(*id),
+                _ => None,
+            })
+    }
+
+    // Read-only arena access prevents callers from changing ownership behind the index.
+    pub fn scopes(&self) -> &[Scope] {
+        &self.scopes
+    }
+    pub fn modules(&self) -> &[ModuleDefinition] {
+        &self.modules
+    }
+    pub fn instances(&self) -> &[ModuleInstance] {
+        &self.instances
+    }
+    pub fn functions(&self) -> &[Function] {
+        &self.functions
+    }
+    pub fn variables(&self) -> &[Variable] {
+        &self.variables
+    }
+    pub fn signals(&self) -> &[Signal] {
+        &self.signals
+    }
+    pub fn processes(&self) -> &[Process] {
+        &self.processes
+    }
+    pub fn properties(&self) -> &[Property] {
+        &self.properties
+    }
+    pub fn continuous_assignments(&self) -> &[ContinuousAssign] {
+        &self.continuous_assignments
+    }
+    pub fn signal(&self, id: SignalId) -> &Signal {
+        &self.signals[id.0 as usize]
+    }
+    pub fn process(&self, id: ProcessId) -> &Process {
+        &self.processes[id.0 as usize]
+    }
+    pub fn property(&self, id: PropertyId) -> &Property {
+        &self.properties[id.0 as usize]
+    }
+
+    pub fn set_function_body(&mut self, id: FunctionId, body: StatementId) {
+        self.statement(body);
+        self.functions[id.0 as usize].body = Some(body);
+    }
+
+    /// Check declaration ownership; argument type/direction legality remains a frontend concern.
+    pub fn set_function_arguments(&mut self, id: FunctionId, arguments: Vec<FormalArgument>) {
+        let scope = self.function(id).scope;
+        let mut seen = std::collections::HashSet::new();
+        for argument in &arguments {
+            assert_eq!(
+                self.variable(argument.variable).scope,
+                scope,
+                "formal belongs to another scope"
+            );
+            assert!(
+                seen.insert(argument.variable),
+                "duplicate formal declaration"
+            );
+            if let Some(default) = argument.default {
+                self.expression(default);
+            }
+        }
+        self.functions[id.0 as usize].arguments = arguments;
+    }
+
+    pub fn set_instance_parameters(&mut self, id: InstanceId, parameters: Vec<Parameter>) {
+        for parameter in &parameters {
+            if let ParameterValue::Value(value) = &parameter.value {
+                self.expression(*value);
+            }
+        }
+        self.instances[id.0 as usize].parameters = parameters;
+    }
+
+    /// Simple port declarations refer to signals in the instance's own body scope.
+    pub fn set_instance_ports(&mut self, id: InstanceId, ports: Vec<ModulePort>) {
+        let scope = self.instance(id).scope;
+        for port in &ports {
+            assert_eq!(
+                self.signal(port.internal).scope,
+                scope,
+                "port signal belongs to another scope"
+            );
+        }
+        self.instances[id.0 as usize].ports = ports;
     }
 }

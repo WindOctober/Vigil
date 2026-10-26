@@ -18,7 +18,7 @@ fn signal(design: &mut Design, name: &str) -> (SignalId, ExprId) {
         kind: SignalKind::Auxiliary,
         source: None,
     });
-    let ty = design.signals[id.0 as usize].ty.clone();
+    let ty = design.signal(id).ty.clone();
     (id, design.add_expr(Expr::new(ExprKind::Signal(id), ty)))
 }
 

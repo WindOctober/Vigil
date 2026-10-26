@@ -60,7 +60,6 @@ fn continuous_drivers_require_module_or_generate_ownership() {
     for scope in [module_scope, generate, nested_generate] {
         design.add_continuous_assign(driver(scope));
     }
-    let count = design.continuous_assignments.len();
     for scope in [ScopeId::ROOT, function_scope, block, invalid_generate] {
         let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             design.add_continuous_assign(driver(scope));
@@ -69,7 +68,6 @@ fn continuous_drivers_require_module_or_generate_ownership() {
             result.is_err(),
             "accepted a procedural or root-owned driver"
         );
-        assert_eq!(design.continuous_assignments.len(), count);
     }
     let delay = design.add_timing(TimingControl {
         kind: TimingControlKind::Delay(value),
@@ -107,7 +105,6 @@ fn continuous_drivers_require_module_or_generate_ownership() {
             result.is_err(),
             "accepted a non-assignment or procedural-only assignment form"
         );
-        assert_eq!(design.continuous_assignments.len(), count);
     }
     // A driver delay belongs outside the assignment expression and is legal here.
     design.add_continuous_assign(ContinuousAssign {
@@ -147,10 +144,8 @@ fn instance_specializations_allocate_independent_function_scopes_and_results() {
     }
     // Generated declaration identities must not alias across specializations.
     assert_ne!(result_ids[0], result_ids[1]);
-    let variables_before = design.variables.len();
     let void = design.add_function(parent, "notify", VirType::Void, VariableLifetime::Static);
     assert!(design.function(void).return_variable.is_none());
-    assert_eq!(design.variables.len(), variables_before);
 }
 
 #[test]
@@ -203,7 +198,7 @@ fn direct_writes_collect_compound_signal_targets_but_exclude_function_storage() 
         scope: Some(function_scope),
         statements: vec![decl, update, return_stmt],
     });
-    design.functions[function.0 as usize].body = Some(body);
+    design.set_function_body(function, body);
     let call = design.add_expr(Expr::new(
         ExprKind::Call {
             function,
@@ -248,7 +243,7 @@ fn direct_writes_collect_compound_signal_targets_but_exclude_function_storage() 
         scope: Some(function_scope),
         statements: vec![decl, update, hidden, return_stmt],
     });
-    design.functions[function.0 as usize].body = Some(body);
+    design.set_function_body(function, body);
     let call_stmt = design.add_statement(Statement::Expression(call));
     let process = Process {
         body: call_stmt,

@@ -89,18 +89,21 @@ fn direct_writes_find_nested_assignments_without_importing_drivers_or_callee_eff
         initializer: None,
         source: None,
     });
-    design.functions[function.0 as usize].arguments = vec![
-        FormalArgument {
-            variable: argument,
-            direction: ArgumentDirection::Input,
-            default: None,
-        },
-        FormalArgument {
-            variable: output,
-            direction: ArgumentDirection::Output,
-            default: None,
-        },
-    ];
+    design.set_function_arguments(
+        function,
+        vec![
+            FormalArgument {
+                variable: argument,
+                direction: ArgumentDirection::Input,
+                default: None,
+            },
+            FormalArgument {
+                variable: output,
+                direction: ArgumentDirection::Output,
+                default: None,
+            },
+        ],
+    );
     let call = design.add_expr(Expr::new(
         ExprKind::Call {
             function,

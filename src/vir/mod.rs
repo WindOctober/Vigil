@@ -30,13 +30,13 @@ pub use ids::{
     SignalId, StatementId, TemporalId, TimingId, VariableId,
 };
 pub use module::{
-    ModuleDefinition, ModuleInstance, ModulePort, Parameter, ParameterValue, PortConnection,
-    PortDirection,
+    InstanceMembers, ModuleDefinition, ModuleInstance, ModulePort, Parameter, ParameterValue,
+    PortConnection, PortDirection,
 };
 pub use process::{Process, ProcessKind};
 pub use property::{Property, PropertyKind};
 pub use sampled::{SampledValueExpr, SamplingClock, ValueChangeKind};
-pub use scope::{Scope, ScopeKind};
+pub use scope::{Scope, ScopeKind, ScopeMember};
 pub use source::SourceSpan;
 pub use statement::{CaseItem, Statement, StatementBlockKind};
 pub use symbols::{Signal, SignalKind, Variable};
