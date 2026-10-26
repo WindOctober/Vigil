@@ -23,13 +23,13 @@ fn assign(design: &mut Design, target: LValue, value: ExprId) -> ExprId {
 }
 
 #[test]
-fn direct_writes_find_nested_assignments_without_importing_callee_effects() {
+fn direct_writes_find_nested_assignments_without_importing_drivers_or_callee_effects() {
     let mut design = Design::new("nested_assignments");
     let module = design.add_module("unit");
     let instance = design.add_instance(module, ScopeId::ROOT, "top");
     let scope = design.instance(instance).scope;
     let mut signals = Vec::new();
-    for name in ["a", "b", "index", "mem", "untouched", "output_actual"] {
+    for name in ["a", "b", "index", "mem", "driven", "output_actual"] {
         let ty = if name == "mem" {
             VirType::FixedArray {
                 element: Box::new(word()),
@@ -57,6 +57,15 @@ fn direct_writes_find_nested_assignments_without_importing_callee_effects() {
     ));
     let inner = assign(&mut design, LValue::Signal(signals[1]), zero);
     let outer = assign(&mut design, LValue::Signal(signals[0]), inner);
+    let driven = assign(&mut design, LValue::Signal(signals[4]), zero);
+    design.add_continuous_assign(ContinuousAssign {
+        id: ContinuousAssignId(0),
+        scope,
+        assignment: driven,
+        delay: None,
+        strength: None,
+        source: None,
+    });
 
     let function = design.add_function(scope, "f", word(), VariableLifetime::Automatic);
     let function_scope = design.function(function).scope;

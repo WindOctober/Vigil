@@ -17,3 +17,4 @@ id_type!(ModuleId);
 id_type!(InstanceId);
 id_type!(FunctionId);
 id_type!(VariableId);
+id_type!(ContinuousAssignId);

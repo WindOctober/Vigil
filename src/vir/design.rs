@@ -1,8 +1,9 @@
 use super::{
-    Expr, ExprId, Function, FunctionId, InstanceId, ModuleDefinition, ModuleId, ModuleInstance,
-    Process, ProcessId, Property, PropertyId, Scope, ScopeId, ScopeKind, Signal, SignalId,
-    Statement, StatementId, TemporalExpr, TemporalId, TimingControl, TimingId, Variable,
-    VariableId, VariableLifetime, VirType,
+    AssignmentKind, ContinuousAssign, ContinuousAssignId, Expr, ExprId, ExprKind, Function,
+    FunctionId, InstanceId, ModuleDefinition, ModuleId, ModuleInstance, Process, ProcessId,
+    Property, PropertyId, Scope, ScopeId, ScopeKind, Signal, SignalId, Statement, StatementId,
+    TemporalExpr, TemporalId, TimingControl, TimingId, Variable, VariableId, VariableLifetime,
+    VirType,
 };
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -21,6 +22,7 @@ pub struct Design {
     /// Concurrent design members, associated with scopes rather than statement order.
     pub processes: Vec<Process>,
     pub properties: Vec<Property>,
+    pub continuous_assignments: Vec<ContinuousAssign>,
 }
 
 impl Design {
@@ -45,6 +47,7 @@ impl Design {
             temporals: Vec::new(),
             processes: Vec::new(),
             properties: Vec::new(),
+            continuous_assignments: Vec::new(),
         }
     }
 
@@ -72,6 +75,42 @@ impl Design {
         let id = StatementId(self.statements.len() as u32);
         self.statements.push(statement);
         id
+    }
+
+    /// Register a driver independently of procedural statement order.
+    pub fn add_continuous_assign(&mut self, mut driver: ContinuousAssign) -> ContinuousAssignId {
+        let mut scope = self.scope(driver.scope);
+        // Generate blocks can nest but must ultimately belong to a module instance.
+        while scope.kind == ScopeKind::Generate {
+            scope = self.scope(scope.parent.expect("generate scope requires a parent"));
+        }
+        assert_eq!(
+            scope.kind,
+            ScopeKind::ModuleInstance,
+            "continuous assignment requires a module or module-generate scope"
+        );
+        match &self.expression(driver.assignment).kind {
+            ExprKind::Assignment(assignment) => {
+                assert!(
+                    assignment.kind == AssignmentKind::Blocking
+                        && assignment.op.is_none()
+                        && assignment.timing.is_none(),
+                    "continuous driver requires a plain untimed assignment expression"
+                );
+            }
+            _ => panic!("continuous driver requires an assignment expression"),
+        }
+        let id = ContinuousAssignId(
+            u32::try_from(self.continuous_assignments.len())
+                .expect("continuous assignment arena exceeds u32"),
+        );
+        driver.id = id;
+        self.continuous_assignments.push(driver);
+        id
+    }
+
+    pub fn continuous_assign(&self, id: ContinuousAssignId) -> &ContinuousAssign {
+        &self.continuous_assignments[id.0 as usize]
     }
 
     pub fn add_temporal(&mut self, expression: TemporalExpr) -> TemporalId {

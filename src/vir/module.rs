@@ -54,7 +54,8 @@ pub struct Parameter {
 }
 
 /// Each instance owns a distinct elaborated scope, including specialized functions.
-/// Signals, processes, properties, and nested scopes refer to this scope by ID.
+/// Signals, continuous drivers, processes, properties, and nested scopes refer
+/// to this scope by ID.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ModuleInstance {
     pub id: InstanceId,

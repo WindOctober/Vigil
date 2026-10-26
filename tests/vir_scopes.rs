@@ -10,6 +10,113 @@ fn word(width: u32) -> VirType {
 }
 
 #[test]
+fn continuous_drivers_require_module_or_generate_ownership() {
+    let mut design = Design::new("drivers");
+    let module = design.add_module("unit");
+    let instance = design.add_instance(module, ScopeId::ROOT, "top");
+    let module_scope = design.instance(instance).scope;
+    let generate = design.add_scope(module_scope, ScopeKind::Generate, "g");
+    let nested_generate = design.add_scope(generate, ScopeKind::Generate, "inner");
+    let function = design.add_function(
+        module_scope,
+        "f",
+        VirType::Void,
+        VariableLifetime::Automatic,
+    );
+    let function_scope = design.function(function).scope;
+    let block = design.add_scope(module_scope, ScopeKind::Block, "procedural_block");
+    let invalid_generate = design.add_scope(function_scope, ScopeKind::Generate, "invalid");
+    let signal = design.add_signal(Signal {
+        id: SignalId(0),
+        name: "y".into(),
+        scope: module_scope,
+        ty: word(8),
+        kind: SignalKind::Wire,
+        source: None,
+    });
+    let value = design.add_expr(Expr::constant(
+        BitVector::zero(BitWidth::new(8).unwrap()),
+        false,
+        true,
+    ));
+    let assignment = design.add_expr(Expr::new(
+        ExprKind::Assignment(AssignmentExpr {
+            target: LValue::Signal(signal),
+            value,
+            kind: AssignmentKind::Blocking,
+            op: None,
+            timing: None,
+        }),
+        word(8),
+    ));
+    let driver = |scope| ContinuousAssign {
+        id: ContinuousAssignId(0),
+        scope,
+        assignment,
+        delay: None,
+        strength: None,
+        source: None,
+    };
+    for scope in [module_scope, generate, nested_generate] {
+        design.add_continuous_assign(driver(scope));
+    }
+    let count = design.continuous_assignments.len();
+    for scope in [ScopeId::ROOT, function_scope, block, invalid_generate] {
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            design.add_continuous_assign(driver(scope));
+        }));
+        assert!(
+            result.is_err(),
+            "accepted a procedural or root-owned driver"
+        );
+        assert_eq!(design.continuous_assignments.len(), count);
+    }
+    let delay = design.add_timing(TimingControl {
+        kind: TimingControlKind::Delay(value),
+        source: None,
+    });
+    let mut invalid_assignments = vec![value];
+    for (kind, op, timing) in [
+        (AssignmentKind::Nonblocking, None, None),
+        (
+            AssignmentKind::Blocking,
+            Some(CompoundAssignmentOp::BitXor),
+            None,
+        ),
+        (AssignmentKind::Blocking, None, Some(delay)),
+    ] {
+        invalid_assignments.push(design.add_expr(Expr::new(
+            ExprKind::Assignment(AssignmentExpr {
+                target: LValue::Signal(signal),
+                value,
+                kind,
+                op,
+                timing,
+            }),
+            word(8),
+        )));
+    }
+    for assignment in invalid_assignments {
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            design.add_continuous_assign(ContinuousAssign {
+                assignment,
+                ..driver(module_scope)
+            });
+        }));
+        assert!(
+            result.is_err(),
+            "accepted a non-assignment or procedural-only assignment form"
+        );
+        assert_eq!(design.continuous_assignments.len(), count);
+    }
+    // A driver delay belongs outside the assignment expression and is legal here.
+    design.add_continuous_assign(ContinuousAssign {
+        delay: Some(delay),
+        ..driver(module_scope)
+    });
+}
+
+#[test]
 fn instance_specializations_allocate_independent_function_scopes_and_results() {
     let mut design = Design::new("hierarchy");
     let module = design.add_module("prim_lfsr");

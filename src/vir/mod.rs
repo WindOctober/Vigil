@@ -15,7 +15,10 @@ mod temporal;
 mod timing;
 mod types;
 
-pub use assignment::{AssignmentExpr, AssignmentKind, CompoundAssignmentOp};
+pub use assignment::{
+    AssignmentExpr, AssignmentKind, CompoundAssignmentOp, ContinuousAssign, DriveStrength,
+    DriveStrengthPair,
+};
 pub use design::Design;
 pub use expr::{
     BinaryOp, ConversionKind, Expr, ExprKind, InsideItem, IntegralBuiltin, LValue, RangeSelection,
@@ -23,8 +26,8 @@ pub use expr::{
 };
 pub use function::{ArgumentDirection, CallArgument, FormalArgument, Function, VariableLifetime};
 pub use ids::{
-    ExprId, FunctionId, InstanceId, ModuleId, ProcessId, PropertyId, ScopeId, SignalId,
-    StatementId, TemporalId, TimingId, VariableId,
+    ContinuousAssignId, ExprId, FunctionId, InstanceId, ModuleId, ProcessId, PropertyId, ScopeId,
+    SignalId, StatementId, TemporalId, TimingId, VariableId,
 };
 pub use module::{
     ModuleDefinition, ModuleInstance, ModulePort, Parameter, ParameterValue, PortConnection,

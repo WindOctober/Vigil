@@ -1,4 +1,4 @@
-use super::{ExprId, LValue, TimingId};
+use super::{ContinuousAssignId, ExprId, LValue, ScopeId, SourceSpan, TimingId};
 
 /// Assignment expression payload, shared by procedural and continuous contexts.
 /// The enclosing Expr retains the resolved result type and source location.
@@ -34,4 +34,34 @@ pub enum CompoundAssignmentOp {
     LogicalShiftRight,
     ArithmeticShiftLeft,
     ArithmeticShiftRight,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum DriveStrength {
+    Supply,
+    Strong,
+    Pull,
+    Weak,
+    HighZ,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct DriveStrengthPair {
+    pub zero: DriveStrength,
+    pub one: DriveStrength,
+}
+
+/// Module-level continuous driver, analogous to Slang's ContinuousAssignSymbol.
+/// Not a Statement: it has neither a procedural position nor a blocking/NBA kind.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ContinuousAssign {
+    pub id: ContinuousAssignId,
+    pub scope: ScopeId,
+    /// References ExprKind::Assignment, not a procedural statement.
+    pub assignment: ExprId,
+    /// Driver delay, distinct from a procedural intra-assignment timing control.
+    pub delay: Option<TimingId>,
+    /// None preserves an omitted strength specification.
+    pub strength: Option<DriveStrengthPair>,
+    pub source: Option<SourceSpan>,
 }
