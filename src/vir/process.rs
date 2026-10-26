@@ -24,7 +24,8 @@ impl Process {
     /// Collect syntactically assigned module signals in the process's statement,
     /// expression, and timing trees. Includes assignments in call arguments but
     /// excludes callee bodies and output/ref copy effects, local variables, and
-    /// continuous drivers. This is not reachability or complete effect analysis.
+    /// continuous drivers, static properties, and module declaration initialization.
+    /// This is not reachability or complete effect analysis.
     pub fn direct_writes(&self, design: &super::Design) -> Vec<SignalId> {
         let mut collector = DirectWrites {
             design,
@@ -147,6 +148,23 @@ impl DirectWrites<'_> {
                     self.lvalue_selectors(value);
                 }
             }
+            LValue::StreamingConcat(stream) => {
+                for element in &stream.streams {
+                    self.lvalue_selectors(&element.operand);
+                    self.stream_range(element.with.as_ref());
+                }
+            }
+        }
+    }
+
+    fn stream_range(&mut self, range: Option<&super::StreamRange>) {
+        match range {
+            Some(super::StreamRange::Index(index)) => self.expression(*index),
+            Some(super::StreamRange::Range(selection)) => {
+                self.expression(selection.left);
+                self.expression(selection.right);
+            }
+            None => {}
         }
     }
 
@@ -202,6 +220,12 @@ impl DirectWrites<'_> {
             ExprKind::Concat(values) => {
                 for value in values {
                     self.expression(*value);
+                }
+            }
+            ExprKind::StreamingConcat(stream) => {
+                for element in &stream.streams {
+                    self.expression(element.operand);
+                    self.stream_range(element.with.as_ref());
                 }
             }
             ExprKind::Replication { count, value } => {

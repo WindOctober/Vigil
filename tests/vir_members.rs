@@ -16,6 +16,7 @@ fn signal(design: &mut Design, scope: ScopeId, name: &str) -> SignalId {
         scope,
         ty: bit(),
         kind: SignalKind::Wire,
+        storage: SignalStorage::Net(NetKind::Wire),
         source: None,
     })
 }

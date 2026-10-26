@@ -22,7 +22,7 @@ pub use assignment::{
 pub use design::Design;
 pub use expr::{
     BinaryOp, ConversionKind, Expr, ExprKind, InsideItem, IntegralBuiltin, LValue, RangeSelection,
-    RangeSelectionKind, UnaryOp,
+    RangeSelectionKind, StreamElement, StreamRange, StreamingConcat, StreamingDirection, UnaryOp,
 };
 pub use function::{ArgumentDirection, CallArgument, FormalArgument, Function, VariableLifetime};
 pub use ids::{
@@ -39,7 +39,7 @@ pub use sampled::{SampledValueExpr, SamplingClock, ValueChangeKind};
 pub use scope::{Scope, ScopeKind, ScopeMember};
 pub use source::SourceSpan;
 pub use statement::{CaseItem, Statement, StatementBlockKind};
-pub use symbols::{Signal, SignalKind, Variable};
+pub use symbols::{NetKind, Signal, SignalKind, SignalStorage, Variable};
 pub use temporal::{
     AbortAction, AbortMode, BinaryTemporalOp, CycleRange, RangeError, RepetitionKind,
     SequenceElement, SequenceRepetition, Strength, TemporalCaseItem, TemporalCategory,

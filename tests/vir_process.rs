@@ -1,8 +1,8 @@
 //! Write-target traversal tests; these do not execute RTL.
 use vigil::vir::{
     AssignmentExpr, AssignmentKind, BitWidth, Design, EdgeKind, Expr, ExprId, ExprKind, LValue,
-    Process, ProcessId, ProcessKind, Signal, SignalId, SignalKind, Statement, StatementBlockKind,
-    StatementId, TimingControl, TimingControlKind, TimingId, VirType,
+    Process, ProcessId, ProcessKind, Signal, SignalId, SignalKind, SignalStorage, Statement,
+    StatementBlockKind, StatementId, TimingControl, TimingControlKind, TimingId, VirType,
 };
 
 fn signal(design: &mut Design, name: &str) -> (SignalId, ExprId) {
@@ -16,6 +16,10 @@ fn signal(design: &mut Design, name: &str) -> (SignalId, ExprId) {
             four_state: true,
         },
         kind: SignalKind::Auxiliary,
+        storage: SignalStorage::Variable {
+            initializer: None,
+            is_const: false,
+        },
         source: None,
     });
     let ty = design.signal(id).ty.clone();

@@ -32,6 +32,7 @@ fn continuous_drivers_require_module_or_generate_ownership() {
         scope: module_scope,
         ty: word(8),
         kind: SignalKind::Wire,
+        storage: SignalStorage::Net(NetKind::Wire),
         source: None,
     });
     let value = design.add_expr(Expr::constant(
@@ -160,6 +161,10 @@ fn direct_writes_collect_compound_signal_targets_but_exclude_function_storage() 
         scope,
         ty: word(8),
         kind: SignalKind::State,
+        storage: SignalStorage::Variable {
+            initializer: None,
+            is_const: false,
+        },
         source: None,
     });
     let function = design.add_function(scope, "step", word(8), VariableLifetime::Automatic);

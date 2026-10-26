@@ -47,6 +47,10 @@ fn direct_writes_find_nested_assignments_without_importing_drivers_or_callee_eff
             scope,
             ty,
             kind: SignalKind::State,
+            storage: SignalStorage::Variable {
+                initializer: None,
+                is_const: false,
+            },
             source: None,
         }));
     }

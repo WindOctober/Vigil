@@ -22,6 +22,10 @@ fn signal(design: &mut Design, name: &str, ty: VirType) -> (SignalId, ExprId) {
         name: name.into(),
         ty: ty.clone(),
         kind: SignalKind::State,
+        storage: SignalStorage::Variable {
+            initializer: None,
+            is_const: false,
+        },
         source: None,
     });
     (id, design.add_expr(Expr::new(ExprKind::Signal(id), ty)))

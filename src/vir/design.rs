@@ -2,8 +2,9 @@ use super::{
     AssignmentKind, ContinuousAssign, ContinuousAssignId, Expr, ExprId, ExprKind, FormalArgument,
     Function, FunctionId, InstanceId, InstanceMembers, ModuleDefinition, ModuleId, ModuleInstance,
     ModulePort, Parameter, ParameterValue, Process, ProcessId, Property, PropertyId, Scope,
-    ScopeId, ScopeKind, ScopeMember, Signal, SignalId, Statement, StatementId, TemporalExpr,
-    TemporalId, TimingControl, TimingId, Variable, VariableId, VariableLifetime, VirType,
+    ScopeId, ScopeKind, ScopeMember, Signal, SignalId, SignalStorage, Statement, StatementId,
+    TemporalExpr, TemporalId, TimingControl, TimingId, Variable, VariableId, VariableLifetime,
+    VirType,
 };
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -362,6 +363,20 @@ impl Design {
     }
     pub fn signal(&self, id: SignalId) -> &Signal {
         &self.signals[id.0 as usize]
+    }
+
+    /// Bind a declaration initializer after signal identities have been allocated.
+    /// Net declaration assignments must instead be registered as continuous drivers.
+    pub fn set_signal_initializer(&mut self, id: SignalId, initializer: ExprId) {
+        self.expression(initializer);
+        match &mut self.signals[id.0 as usize].storage {
+            SignalStorage::Variable {
+                initializer: value, ..
+            } => *value = Some(initializer),
+            SignalStorage::Net(_) => {
+                panic!("net declaration assignments require a continuous driver")
+            }
+        }
     }
     pub fn process(&self, id: ProcessId) -> &Process {
         &self.processes[id.0 as usize]

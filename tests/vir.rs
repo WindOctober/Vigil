@@ -2,7 +2,7 @@
 use vigil::vir::{
     AssignmentExpr, AssignmentKind, BinaryOp, BitVector, BitWidth, CycleRange, Design, EdgeKind,
     Expr, ExprKind, LValue, Process, ProcessId, ProcessKind, Signal, SignalId, SignalKind,
-    Statement, TimingControl, TimingControlKind, VirType,
+    SignalStorage, Statement, TimingControl, TimingControlKind, VirType,
 };
 
 #[test]
@@ -19,6 +19,7 @@ fn vir_represents_a_clocked_state_update() {
             four_state: false,
         },
         kind: SignalKind::Input,
+        storage: SignalStorage::Net(vigil::vir::NetKind::Wire),
         source: None,
     });
     let state = design.add_signal(Signal {
@@ -31,6 +32,10 @@ fn vir_represents_a_clocked_state_update() {
             four_state: true,
         },
         kind: SignalKind::State,
+        storage: SignalStorage::Variable {
+            initializer: None,
+            is_const: false,
+        },
         source: None,
     });
     let clock_expr = design.add_expr(Expr::new(

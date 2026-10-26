@@ -66,6 +66,39 @@ pub struct RangeSelection {
     pub right: ExprId,
 }
 
+/// Stream ordering, not an arithmetic or logical shift operation.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum StreamingDirection {
+    /// `>>`: retain left-to-right stream order.
+    LeftToRight,
+    /// `<<`: reverse the order of slices, retaining the bit order within each slice.
+    RightToLeft,
+}
+
+/// The optional `with [...]` selector of an individual stream operand.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum StreamRange {
+    Index(ExprId),
+    Range(RangeSelection),
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct StreamElement<T> {
+    pub operand: T,
+    pub with: Option<StreamRange>,
+}
+
+/// Streaming structure shared by value expressions and assignment targets.
+/// The frontend resolves type-valued slice sizes to bit counts. Operand order and
+/// selectors are retained; packing, unpacking, and resizing are not evaluated here.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct StreamingConcat<T> {
+    pub direction: StreamingDirection,
+    /// Positive elaborated slice width; an omitted slice size resolves to one bit.
+    pub slice_size: u64,
+    pub streams: Vec<StreamElement<T>>,
+}
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum LValue {
     Signal(SignalId),
@@ -79,6 +112,7 @@ pub enum LValue {
         selection: RangeSelection,
     },
     Concat(Vec<LValue>),
+    StreamingConcat(StreamingConcat<LValue>),
 }
 
 impl LValue {
@@ -93,6 +127,11 @@ impl LValue {
             Self::Concat(values) => {
                 for value in values {
                     value.collect_signals(output);
+                }
+            }
+            Self::StreamingConcat(stream) => {
+                for element in &stream.streams {
+                    element.operand.collect_signals(output);
                 }
             }
         }
@@ -120,6 +159,7 @@ pub enum ConversionKind {
     Implicit,
     Explicit,
     Propagated,
+    /// Conversion context only; the stream operation has its own expression node.
     StreamingConcat,
     BitstreamCast,
 }
@@ -159,6 +199,7 @@ pub enum ExprKind {
         selection: RangeSelection,
     },
     Concat(Vec<ExprId>),
+    StreamingConcat(StreamingConcat<ExprId>),
     Replication {
         count: ExprId,
         value: ExprId,
