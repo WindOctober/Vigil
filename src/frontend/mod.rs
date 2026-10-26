@@ -1,6 +1,7 @@
 //! Owned Slang-to-VIR conversion. No JSON, subprocesses, or borrowed C++ AST escapes.
 mod declarations;
 mod expressions;
+mod model;
 mod statements;
 mod temporal;
 mod types;
@@ -56,6 +57,35 @@ pub struct LoweredDesign {
 
 pub fn lower(request: &CompileRequest) -> Result<LoweredDesign> {
     let session = bridge::open_session(request)?;
+    Ok(lower_session(request, session)?.finish())
+}
+
+#[derive(Debug)]
+pub struct LoweredModel {
+    pub design: LoweredDesign,
+    pub graph: crate::abstraction::Graph,
+}
+
+/// Bind annotated SVA state predicates to the same elaborated RTL and VIR arena.
+/// Successful construction checks structure and types, not abstraction validity.
+pub fn lower_with_model(
+    request: &CompileRequest,
+    source: &str,
+    path: &str,
+) -> Result<LoweredModel> {
+    let session = bridge::open_model_session(request, source, path)?;
+    let mut lowerer = lower_session(request, session)?;
+    let graph = lowerer.abstraction()?;
+    Ok(LoweredModel {
+        design: lowerer.finish(),
+        graph,
+    })
+}
+
+fn lower_session(
+    request: &CompileRequest,
+    session: cxx::UniquePtr<bridge::SlangSession>,
+) -> Result<Lowerer> {
     let status = session.status();
     if !status.ok {
         return Err(FrontendError(status.diagnostics.join("\n")));
@@ -90,12 +120,7 @@ pub fn lower(request: &CompileRequest) -> Result<LoweredDesign> {
         lowerer.declare(root, ScopeId::ROOT, false)?;
     }
     lowerer.fill()?;
-    Ok(LoweredDesign {
-        design: lowerer.design,
-        source_files: lowerer.files,
-        diagnostics: status.diagnostics,
-        slang_version: status.slang_version,
-    })
+    Ok(lowerer)
 }
 
 #[derive(Clone, Copy)]
@@ -119,6 +144,15 @@ struct Lowerer {
 }
 
 impl Lowerer {
+    fn finish(self) -> LoweredDesign {
+        let status = self.session.status();
+        LoweredDesign {
+            design: self.design,
+            source_files: self.files,
+            diagnostics: status.diagnostics,
+            slang_version: status.slang_version,
+        }
+    }
     fn source(&mut self, source: &bridge::AstSource) -> Option<SourceSpan> {
         if source.file.is_empty() {
             return None;

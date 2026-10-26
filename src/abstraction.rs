@@ -1,0 +1,96 @@
+//! Predicate graphs are proof candidates, not executable replacements for RTL.
+//! All expressions belong to the accompanying VIR design. A predicate holds only
+//! when its one-bit result is 1; X and Z do not establish membership.
+
+use crate::vir::{ExprId, PropertyId, ScopeId, SourceSpan, TimingId};
+
+#[derive(Clone, Debug)]
+pub struct Condition {
+    pub name: String,
+    pub expression: ExprId,
+    pub source: Option<SourceSpan>,
+}
+
+/// Explicit proof premises, not inferred facts or discharged obligations.
+#[derive(Debug, Default)]
+pub struct Contract {
+    /// Existing RTL assertion; its SVA structure is not copied or weakened.
+    pub target: Option<PropertyId>,
+    pub initial_assumptions: Vec<Condition>,
+    /// Must hold throughout the concrete execution, not just at sampled edges.
+    pub assumptions: Vec<Condition>,
+    /// Constant configuration checks discharged during model loading.
+    pub requirements: Vec<Condition>,
+    /// The selected target clock must produce infinitely many events.
+    pub clock_progress: Option<TimingId>,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
+pub struct NodeId(pub usize);
+
+#[derive(Clone, Debug)]
+pub struct Node {
+    pub name: String,
+    pub predicate: ExprId,
+    /// Candidate initial coverage, never an assumption about RTL initialization.
+    pub initial: bool,
+    pub source: Option<SourceSpan>,
+}
+
+#[derive(Clone, Debug)]
+pub struct Edge {
+    pub name: String,
+    pub from: NodeId,
+    pub to: NodeId,
+    /// Evaluated in the pre-state; does not constrain the concrete transition.
+    pub guard: ExprId,
+    pub source: Option<SourceSpan>,
+}
+
+#[derive(Debug)]
+pub struct Graph {
+    pub(crate) name: String,
+    pub(crate) scope: ScopeId,
+    pub(crate) nodes: Vec<Node>,
+    pub(crate) edges: Vec<Edge>,
+    pub(crate) outgoing: Vec<Vec<usize>>,
+    pub(crate) contract: Contract,
+}
+
+impl Graph {
+    pub fn contract(&self) -> &Contract {
+        &self.contract
+    }
+    pub fn name(&self) -> &str {
+        &self.name
+    }
+    pub fn scope(&self) -> ScopeId {
+        self.scope
+    }
+    pub fn nodes(&self) -> &[Node] {
+        &self.nodes
+    }
+    pub fn edges(&self) -> &[Edge] {
+        &self.edges
+    }
+    pub fn find_node(&self, name: &str) -> Option<NodeId> {
+        self.nodes
+            .iter()
+            .position(|node| node.name == name)
+            .map(NodeId)
+    }
+    pub fn successors(&self, node: NodeId) -> impl Iterator<Item = &Edge> {
+        self.outgoing
+            .get(node.0)
+            .into_iter()
+            .flatten()
+            .map(|&edge| &self.edges[edge])
+    }
+    pub fn initial_nodes(&self) -> impl Iterator<Item = (NodeId, &Node)> {
+        self.nodes
+            .iter()
+            .enumerate()
+            .filter(|(_, node)| node.initial)
+            .map(|(id, node)| (NodeId(id), node))
+    }
+}
