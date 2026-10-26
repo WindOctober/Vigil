@@ -324,7 +324,7 @@ impl DirectWrites<'_> {
                 self.expression(selection.left);
                 self.expression(selection.right);
             }
-            ExprKind::Concat(values) => {
+            ExprKind::Concat(values) | ExprKind::ArrayConstant(values) => {
                 for value in values {
                     self.expression(*value);
                 }
@@ -353,13 +353,17 @@ impl DirectWrites<'_> {
             }
             ExprKind::Cast { value, .. } => self.expression(*value),
             ExprKind::IntegralCall { argument, .. } => self.expression(*argument),
+            ExprKind::DiagnosticCall { arguments, .. } => {
+                for argument in arguments {
+                    self.expression(*argument);
+                }
+            }
             ExprKind::SampledValue(sampled) => match sampled {
                 SampledValueExpr::Sampled { value } => self.expression(*value),
                 SampledValueExpr::ValueChange { value, clock, .. } => {
                     self.expression(*value);
-                    if let SamplingClock::Explicit(clock) = clock {
-                        self.timing(*clock);
-                    }
+                    let SamplingClock::Resolved(clock) = clock;
+                    self.timing(*clock);
                 }
                 SampledValueExpr::Past {
                     value,
@@ -371,12 +375,12 @@ impl DirectWrites<'_> {
                     for value in ticks.iter().chain(gate) {
                         self.expression(*value);
                     }
-                    if let SamplingClock::Explicit(clock) = clock {
-                        self.timing(*clock);
-                    }
+                    let SamplingClock::Resolved(clock) = clock;
+                    self.timing(*clock);
                 }
             },
-            ExprKind::Constant(_)
+            ExprKind::Time { .. }
+            | ExprKind::Constant(_)
             | ExprKind::StringConstant(_)
             | ExprKind::Signal(_)
             | ExprKind::Variable(_) => {}

@@ -11,12 +11,11 @@ pub enum ValueChangeKind {
     Changed,
 }
 
-/// Explicit clocks and context-inferred clocks are distinct. An inferred clock
-/// must be resolved during lowering; it must not be treated as no clock.
+/// The sampling event after clock resolution, regardless of source spelling.
+/// Unresolved clocks are frontend errors and cannot be represented here.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum SamplingClock {
-    Inferred,
-    Explicit(TimingId),
+    Resolved(TimingId),
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]

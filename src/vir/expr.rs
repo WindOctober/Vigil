@@ -1,6 +1,6 @@
 use super::{
-    AssignmentExpr, BitVector, CallArgument, ExprId, FunctionId, SampledValueExpr, SignalId,
-    SourceSpan, VariableId, VirType,
+    AssignmentExpr, BitVector, CallArgument, ExprId, FunctionId, SampledValueExpr, ScopeId,
+    SignalId, SourceSpan, VariableId, VirType,
 };
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -154,6 +154,15 @@ pub enum IntegralBuiltin {
     Clog2,
 }
 
+/// Diagnostic operations are retained, not executed or treated as pure functions.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum DiagnosticBuiltin {
+    Error,
+    Warning,
+    Info,
+    Fatal,
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ConversionKind {
     Implicit,
@@ -168,6 +177,8 @@ pub enum ConversionKind {
 pub enum ExprKind {
     Assignment(AssignmentExpr),
     Constant(BitVector),
+    /// Fixed unpacked array constant elements in declaration (left-to-right) order.
+    ArrayConstant(Vec<ExprId>),
     /// Decoded string bytes; packed integral string literals use Constant instead.
     StringConstant(Vec<u8>),
     Signal(SignalId),
@@ -218,6 +229,15 @@ pub enum ExprKind {
     IntegralCall {
         function: IntegralBuiltin,
         argument: ExprId,
+    },
+    DiagnosticCall {
+        kind: DiagnosticBuiltin,
+        arguments: Vec<ExprId>,
+        scope: ScopeId,
+    },
+    /// `$time`, with the resolved decimal exponent of the calling scope's time unit.
+    Time {
+        unit_exponent: i8,
     },
 }
 

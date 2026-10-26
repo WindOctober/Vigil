@@ -23,8 +23,9 @@ pub use assignment::{
 pub use case::{CaseCondition, UniquePriorityCheck};
 pub use design::Design;
 pub use expr::{
-    BinaryOp, ConversionKind, Expr, ExprKind, InsideItem, IntegralBuiltin, LValue, RangeSelection,
-    RangeSelectionKind, StreamElement, StreamRange, StreamingConcat, StreamingDirection, UnaryOp,
+    BinaryOp, ConversionKind, DiagnosticBuiltin, Expr, ExprKind, InsideItem, IntegralBuiltin,
+    LValue, RangeSelection, RangeSelectionKind, StreamElement, StreamRange, StreamingConcat,
+    StreamingDirection, UnaryOp,
 };
 pub use function::{ArgumentDirection, CallArgument, FormalArgument, Function, VariableLifetime};
 pub use ids::{
