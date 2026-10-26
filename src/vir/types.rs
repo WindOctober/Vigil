@@ -39,6 +39,7 @@ pub struct IndexRange {
 /// This is a structural subset, not a replacement for Slang's type checking.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum VirType {
+    Void,
     Integral {
         width: BitWidth,
         signed: bool,

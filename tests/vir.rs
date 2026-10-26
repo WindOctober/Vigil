@@ -11,6 +11,7 @@ fn vir_represents_a_clocked_state_update() {
     let mut design = Design::new("lfsr");
     let clock_signal = design.add_signal(Signal {
         id: SignalId(0),
+        scope: vigil::vir::ScopeId::ROOT,
         name: "clk".to_owned(),
         ty: VirType::Integral {
             width: BitWidth::new(1).unwrap(),
@@ -22,6 +23,7 @@ fn vir_represents_a_clocked_state_update() {
     });
     let state = design.add_signal(Signal {
         id: SignalId(0),
+        scope: vigil::vir::ScopeId::ROOT,
         name: "lfsr_q".to_owned(),
         ty: VirType::Integral {
             width,
@@ -66,6 +68,7 @@ fn vir_represents_a_clocked_state_update() {
     });
     design.add_process(Process {
         id: ProcessId(0),
+        scope: vigil::vir::ScopeId::ROOT,
         kind: ProcessKind::AlwaysFF,
         body,
         source: None,

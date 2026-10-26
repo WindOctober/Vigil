@@ -1,4 +1,4 @@
-use super::{ProcessId, SignalId, SourceSpan, Statement, StatementId};
+use super::{ProcessId, ScopeId, SignalId, SourceSpan, Statement, StatementId};
 
 /// Mirrors Slang's `ProceduralBlockKind`; timing belongs to the process body.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -14,6 +14,7 @@ pub enum ProcessKind {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Process {
     pub id: ProcessId,
+    pub scope: ScopeId,
     pub kind: ProcessKind,
     pub body: StatementId,
     pub source: Option<SourceSpan>,

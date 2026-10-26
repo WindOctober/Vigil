@@ -1,4 +1,4 @@
-use super::{ExprId, LValue, StatementId, TimingId};
+use super::{ExprId, LValue, ScopeId, StatementId, TimingId};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum AssignmentKind {
@@ -20,6 +20,8 @@ pub enum Statement {
     Empty,
     Block {
         kind: StatementBlockKind,
+        /// Present when the block introduces a lexical declaration scope.
+        scope: Option<ScopeId>,
         statements: Vec<StatementId>,
     },
     Assign {

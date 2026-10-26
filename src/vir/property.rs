@@ -1,4 +1,4 @@
-use super::{PropertyId, SourceSpan, TemporalId};
+use super::{PropertyId, ScopeId, SourceSpan, TemporalId};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum PropertyKind {
@@ -14,6 +14,7 @@ pub enum PropertyKind {
 pub struct Property {
     pub id: PropertyId,
     pub name: String,
+    pub scope: ScopeId,
     pub kind: PropertyKind,
     /// Includes clocking and disable wrappers in their original nesting order.
     pub expression: TemporalId,

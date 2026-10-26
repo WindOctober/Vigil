@@ -1,9 +1,12 @@
 mod design;
 mod expr;
+mod function;
 mod ids;
+mod module;
 mod process;
 mod property;
 mod sampled;
+mod scope;
 mod source;
 mod statement;
 mod symbols;
@@ -16,13 +19,22 @@ pub use expr::{
     BinaryOp, ConversionKind, Expr, ExprKind, InsideItem, IntegralBuiltin, LValue, RangeSelection,
     RangeSelectionKind, UnaryOp,
 };
-pub use ids::{ExprId, ProcessId, PropertyId, SignalId, StatementId, TemporalId, TimingId};
+pub use function::{ArgumentDirection, FormalArgument, Function, VariableLifetime};
+pub use ids::{
+    ExprId, FunctionId, InstanceId, ModuleId, ProcessId, PropertyId, ScopeId, SignalId,
+    StatementId, TemporalId, TimingId, VariableId,
+};
+pub use module::{
+    ModuleDefinition, ModuleInstance, ModulePort, Parameter, ParameterValue, PortConnection,
+    PortDirection,
+};
 pub use process::{Process, ProcessKind};
 pub use property::{Property, PropertyKind};
 pub use sampled::{SampledValueExpr, SamplingClock, ValueChangeKind};
+pub use scope::{Scope, ScopeKind};
 pub use source::SourceSpan;
 pub use statement::{AssignmentKind, CaseItem, Statement, StatementBlockKind};
-pub use symbols::{Signal, SignalKind};
+pub use symbols::{Signal, SignalKind, Variable};
 pub use temporal::{
     AbortAction, AbortMode, BinaryTemporalOp, CycleRange, RangeError, RepetitionKind,
     SequenceElement, SequenceRepetition, Strength, TemporalCaseItem, TemporalCategory,

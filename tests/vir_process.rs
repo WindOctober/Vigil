@@ -8,6 +8,7 @@ use vigil::vir::{
 fn signal(design: &mut Design, name: &str) -> (SignalId, ExprId) {
     let id = design.add_signal(Signal {
         id: SignalId(0),
+        scope: vigil::vir::ScopeId::ROOT,
         name: name.into(),
         ty: VirType::Integral {
             width: BitWidth::new(1).unwrap(),
@@ -28,6 +29,7 @@ fn timing(design: &mut Design, kind: TimingControlKind) -> TimingId {
 fn process(kind: ProcessKind, body: StatementId) -> Process {
     Process {
         id: ProcessId(0),
+        scope: vigil::vir::ScopeId::ROOT,
         kind,
         body,
         source: None,
@@ -62,6 +64,7 @@ fn write_collection_traverses_timed_statements_and_deduplicates_targets() {
         }));
     }
     let body = design.add_statement(Statement::Block {
+        scope: None,
         kind: StatementBlockKind::Sequential,
         statements,
     });
@@ -109,6 +112,7 @@ fn write_collection_traverses_waits_branches_and_parallel_blocks() {
         StatementBlockKind::JoinNone,
     ] {
         let body = design.add_statement(Statement::Block {
+            scope: None,
             kind,
             statements: vec![order, trigger, wait_fork, disable],
         });

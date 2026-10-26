@@ -12,3 +12,8 @@ id_type!(StatementId);
 id_type!(TemporalId);
 id_type!(PropertyId);
 id_type!(ProcessId);
+id_type!(ScopeId);
+id_type!(ModuleId);
+id_type!(InstanceId);
+id_type!(FunctionId);
+id_type!(VariableId);

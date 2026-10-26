@@ -18,6 +18,7 @@ fn constant(design: &mut Design, value: u64, width: u32) -> ExprId {
 fn signal(design: &mut Design, name: &str, ty: VirType) -> (SignalId, ExprId) {
     let id = design.add_signal(Signal {
         id: SignalId(0),
+        scope: vigil::vir::ScopeId::ROOT,
         name: name.into(),
         ty: ty.clone(),
         kind: SignalKind::State,
@@ -76,6 +77,7 @@ fn nested_selected_and_concatenated_lvalues_collect_storage_not_indices() {
     });
     let process = Process {
         id: ProcessId(0),
+        scope: vigil::vir::ScopeId::ROOT,
         kind: ProcessKind::AlwaysComb,
         body,
         source: None,
