@@ -1,0 +1,196 @@
+use super::{BitVector, ExprId, SampledValueExpr, SignalId, SourceSpan, VirType};
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum UnaryOp {
+    Not,
+    BitwiseNot,
+    Negate,
+    Plus,
+    ReduceAnd,
+    ReduceOr,
+    ReduceXor,
+    ReduceNand,
+    ReduceNor,
+    ReduceXnor,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum BinaryOp {
+    Add,
+    Subtract,
+    Multiply,
+    Divide,
+    Modulo,
+    Power,
+    BitAnd,
+    BitOr,
+    BitXor,
+    BitXnor,
+    LogicalAnd,
+    LogicalOr,
+    LogicalImplication,
+    LogicalEquivalence,
+    Equal,
+    NotEqual,
+    CaseEqual,
+    CaseNotEqual,
+    WildcardEqual,
+    WildcardNotEqual,
+    Less,
+    LessEqual,
+    Greater,
+    GreaterEqual,
+    LogicalShiftLeft,
+    LogicalShiftRight,
+    ArithmeticShiftLeft,
+    ArithmeticShiftRight,
+}
+
+/// Corresponds to Slang's simple, indexed-up, and indexed-down range selections.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum RangeSelectionKind {
+    Simple,
+    IndexedUp,
+    IndexedDown,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct RangeSelection {
+    pub kind: RangeSelectionKind,
+    /// Left bound for `[left:right]`, or base for `[base +: width]` / `[base -: width]`.
+    pub left: ExprId,
+    /// Right bound for a simple selection, otherwise the width expression.
+    pub right: ExprId,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum LValue {
+    Signal(SignalId),
+    ElementSelect {
+        value: Box<LValue>,
+        index: ExprId,
+    },
+    RangeSelect {
+        value: Box<LValue>,
+        selection: RangeSelection,
+    },
+    Concat(Vec<LValue>),
+}
+
+impl LValue {
+    /// Collect storage roots only; index expressions are reads, not write targets.
+    pub(crate) fn collect_signals(&self, output: &mut Vec<SignalId>) {
+        match self {
+            Self::Signal(signal) => output.push(*signal),
+            Self::ElementSelect { value, .. } | Self::RangeSelect { value, .. } => {
+                value.collect_signals(output);
+            }
+            Self::Concat(values) => {
+                for value in values {
+                    value.collect_signals(output);
+                }
+            }
+        }
+    }
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum InsideItem {
+    Value(ExprId),
+    Range { lower: ExprId, upper: ExprId },
+}
+
+/// Common single-argument integral system functions, not arbitrary subroutine calls.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum IntegralBuiltin {
+    IsUnknown,
+    CountOnes,
+    OneHot,
+    OneHot0,
+    Clog2,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ConversionKind {
+    Implicit,
+    Explicit,
+    Propagated,
+    StreamingConcat,
+    BitstreamCast,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum ExprKind {
+    Constant(BitVector),
+    Signal(SignalId),
+    Unary {
+        op: UnaryOp,
+        operand: ExprId,
+    },
+    Binary {
+        op: BinaryOp,
+        left: ExprId,
+        right: ExprId,
+    },
+    Ternary {
+        condition: ExprId,
+        when_true: ExprId,
+        when_false: ExprId,
+    },
+    ElementSelect {
+        value: ExprId,
+        index: ExprId,
+    },
+    RangeSelect {
+        value: ExprId,
+        selection: RangeSelection,
+    },
+    Concat(Vec<ExprId>),
+    Replication {
+        count: ExprId,
+        value: ExprId,
+    },
+    Inside {
+        value: ExprId,
+        items: Vec<InsideItem>,
+    },
+    /// The destination type is the enclosing expression's resolved `ty`.
+    Cast {
+        kind: ConversionKind,
+        is_const_cast: bool,
+        value: ExprId,
+    },
+    SampledValue(SampledValueExpr),
+    IntegralCall {
+        function: IntegralBuiltin,
+        argument: ExprId,
+    },
+}
+
+/// Every node retains its frontend-resolved result type, including intermediate nodes.
+/// Construction does not perform type inference, evaluation, or legality checking.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Expr {
+    pub kind: ExprKind,
+    pub ty: VirType,
+    pub source: Option<SourceSpan>,
+}
+
+impl Expr {
+    pub fn new(kind: ExprKind, ty: VirType) -> Self {
+        Self {
+            kind,
+            ty,
+            source: None,
+        }
+    }
+
+    pub fn constant(value: BitVector, signed: bool, four_state: bool) -> Self {
+        let ty = VirType::Integral {
+            width: value.width,
+            signed,
+            four_state,
+        };
+        Self::new(ExprKind::Constant(value), ty)
+    }
+}

@@ -1,0 +1,14 @@
+macro_rules! id_type {
+    ($name:ident) => {
+        #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+        pub struct $name(pub u32);
+    };
+}
+
+id_type!(SignalId);
+id_type!(TimingId);
+id_type!(ExprId);
+id_type!(StatementId);
+id_type!(TemporalId);
+id_type!(PropertyId);
+id_type!(ProcessId);
