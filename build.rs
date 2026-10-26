@@ -40,7 +40,11 @@ fn main() {
     );
 
     let mut bridge = cxx_build::bridge("src/ffi.rs");
-    bridge.files(["cpp/slang_facade.cpp", "cpp/slang_session.cpp"]);
+    bridge.files([
+        "cpp/slang_facade.cpp",
+        "cpp/slang_session.cpp",
+        "cpp/slang_model.cpp",
+    ]);
     bridge.include("cpp").std("c++20");
     for include in lines(&config, "includes.txt") {
         bridge.include(include);

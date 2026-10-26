@@ -1,4 +1,5 @@
 #include "slang_session.h"
+#include "slang_model.h"
 #include "slang/analysis/AnalysisManager.h"
 #include "slang/ast/Compilation.h"
 #include "slang/ast/EvalContext.h"
@@ -84,6 +85,7 @@ template <class T> struct Handles {
 struct SlangSession::Impl {
   rust::Vec<rust::String> diagnostics;
   driver::Driver driver;
+  std::optional<ParsedModel> model;
   std::unique_ptr<Compilation> compilation;
   std::unique_ptr<analysis::AnalysisManager> analysis;
   std::unordered_map<const ConcurrentAssertionStatement *,
@@ -125,6 +127,10 @@ struct SlangSession::Impl {
 };
 
 SlangSession::SlangSession(const CompileRequest &request)
+    : SlangSession(request, "", "") {}
+
+SlangSession::SlangSession(const CompileRequest &request, rust::Str modelSource,
+                          rust::Str modelPath)
     : impl(std::make_unique<Impl>()) {
   auto &driver = impl->driver;
   driver.addStandardArgs();
@@ -166,6 +172,14 @@ SlangSession::SlangSession(const CompileRequest &request)
     impl->diagnostics.push_back("Slang did not create a compilation.");
     return;
   }
+  // Bind before diagnostics are cached and before analysis freezes the AST.
+  if (parsed && !modelPath.empty()) {
+    impl->model = parseModel(
+        *impl->compilation, driver.sourceManager,
+        std::string_view(modelSource.data(), modelSource.size()),
+        std::string_view(modelPath.data(), modelPath.size()));
+    driver.diagEngine.issue(impl->model->syntax->diagnostics());
+  }
   driver.reportCompilation(*impl->compilation, true);
   if (parsed && driver.diagEngine.getNumErrors() == 0)
     impl->analysis = driver.runAnalysis(*impl->compilation);
@@ -174,6 +188,35 @@ SlangSession::SlangSession(const CompileRequest &request)
 SlangSession::~SlangSession() = default;
 std::unique_ptr<SlangSession> open_session(const CompileRequest &request) {
   return std::make_unique<SlangSession>(request);
+}
+std::unique_ptr<SlangSession> open_model_session(const CompileRequest &request,
+                                               rust::Str source, rust::Str path) {
+  if (path.empty())
+    throw std::runtime_error("model source name cannot be empty");
+  return std::make_unique<SlangSession>(request, source, path);
+}
+
+AstModel SlangSession::model() {
+  if (!impl->ok || !impl->model)
+    throw std::runtime_error("no valid abstraction model in this session");
+  const auto &model = *impl->model;
+  AstModel result{};
+  result.name = text(model.name);
+  result.target = text(model.target);
+  result.clock_progress = model.clockProgress;
+  result.scope = impl->symbols.add(model.scope);
+  for (const auto &entry : model.entries) {
+    AstModelEntry item{};
+    item.name = text(entry.name);
+    item.from = text(entry.from);
+    item.to = text(entry.to);
+    item.role = text(entry.role);
+    item.initial = entry.initial;
+    item.expr = impl->expressions.add(entry.expression);
+    item.source = impl->source(entry.source);
+    result.entries.push_back(std::move(item));
+  }
+  return result;
 }
 FrontendResult SlangSession::status() const {
   FrontendResult r{};

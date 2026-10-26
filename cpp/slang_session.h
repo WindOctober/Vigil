@@ -16,12 +16,14 @@ struct AstExpr;
 struct AstStatement;
 struct AstTiming;
 struct AstTemporal;
+struct AstModel;
 
 // Owns both Driver (including source buffers) and Compilation. No AST pointer
 // crosses CXX; handles are checked against per-category registries.
 class SlangSession {
 public:
   explicit SlangSession(const CompileRequest &);
+  SlangSession(const CompileRequest &, rust::Str source, rust::Str path);
   ~SlangSession();
   FrontendResult status() const;
   rust::Vec<uint32_t> roots();
@@ -32,10 +34,13 @@ public:
   AstStatement statement(uint32_t);
   AstTiming timing(uint32_t);
   AstTemporal temporal(uint32_t);
+  AstModel model();
 
 private:
   struct Impl;
   std::unique_ptr<Impl> impl;
 };
 std::unique_ptr<SlangSession> open_session(const CompileRequest &);
+std::unique_ptr<SlangSession> open_model_session(const CompileRequest &,
+                                               rust::Str source, rust::Str path);
 } // namespace vigil::frontend

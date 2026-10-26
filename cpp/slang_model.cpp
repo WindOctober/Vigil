@@ -1,0 +1,234 @@
+#include "slang_model.h"
+#include "slang/ast/ASTVisitor.h"
+#include "slang/ast/Compilation.h"
+#include "slang/diagnostics/DiagnosticEngine.h"
+#include "slang/syntax/AllSyntax.h"
+#include <algorithm>
+#include <map>
+#include <stdexcept>
+
+namespace vigil::frontend {
+using namespace slang;
+using namespace slang::ast;
+using namespace slang::syntax;
+
+namespace {
+using Attributes = std::map<std::string, const AttributeSpecSyntax *>;
+
+Attributes attributes(const MemberSyntax &member,
+                      std::initializer_list<std::string_view> allowed) {
+  Attributes result;
+  for (auto *list : member.attributes) {
+    for (auto *attr : list->specs) {
+      std::string key(attr->name.valueText());
+      if (std::find(allowed.begin(), allowed.end(), key) == allowed.end())
+        throw std::runtime_error("unsupported model attribute: " + key);
+      if (!result.emplace(key, attr).second)
+        throw std::runtime_error("duplicate model attribute: " + key);
+    }
+  }
+  return result;
+}
+
+std::string stringAttribute(const Attributes &attrs, const char *name) {
+  auto it = attrs.find(name);
+  if (it == attrs.end() || !it->second->value ||
+      it->second->value->expr->kind != SyntaxKind::StringLiteralExpression)
+    throw std::runtime_error(std::string(name) + " requires a string literal");
+  auto value = it->second->value->expr->as<LiteralExpressionSyntax>()
+                   .literal.valueText();
+  if (value.empty() || value.find('\0') != std::string_view::npos)
+    throw std::runtime_error(std::string(name) + " requires a nonempty name");
+  return std::string(value);
+}
+
+bool flagAttribute(const Attributes &attrs, const char *name) {
+  auto it = attrs.find(name);
+  if (it == attrs.end())
+    return false;
+  if (!it->second->value)
+    return true;
+  const auto &expr = *it->second->value->expr;
+  if (expr.kind == SyntaxKind::IntegerLiteralExpression) {
+    auto value =
+        expr.as<LiteralExpressionSyntax>().literal.intValue().as<int>();
+    if (value && (*value == 0 || *value == 1))
+      return *value == 1;
+  }
+  throw std::runtime_error(std::string(name) + " requires 0 or 1");
+}
+
+// Validate before lowering / constant folding, including unevaluated branches.
+// User functions are deliberately excluded until purity can be established.
+struct StateExpressionVisitor
+    : ASTVisitor<StateExpressionVisitor, VisitFlags::AllGood> {
+  template <typename T> void handle(const T &expr) {
+    if constexpr (std::is_base_of_v<Expression, T>) {
+      switch (expr.kind) {
+      case ExpressionKind::IntegerLiteral:
+      case ExpressionKind::UnbasedUnsizedIntegerLiteral:
+      case ExpressionKind::NamedValue:
+      case ExpressionKind::UnaryOp:
+      case ExpressionKind::BinaryOp:
+      case ExpressionKind::ConditionalOp:
+      case ExpressionKind::ElementSelect:
+      case ExpressionKind::RangeSelect:
+      case ExpressionKind::Concatenation:
+      case ExpressionKind::Replication:
+      case ExpressionKind::Conversion:
+      case ExpressionKind::Call:
+        break;
+      default:
+        throw std::runtime_error("unsupported state expression: " +
+                                 std::string(toString(expr.kind)));
+      }
+      if constexpr (std::is_same_v<T, UnaryExpression>) {
+        if (expr.op == UnaryOperator::Preincrement ||
+            expr.op == UnaryOperator::Predecrement ||
+            expr.op == UnaryOperator::Postincrement ||
+            expr.op == UnaryOperator::Postdecrement)
+          throw std::runtime_error("state expressions cannot modify storage");
+      }
+      if constexpr (std::is_same_v<T, CallExpression>) {
+        auto name = expr.getSubroutineName();
+        if (!expr.isSystemCall() ||
+            (name != "$isunknown" && name != "$countones" &&
+             name != "$onehot" && name != "$onehot0" && name != "$clog2"))
+          throw std::runtime_error("unsupported state-expression call: " +
+                                   std::string(name));
+      }
+    }
+    visitDefault(expr);
+  }
+};
+
+struct InstanceFinder : ASTVisitor<InstanceFinder> {
+  std::string_view path;
+  const InstanceBodySymbol *found = nullptr;
+  explicit InstanceFinder(std::string_view path) : path(path) {}
+  void handle(const InstanceSymbol &instance) {
+    if (instance.getHierarchicalPath() == path) {
+      if (found)
+        throw std::runtime_error("ambiguous model scope");
+      found = &instance.body;
+    }
+    visitDefault(instance);
+  }
+};
+} // namespace
+
+ParsedModel parseModel(Compilation &compilation, SourceManager &sources,
+                       std::string_view source, std::string_view path) {
+  if (source.find('\0') != std::string_view::npos ||
+      path.find('\0') != std::string_view::npos)
+    throw std::runtime_error("model input contains an embedded NUL");
+  ParsedModel result;
+  result.syntax = SyntaxTree::fromFileInMemory(source, sources, path, path);
+  if (std::any_of(result.syntax->diagnostics().begin(),
+                  result.syntax->diagnostics().end(),
+                  [](const Diagnostic &diag) { return diag.isError(); }))
+    throw std::runtime_error(
+        DiagnosticEngine::reportAll(sources, result.syntax->diagnostics()));
+  const auto &unit = result.syntax->root().as<CompilationUnitSyntax>();
+  if (unit.members.size() != 1 ||
+      unit.members[0]->kind != SyntaxKind::ModuleDeclaration)
+    throw std::runtime_error(
+        "an abstraction model requires exactly one module wrapper");
+  const auto &module = unit.members[0]->as<ModuleDeclarationSyntax>();
+  if (module.header->parameters || module.header->ports ||
+      !module.header->imports.empty() || module.header->lifetime)
+    throw std::runtime_error("model wrappers cannot declare ports, parameters, "
+                             "imports, or lifetimes");
+  result.name = module.header->name.valueText();
+  auto attrs =
+      attributes(module, {"vig_scope", "vig_target", "vig_clock_progress"});
+  if (attrs.contains("vig_target"))
+    result.target = stringAttribute(attrs, "vig_target");
+  result.clockProgress = flagAttribute(attrs, "vig_clock_progress");
+  if (result.clockProgress && result.target.empty())
+    throw std::runtime_error("vig_clock_progress requires vig_target");
+  const auto &root = compilation.getRoot();
+  if (attrs.contains("vig_scope")) {
+    auto scope = stringAttribute(attrs, "vig_scope");
+    InstanceFinder finder(scope);
+    root.visit(finder);
+    result.scope = finder.found;
+  } else if (root.topInstances.size() == 1) {
+    result.scope = &root.topInstances[0]->body;
+  }
+  if (!result.scope)
+    throw std::runtime_error("vig_scope must select an elaborated instance "
+                             "(required with multiple tops)");
+  ASTContext context(*result.scope, LookupLocation::max);
+  for (auto *member : module.members) {
+    if (member->kind != SyntaxKind::PropertyDeclaration)
+      throw std::runtime_error(
+          "model members must be annotated property declarations");
+    const auto &prop = member->as<PropertyDeclarationSyntax>();
+    if (prop.portList || !prop.variables.empty())
+      throw std::runtime_error(
+          "model properties cannot declare arguments or local variables");
+    auto props = attributes(prop, {"vig_node", "vig_initial", "vig_edge",
+                                   "vig_from", "vig_to", "vig_assume",
+                                   "vig_initial_assume", "vig_require"});
+    ModelEntry entry;
+    entry.name = prop.name.valueText();
+    for (auto role : {"vig_node", "vig_edge", "vig_assume",
+                      "vig_initial_assume", "vig_require"}) {
+      if (props.contains(role)) {
+        if (!flagAttribute(props, role) || !entry.role.empty())
+          throw std::runtime_error(
+              "each model property must select exactly one active role");
+        entry.role = role;
+      }
+    }
+    if (entry.role.empty())
+      throw std::runtime_error(
+          "each model property must select exactly one active role");
+    if (entry.role == "vig_node") {
+      if (props.contains("vig_from") || props.contains("vig_to") ||
+          props.contains("vig_edge"))
+        throw std::runtime_error(
+            "node properties cannot carry edge attributes");
+      entry.initial = flagAttribute(props, "vig_initial");
+    } else if (entry.role == "vig_edge") {
+      if (props.contains("vig_initial") || props.contains("vig_node"))
+        throw std::runtime_error(
+            "edge properties cannot carry node attributes");
+      entry.from = stringAttribute(props, "vig_from");
+      entry.to = stringAttribute(props, "vig_to");
+    } else if (props.contains("vig_initial") || props.contains("vig_from") ||
+               props.contains("vig_to")) {
+      throw std::runtime_error(
+          "contract properties cannot carry node or edge attributes");
+    }
+    if (prop.propertySpec->clocking || prop.propertySpec->disable)
+      throw std::runtime_error(
+          "state predicates cannot contain clocking or disable iff");
+    const auto &bound = AssertionExpr::bind(*prop.propertySpec, context);
+    if (bound.kind != AssertionExprKind::Simple)
+      throw std::runtime_error("model property " + entry.name +
+                               " must be a current-state expression");
+    const auto &simple = bound.as<SimpleAssertionExpr>();
+    if (simple.repetition)
+      throw std::runtime_error("state predicates cannot contain repetition");
+    if (entry.role == "vig_require") {
+      auto value = context.eval(simple.expr);
+      if (!value || !value.isInteger() ||
+          value.integer().as<uint64_t>().value_or(0) != 1)
+        throw std::runtime_error("model configuration requirement failed: " +
+                                 entry.name);
+    } else {
+      StateExpressionVisitor visitor;
+      simple.expr.visit(visitor);
+    }
+    if (!simple.expr.type->isIntegral() || simple.expr.type->getBitWidth() != 1)
+      throw std::runtime_error("model property " + entry.name +
+                               " must have a one-bit integral result");
+    entry.expression = &simple.expr;
+    entry.source = prop.sourceRange();
+    result.entries.push_back(std::move(entry));
+  }
+  return result;
+}
+} // namespace vigil::frontend

@@ -23,6 +23,22 @@ pub(crate) mod bridge {
         start: u32,
         end: u32,
     }
+    struct AstModelEntry {
+        name: String,
+        from: String,
+        to: String,
+        role: String,
+        initial: bool,
+        expr: u32,
+        source: AstSource,
+    }
+    struct AstModel {
+        name: String,
+        target: String,
+        clock_progress: bool,
+        scope: u32,
+        entries: Vec<AstModelEntry>,
+    }
     struct AstType {
         kind: String,
         width: u32,
@@ -146,6 +162,12 @@ pub(crate) mod bridge {
         include!("slang_session.h");
         type SlangSession;
         fn open_session(request: &CompileRequest) -> Result<UniquePtr<SlangSession>>;
+        fn open_model_session(
+            request: &CompileRequest,
+            source: &str,
+            path: &str,
+        ) -> Result<UniquePtr<SlangSession>>;
+        fn model(self: Pin<&mut SlangSession>) -> Result<AstModel>;
         fn status(self: &SlangSession) -> FrontendResult;
         fn roots(self: Pin<&mut SlangSession>) -> Result<Vec<u32>>;
         fn symbol(self: Pin<&mut SlangSession>, id: u32) -> Result<AstSymbol>;
