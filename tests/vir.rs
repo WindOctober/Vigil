@@ -1,8 +1,8 @@
 //! Tests for VIR construction helpers and write-target traversal.
 use vigil::vir::{
-    AssignmentKind, BinaryOp, BitVector, BitWidth, CycleRange, Design, EdgeKind, Expr, ExprKind,
-    LValue, Process, ProcessId, ProcessKind, Signal, SignalId, SignalKind, Statement,
-    TimingControl, TimingControlKind, VirType,
+    AssignmentExpr, AssignmentKind, BinaryOp, BitVector, BitWidth, CycleRange, Design, EdgeKind,
+    Expr, ExprKind, LValue, Process, ProcessId, ProcessKind, Signal, SignalId, SignalKind,
+    Statement, TimingControl, TimingControlKind, VirType,
 };
 
 #[test]
@@ -56,12 +56,17 @@ fn vir_represents_a_clocked_state_update() {
         },
         state_type,
     ));
-    let update = design.add_statement(Statement::Assign {
-        target: LValue::Signal(state),
-        value: next,
-        kind: AssignmentKind::Nonblocking,
-        timing: None,
-    });
+    let update_expr = design.add_expr(Expr::new(
+        ExprKind::Assignment(AssignmentExpr {
+            target: LValue::Signal(state),
+            value: next,
+            kind: AssignmentKind::Nonblocking,
+            timing: None,
+            op: None,
+        }),
+        design.expression(next).ty.clone(),
+    ));
+    let update = design.add_statement(Statement::Expression(update_expr));
     let body = design.add_statement(Statement::Timed {
         timing: clock,
         statement: update,
@@ -74,7 +79,7 @@ fn vir_represents_a_clocked_state_update() {
         source: None,
     });
     assert_eq!(design.processes.len(), 1);
-    assert_eq!(design.processes[0].writes(&design), vec![state]);
+    assert_eq!(design.processes[0].direct_writes(&design), vec![state]);
 }
 
 #[test]

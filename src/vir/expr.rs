@@ -1,4 +1,7 @@
-use super::{BitVector, ExprId, SampledValueExpr, SignalId, SourceSpan, VirType};
+use super::{
+    AssignmentExpr, BitVector, CallArgument, ExprId, FunctionId, SampledValueExpr, SignalId,
+    SourceSpan, VariableId, VirType,
+};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum UnaryOp {
@@ -66,6 +69,7 @@ pub struct RangeSelection {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum LValue {
     Signal(SignalId),
+    Variable(VariableId),
     ElementSelect {
         value: Box<LValue>,
         index: ExprId,
@@ -82,6 +86,7 @@ impl LValue {
     pub(crate) fn collect_signals(&self, output: &mut Vec<SignalId>) {
         match self {
             Self::Signal(signal) => output.push(*signal),
+            Self::Variable(_) => {}
             Self::ElementSelect { value, .. } | Self::RangeSelect { value, .. } => {
                 value.collect_signals(output);
             }
@@ -121,8 +126,16 @@ pub enum ConversionKind {
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum ExprKind {
+    Assignment(AssignmentExpr),
     Constant(BitVector),
+    /// Decoded string bytes; packed integral string literals use Constant instead.
+    StringConstant(Vec<u8>),
     Signal(SignalId),
+    Variable(VariableId),
+    Call {
+        function: FunctionId,
+        arguments: Vec<CallArgument>,
+    },
     Unary {
         op: UnaryOp,
         operand: ExprId,

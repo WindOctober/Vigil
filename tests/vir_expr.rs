@@ -69,12 +69,17 @@ fn nested_selected_and_concatenated_lvalues_collect_storage_not_indices() {
             },
         },
     ]);
-    let body = design.add_statement(Statement::Assign {
-        target,
-        value: rhs,
-        kind: AssignmentKind::Blocking,
-        timing: None,
-    });
+    let body_expr = design.add_expr(Expr::new(
+        ExprKind::Assignment(AssignmentExpr {
+            target,
+            value: rhs,
+            kind: AssignmentKind::Blocking,
+            timing: None,
+            op: None,
+        }),
+        design.expression(rhs).ty.clone(),
+    ));
+    let body = design.add_statement(Statement::Expression(body_expr));
     let process = Process {
         id: ProcessId(0),
         scope: vigil::vir::ScopeId::ROOT,
@@ -82,5 +87,5 @@ fn nested_selected_and_concatenated_lvalues_collect_storage_not_indices() {
         body,
         source: None,
     };
-    assert_eq!(process.writes(&design), vec![mem, out]);
+    assert_eq!(process.direct_writes(&design), vec![mem, out]);
 }

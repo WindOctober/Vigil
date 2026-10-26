@@ -1,8 +1,8 @@
 //! Write-target traversal tests; these do not execute RTL.
 use vigil::vir::{
-    AssignmentKind, BitWidth, Design, EdgeKind, Expr, ExprId, ExprKind, LValue, Process, ProcessId,
-    ProcessKind, Signal, SignalId, SignalKind, Statement, StatementBlockKind, StatementId,
-    TimingControl, TimingControlKind, TimingId, VirType,
+    AssignmentExpr, AssignmentKind, BitWidth, Design, EdgeKind, Expr, ExprId, ExprKind, LValue,
+    Process, ProcessId, ProcessKind, Signal, SignalId, SignalKind, Statement, StatementBlockKind,
+    StatementId, TimingControl, TimingControlKind, TimingId, VirType,
 };
 
 fn signal(design: &mut Design, name: &str) -> (SignalId, ExprId) {
@@ -52,12 +52,17 @@ fn write_collection_traverses_timed_statements_and_deduplicates_targets() {
                 iff: None,
             },
         );
-        let update = design.add_statement(Statement::Assign {
-            target: LValue::Signal(q),
-            value,
-            kind: AssignmentKind::Blocking,
-            timing: None,
-        });
+        let update_expr = design.add_expr(Expr::new(
+            ExprKind::Assignment(AssignmentExpr {
+                target: LValue::Signal(q),
+                value,
+                kind: AssignmentKind::Blocking,
+                timing: None,
+                op: None,
+            }),
+            design.expression(value).ty.clone(),
+        ));
+        let update = design.add_statement(Statement::Expression(update_expr));
         statements.push(design.add_statement(Statement::Timed {
             timing: event,
             statement: update,
@@ -69,7 +74,7 @@ fn write_collection_traverses_timed_statements_and_deduplicates_targets() {
         statements,
     });
     let initial = process(ProcessKind::Initial, body);
-    assert_eq!(initial.writes(&design), vec![q]);
+    assert_eq!(initial.direct_writes(&design), vec![q]);
 }
 
 #[test]
@@ -77,18 +82,28 @@ fn write_collection_traverses_waits_branches_and_parallel_blocks() {
     let mut design = Design::new("waits");
     let (a, condition) = signal(&mut design, "a");
     let (b, other) = signal(&mut design, "b");
-    let assign_a = design.add_statement(Statement::Assign {
-        target: LValue::Signal(a),
-        value: other,
-        kind: AssignmentKind::Blocking,
-        timing: None,
-    });
-    let assign_b = design.add_statement(Statement::Assign {
-        target: LValue::Signal(b),
-        value: condition,
-        kind: AssignmentKind::Blocking,
-        timing: None,
-    });
+    let assign_a_expr = design.add_expr(Expr::new(
+        ExprKind::Assignment(AssignmentExpr {
+            target: LValue::Signal(a),
+            value: other,
+            kind: AssignmentKind::Blocking,
+            timing: None,
+            op: None,
+        }),
+        design.expression(other).ty.clone(),
+    ));
+    let assign_a = design.add_statement(Statement::Expression(assign_a_expr));
+    let assign_b_expr = design.add_expr(Expr::new(
+        ExprKind::Assignment(AssignmentExpr {
+            target: LValue::Signal(b),
+            value: condition,
+            kind: AssignmentKind::Blocking,
+            timing: None,
+            op: None,
+        }),
+        design.expression(condition).ty.clone(),
+    ));
+    let assign_b = design.add_statement(Statement::Expression(assign_b_expr));
     let wait = design.add_statement(Statement::Wait {
         condition,
         statement: assign_a,
@@ -117,7 +132,7 @@ fn write_collection_traverses_waits_branches_and_parallel_blocks() {
             statements: vec![order, trigger, wait_fork, disable],
         });
         assert_eq!(
-            process(ProcessKind::Initial, body).writes(&design),
+            process(ProcessKind::Initial, body).direct_writes(&design),
             vec![a, b]
         );
     }

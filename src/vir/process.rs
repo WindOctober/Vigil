@@ -21,56 +21,284 @@ pub struct Process {
 }
 
 impl Process {
-    /// Collect syntactic assignment targets, including branches and spawned blocks.
-    /// This does not determine reachability or scheduling.
-    pub fn writes(&self, design: &super::Design) -> Vec<SignalId> {
-        fn visit(id: StatementId, design: &super::Design, writes: &mut Vec<SignalId>) {
-            match design.statement(id) {
-                Statement::Block { statements, .. } => {
-                    for item in statements {
-                        visit(*item, design, writes);
-                    }
+    /// Collect syntactically assigned module signals in the process's statement,
+    /// expression, and timing trees. Includes assignments in call arguments but
+    /// excludes callee bodies and output/ref copy effects, local variables, and
+    /// continuous drivers. This is not reachability or complete effect analysis.
+    pub fn direct_writes(&self, design: &super::Design) -> Vec<SignalId> {
+        let mut collector = DirectWrites {
+            design,
+            signals: Vec::new(),
+            expressions: std::collections::HashSet::new(),
+            statements: std::collections::HashSet::new(),
+            timings: std::collections::HashSet::new(),
+        };
+        collector.statement(self.body);
+        collector.signals.sort_unstable();
+        collector.signals.dedup();
+        collector.signals
+    }
+}
+
+struct DirectWrites<'a> {
+    design: &'a super::Design,
+    signals: Vec<SignalId>,
+    expressions: std::collections::HashSet<super::ExprId>,
+    statements: std::collections::HashSet<StatementId>,
+    timings: std::collections::HashSet<super::TimingId>,
+}
+
+impl DirectWrites<'_> {
+    fn statement(&mut self, id: StatementId) {
+        if !self.statements.insert(id) {
+            return;
+        }
+        match self.design.statement(id) {
+            Statement::Block { statements, .. } => {
+                for id in statements {
+                    self.statement(*id);
                 }
-                Statement::Timed { statement, .. } | Statement::Wait { statement, .. } => {
-                    visit(*statement, design, writes);
+            }
+            Statement::Expression(expr) | Statement::Assert(expr) | Statement::Assume(expr) => {
+                self.expression(*expr)
+            }
+            Statement::Return(value) => {
+                if let Some(value) = value {
+                    self.expression(*value);
                 }
-                Statement::Assign { target, .. } => target.collect_signals(writes),
-                Statement::If {
-                    then_branch,
-                    else_branch,
-                    ..
-                } => {
-                    visit(*then_branch, design, writes);
-                    if let Some(branch) = else_branch {
-                        visit(*branch, design, writes);
-                    }
+            }
+            Statement::VariableDecl(variable) => {
+                if let Some(init) = self.design.variable(*variable).initializer {
+                    self.expression(init);
                 }
-                Statement::Case { items, default, .. } => {
-                    for item in items {
-                        visit(item.body, design, writes);
-                    }
-                    if let Some(branch) = default {
-                        visit(*branch, design, writes);
-                    }
+            }
+            Statement::Timed { timing, statement } => {
+                self.timing(*timing);
+                self.statement(*statement);
+            }
+            Statement::Wait {
+                condition,
+                statement,
+            } => {
+                self.expression(*condition);
+                self.statement(*statement);
+            }
+            Statement::If {
+                condition,
+                then_branch,
+                else_branch,
+            } => {
+                self.expression(*condition);
+                self.statement(*then_branch);
+                if let Some(branch) = else_branch {
+                    self.statement(*branch);
                 }
-                Statement::WaitOrder { pass, fail, .. } => {
-                    for branch in pass.iter().chain(fail) {
-                        visit(*branch, design, writes);
+            }
+            Statement::Case {
+                subject,
+                items,
+                default,
+            } => {
+                self.expression(*subject);
+                for item in items {
+                    for value in &item.matches {
+                        self.expression(*value);
                     }
+                    self.statement(item.body);
                 }
-                Statement::Empty
-                | Statement::WaitFork
-                | Statement::DisableFork
-                | Statement::EventTrigger { .. }
-                | Statement::Assume(_)
-                | Statement::Assert(_) => {}
+                if let Some(branch) = default {
+                    self.statement(*branch);
+                }
+            }
+            Statement::WaitOrder { events, pass, fail } => {
+                for event in events {
+                    self.expression(*event);
+                }
+                for branch in pass.iter().chain(fail) {
+                    self.statement(*branch);
+                }
+            }
+            Statement::EventTrigger { target, timing, .. } => {
+                self.expression(*target);
+                if let Some(timing) = timing {
+                    self.timing(*timing);
+                }
+            }
+            Statement::Empty | Statement::WaitFork | Statement::DisableFork => {}
+        }
+    }
+
+    /// Visit selector expressions without treating the selected storage as written.
+    fn lvalue_selectors(&mut self, target: &super::LValue) {
+        use super::LValue;
+        match target {
+            LValue::Signal(_) | LValue::Variable(_) => {}
+            LValue::ElementSelect { value, index } => {
+                self.lvalue_selectors(value);
+                self.expression(*index);
+            }
+            LValue::RangeSelect { value, selection } => {
+                self.lvalue_selectors(value);
+                self.expression(selection.left);
+                self.expression(selection.right);
+            }
+            LValue::Concat(values) => {
+                for value in values {
+                    self.lvalue_selectors(value);
+                }
             }
         }
+    }
 
-        let mut writes = Vec::new();
-        visit(self.body, design, &mut writes);
-        writes.sort_unstable();
-        writes.dedup();
-        writes
+    fn expression(&mut self, id: super::ExprId) {
+        use super::{CallArgument, ExprKind, InsideItem, SampledValueExpr, SamplingClock};
+        if !self.expressions.insert(id) {
+            return;
+        }
+        match &self.design.expression(id).kind {
+            ExprKind::Assignment(assignment) => {
+                assignment.target.collect_signals(&mut self.signals);
+                self.lvalue_selectors(&assignment.target);
+                self.expression(assignment.value);
+                if let Some(timing) = assignment.timing {
+                    self.timing(timing);
+                }
+            }
+            ExprKind::Call { arguments, .. } => {
+                for arg in arguments {
+                    match arg {
+                        CallArgument::Input(value) => self.expression(*value),
+                        CallArgument::Output(Some(target))
+                        | CallArgument::InOut(target)
+                        | CallArgument::Ref(target)
+                        | CallArgument::ConstRef(target) => self.lvalue_selectors(target),
+                        CallArgument::Output(None) => {}
+                    }
+                }
+            }
+            ExprKind::Unary { operand, .. } => self.expression(*operand),
+            ExprKind::Binary { left, right, .. } => {
+                self.expression(*left);
+                self.expression(*right);
+            }
+            ExprKind::Ternary {
+                condition,
+                when_true,
+                when_false,
+            } => {
+                self.expression(*condition);
+                self.expression(*when_true);
+                self.expression(*when_false);
+            }
+            ExprKind::ElementSelect { value, index } => {
+                self.expression(*value);
+                self.expression(*index);
+            }
+            ExprKind::RangeSelect { value, selection } => {
+                self.expression(*value);
+                self.expression(selection.left);
+                self.expression(selection.right);
+            }
+            ExprKind::Concat(values) => {
+                for value in values {
+                    self.expression(*value);
+                }
+            }
+            ExprKind::Replication { count, value } => {
+                self.expression(*count);
+                self.expression(*value);
+            }
+            ExprKind::Inside { value, items } => {
+                self.expression(*value);
+                for item in items {
+                    match item {
+                        InsideItem::Value(value) => self.expression(*value),
+                        InsideItem::Range { lower, upper } => {
+                            self.expression(*lower);
+                            self.expression(*upper);
+                        }
+                    }
+                }
+            }
+            ExprKind::Cast { value, .. } => self.expression(*value),
+            ExprKind::IntegralCall { argument, .. } => self.expression(*argument),
+            ExprKind::SampledValue(sampled) => match sampled {
+                SampledValueExpr::Sampled { value } => self.expression(*value),
+                SampledValueExpr::ValueChange { value, clock, .. } => {
+                    self.expression(*value);
+                    if let SamplingClock::Explicit(clock) = clock {
+                        self.timing(*clock);
+                    }
+                }
+                SampledValueExpr::Past {
+                    value,
+                    ticks,
+                    gate,
+                    clock,
+                } => {
+                    self.expression(*value);
+                    for value in ticks.iter().chain(gate) {
+                        self.expression(*value);
+                    }
+                    if let SamplingClock::Explicit(clock) = clock {
+                        self.timing(*clock);
+                    }
+                }
+            },
+            ExprKind::Constant(_)
+            | ExprKind::StringConstant(_)
+            | ExprKind::Signal(_)
+            | ExprKind::Variable(_) => {}
+        }
+    }
+
+    fn timing(&mut self, id: super::TimingId) {
+        use super::TimingControlKind;
+        if !self.timings.insert(id) {
+            return;
+        }
+        match &self.design.timing(id).kind {
+            TimingControlKind::Invalid { child } => {
+                if let Some(child) = child {
+                    self.timing(*child);
+                }
+            }
+            TimingControlKind::Delay(expr) | TimingControlKind::CycleDelay(expr) => {
+                self.expression(*expr)
+            }
+            TimingControlKind::SignalEvent {
+                expression, iff, ..
+            } => {
+                self.expression(*expression);
+                if let Some(condition) = iff {
+                    self.expression(*condition);
+                }
+            }
+            TimingControlKind::EventList(events) => {
+                for event in events {
+                    self.timing(*event);
+                }
+            }
+            TimingControlKind::RepeatedEvent { count, event } => {
+                self.expression(*count);
+                self.timing(*event);
+            }
+            TimingControlKind::Delay3 {
+                rise,
+                fall,
+                turn_off,
+            } => {
+                self.expression(*rise);
+                for value in fall.iter().chain(turn_off) {
+                    self.expression(*value);
+                }
+            }
+            TimingControlKind::BlockEventList(events) => {
+                for event in events {
+                    self.expression(event.target);
+                }
+            }
+            TimingControlKind::ImplicitEvent | TimingControlKind::OneStepDelay => {}
+        }
     }
 }

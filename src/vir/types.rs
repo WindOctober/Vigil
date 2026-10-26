@@ -40,6 +40,7 @@ pub struct IndexRange {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum VirType {
     Void,
+    String,
     Integral {
         width: BitWidth,
         signed: bool,

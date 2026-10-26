@@ -1,10 +1,4 @@
-use super::{ExprId, LValue, ScopeId, StatementId, TimingId};
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum AssignmentKind {
-    Blocking,
-    Nonblocking,
-}
+use super::{ExprId, ScopeId, StatementId, TimingId, VariableId};
 
 /// Mirrors Slang's sequential and parallel block categories.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -24,13 +18,10 @@ pub enum Statement {
         scope: Option<ScopeId>,
         statements: Vec<StatementId>,
     },
-    Assign {
-        target: LValue,
-        value: ExprId,
-        kind: AssignmentKind,
-        /// Intra-assignment timing (`q <= #5 d`), not a delay before evaluating `d`.
-        timing: Option<TimingId>,
-    },
+    VariableDecl(VariableId),
+    /// Executes an expression, including ordinary/compound assignments and calls.
+    Expression(ExprId),
+    Return(Option<ExprId>),
     Timed {
         timing: TimingId,
         statement: StatementId,

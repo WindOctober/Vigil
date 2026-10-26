@@ -1,3 +1,4 @@
+mod assignment;
 mod design;
 mod expr;
 mod function;
@@ -14,12 +15,13 @@ mod temporal;
 mod timing;
 mod types;
 
+pub use assignment::{AssignmentExpr, AssignmentKind, CompoundAssignmentOp};
 pub use design::Design;
 pub use expr::{
     BinaryOp, ConversionKind, Expr, ExprKind, InsideItem, IntegralBuiltin, LValue, RangeSelection,
     RangeSelectionKind, UnaryOp,
 };
-pub use function::{ArgumentDirection, FormalArgument, Function, VariableLifetime};
+pub use function::{ArgumentDirection, CallArgument, FormalArgument, Function, VariableLifetime};
 pub use ids::{
     ExprId, FunctionId, InstanceId, ModuleId, ProcessId, PropertyId, ScopeId, SignalId,
     StatementId, TemporalId, TimingId, VariableId,
@@ -33,7 +35,7 @@ pub use property::{Property, PropertyKind};
 pub use sampled::{SampledValueExpr, SamplingClock, ValueChangeKind};
 pub use scope::{Scope, ScopeKind};
 pub use source::SourceSpan;
-pub use statement::{AssignmentKind, CaseItem, Statement, StatementBlockKind};
+pub use statement::{CaseItem, Statement, StatementBlockKind};
 pub use symbols::{Signal, SignalKind, Variable};
 pub use temporal::{
     AbortAction, AbortMode, BinaryTemporalOp, CycleRange, RangeError, RepetitionKind,

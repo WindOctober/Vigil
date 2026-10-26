@@ -1,6 +1,6 @@
 //! Non-method functions modeled after Slang's SubroutineSymbol and FormalArgumentSymbol.
 
-use super::{ExprId, FunctionId, ScopeId, SourceSpan, StatementId, VariableId, VirType};
+use super::{ExprId, FunctionId, LValue, ScopeId, SourceSpan, StatementId, VariableId, VirType};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum VariableLifetime {
@@ -22,6 +22,17 @@ pub struct FormalArgument {
     pub variable: VariableId,
     pub direction: ArgumentDirection,
     pub default: Option<ExprId>,
+}
+
+/// Actual arguments in formal declaration order, after named/default binding.
+/// Writable and reference actuals remain lvalues, rather than copied input values.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum CallArgument {
+    Input(ExprId),
+    Output(Option<LValue>),
+    InOut(LValue),
+    Ref(LValue),
+    ConstRef(LValue),
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
