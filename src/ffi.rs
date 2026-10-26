@@ -1,10 +1,12 @@
 #[cxx::bridge(namespace = "vigil::frontend")]
-mod bridge {
+pub(crate) mod bridge {
     struct CompileRequest {
         source_files: Vec<String>,
         include_dirs: Vec<String>,
         defines: Vec<String>,
         top_modules: Vec<String>,
+        /// Top-level parameter assignments, forwarded to Slang's -G option.
+        parameters: Vec<String>,
     }
 
     struct FrontendResult {
@@ -14,10 +16,145 @@ mod bridge {
         diagnostics: Vec<String>,
     }
 
+    // Session-local handles are one-based; zero denotes an absent child.
+    // They are not VIR IDs and never escape the lowering implementation.
+    struct AstSource {
+        file: String,
+        start: u32,
+        end: u32,
+    }
+    struct AstType {
+        kind: String,
+        width: u32,
+        is_signed: bool,
+        four_state: bool,
+        element: u32,
+        left: i32,
+        right: i32,
+    }
+    struct AstConstant {
+        kind: String,
+        width: u32,
+        value: Vec<u64>,
+        x: Vec<u64>,
+        z: Vec<u64>,
+        bytes: Vec<u8>,
+        elements: Vec<u32>,
+    }
+    struct AstSymbol {
+        kind: String,
+        name: String,
+        source: AstSource,
+        owner: u32,
+        ty: u32,
+        initializer: u32,
+        constant: u32,
+        body: u32,
+        definition: u32,
+        return_variable: u32,
+        members: Vec<u32>,
+        arguments: Vec<u32>,
+        ports: Vec<u32>,
+        direction: String,
+        net_kind: String,
+        automatic: bool,
+        is_const: bool,
+        is_local: bool,
+        inactive: bool,
+        assertion: bool,
+        timing: u32,
+    }
+    struct AstExpr {
+        kind: String,
+        op: String,
+        source: AstSource,
+        ty: u32,
+        a: u32,
+        b: u32,
+        c: u32,
+        symbol: u32,
+        timing: u32,
+        args: Vec<u32>,
+        constant: u32,
+        flag: bool,
+        time_unit: i8,
+        slice_size: u64,
+        streams: Vec<AstStream>,
+    }
+    struct AstStream {
+        operand: u32,
+        selection: String,
+        left: u32,
+        right: u32,
+    }
+    struct AstCaseItem {
+        matches: Vec<u32>,
+        body: u32,
+    }
+    struct AstStatement {
+        leading_clock: u32,
+        kind: String,
+        op: String,
+        check: String,
+        source: AstSource,
+        expr: u32,
+        body: u32,
+        other: u32,
+        symbol: u32,
+        timing: u32,
+        temporal: u32,
+        items: Vec<u32>,
+        cases: Vec<AstCaseItem>,
+        deferred: bool,
+        final_deferred: bool,
+    }
+    struct AstTiming {
+        kind: String,
+        edge: String,
+        a: u32,
+        b: u32,
+        items: Vec<u32>,
+        source: AstSource,
+    }
+    struct AstRange {
+        present: bool,
+        min: u32,
+        max: u32,
+        unbounded: bool,
+    }
+    struct AstSequenceElement {
+        delay: AstRange,
+        sequence: u32,
+    }
+    struct AstTemporal {
+        kind: String,
+        op: String,
+        source: AstSource,
+        a: u32,
+        b: u32,
+        expr: u32,
+        timing: u32,
+        range: AstRange,
+        repetition: String,
+        elements: Vec<AstSequenceElement>,
+    }
+
     unsafe extern "C++" {
         include!("slang_facade.h");
 
         fn compile(request: &CompileRequest) -> Result<FrontendResult>;
+        include!("slang_session.h");
+        type SlangSession;
+        fn open_session(request: &CompileRequest) -> Result<UniquePtr<SlangSession>>;
+        fn status(self: &SlangSession) -> FrontendResult;
+        fn roots(self: Pin<&mut SlangSession>) -> Result<Vec<u32>>;
+        fn symbol(self: Pin<&mut SlangSession>, id: u32) -> Result<AstSymbol>;
+        fn type_info(self: Pin<&mut SlangSession>, id: u32) -> Result<AstType>;
+        fn constant(self: Pin<&mut SlangSession>, id: u32) -> Result<AstConstant>;
+        fn expression(self: Pin<&mut SlangSession>, id: u32) -> Result<AstExpr>;
+        fn statement(self: Pin<&mut SlangSession>, id: u32) -> Result<AstStatement>;
+        fn timing(self: Pin<&mut SlangSession>, id: u32) -> Result<AstTiming>;
+        fn temporal(self: Pin<&mut SlangSession>, id: u32) -> Result<AstTemporal>;
     }
 }
 

@@ -102,6 +102,47 @@ fn invalid_systemverilog_is_rejected_by_the_ffi() {
 }
 
 #[test]
+fn analysis_errors_produce_a_failing_cli_exit_status() {
+    let inputs = Inputs::new(include_str!("fixtures/analysis_boundaries.sv"));
+    for top in ["analysis_always", "analysis_uwire", "analysis_clock"] {
+        let output = inputs.command().args(["--top", top]).output().unwrap();
+        assert!(!output.status.success(), "CLI accepted {top}");
+        assert!(stderr(&output).contains("error:"), "{}", stderr(&output));
+    }
+    let output = inputs
+        .command()
+        .args(["--top", "analysis_clock_explicit"])
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{}", stderr(&output));
+}
+
+#[test]
+fn cli_applies_top_parameters_before_lowering_and_rejects_unsupported_active_code() {
+    let inputs = Inputs::new(
+        "module selected #(parameter bit ENABLE = 1);\n\
+         if (ENABLE) initial for (int i = 0; i < 2; i++) begin end\n\
+         endmodule\n",
+    );
+    let output = inputs
+        .command()
+        .arg("--top")
+        .arg("selected")
+        .output()
+        .unwrap();
+    assert!(!output.status.success());
+    assert!(stderr(&output).contains("ForLoop"), "{}", stderr(&output));
+    let output = inputs
+        .command()
+        .arg("--top")
+        .arg("selected")
+        .arg("-GENABLE=0")
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{}", stderr(&output));
+}
+
+#[test]
 fn missing_include_directory_is_rejected() {
     let inputs = Inputs::new("module configured; endmodule\n");
     let output = inputs

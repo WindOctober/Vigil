@@ -1,0 +1,152 @@
+//! Owned Slang-to-VIR conversion. No JSON, subprocesses, or borrowed C++ AST escapes.
+mod declarations;
+mod expressions;
+mod statements;
+mod temporal;
+mod types;
+
+use crate::ffi::{CompileRequest, bridge};
+use crate::vir::*;
+use std::collections::{HashMap, HashSet};
+
+#[derive(Debug)]
+pub struct FrontendError(pub String);
+impl std::fmt::Display for FrontendError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+impl std::error::Error for FrontendError {}
+impl From<cxx::Exception> for FrontendError {
+    fn from(error: cxx::Exception) -> Self {
+        Self(error.to_string())
+    }
+}
+type Result<T> = std::result::Result<T, FrontendError>;
+
+/// Clock inference context, not the value-sampling mode of an expression.
+/// Property operands, disable conditions, and action blocks retain their own
+/// value semantics in the enclosing VIR nodes.
+#[derive(Clone, Copy)]
+enum ExprContext {
+    Procedural,
+    Property(TimingId),
+    AssertionAction(TimingId),
+    /// IEEE 16.9.3: no clock flow into disable conditions or clock expressions.
+    ExplicitClockOnly,
+}
+
+impl ExprContext {
+    fn inherited_clock(self) -> Option<TimingId> {
+        match self {
+            Self::Property(clock) | Self::AssertionAction(clock) => Some(clock),
+            Self::Procedural | Self::ExplicitClockOnly => None,
+        }
+    }
+}
+
+#[derive(Debug)]
+pub struct LoweredDesign {
+    pub design: Design,
+    /// SourceSpan.file indexes this owned table; no Slang buffers remain borrowed.
+    pub source_files: Vec<String>,
+    pub diagnostics: Vec<String>,
+    pub slang_version: String,
+}
+
+pub fn lower(request: &CompileRequest) -> Result<LoweredDesign> {
+    let session = bridge::open_session(request)?;
+    let status = session.status();
+    if !status.ok {
+        return Err(FrontendError(status.diagnostics.join("\n")));
+    }
+    if !status.slang_version.starts_with("12.0.") && status.slang_version != "12.0" {
+        return Err(FrontendError(format!(
+            "unsupported Slang version: {}",
+            status.slang_version
+        )));
+    }
+    let mut lowerer = Lowerer {
+        session,
+        design: Design::new(
+            request
+                .top_modules
+                .first()
+                .map(String::as_str)
+                .unwrap_or("design"),
+        ),
+        files: Vec::new(),
+        scopes: HashMap::new(),
+        bindings: HashMap::new(),
+        declarations: Vec::new(),
+        declared: HashSet::new(),
+        types: HashMap::new(),
+    };
+    let roots = lowerer.session.pin_mut().roots()?;
+    if roots.is_empty() {
+        return Err(FrontendError("no elaborated top instances".into()));
+    }
+    for root in roots {
+        lowerer.declare(root, ScopeId::ROOT, false)?;
+    }
+    lowerer.fill()?;
+    Ok(LoweredDesign {
+        design: lowerer.design,
+        source_files: lowerer.files,
+        diagnostics: status.diagnostics,
+        slang_version: status.slang_version,
+    })
+}
+
+#[derive(Clone, Copy)]
+enum Binding {
+    Signal(SignalId),
+    Variable(VariableId),
+    Function(FunctionId),
+    Constant(ExprId),
+    Instance(InstanceId),
+}
+
+struct Lowerer {
+    session: cxx::UniquePtr<bridge::SlangSession>,
+    design: Design,
+    files: Vec<String>,
+    scopes: HashMap<u32, ScopeId>,
+    bindings: HashMap<u32, Binding>,
+    declarations: Vec<(u32, bridge::AstSymbol, ScopeId)>,
+    declared: HashSet<u32>,
+    types: HashMap<u32, VirType>,
+}
+
+impl Lowerer {
+    fn source(&mut self, source: &bridge::AstSource) -> Option<SourceSpan> {
+        if source.file.is_empty() {
+            return None;
+        }
+        let file = self
+            .files
+            .iter()
+            .position(|file| file == &source.file)
+            .unwrap_or_else(|| {
+                self.files.push(source.file.clone());
+                self.files.len() - 1
+            });
+        Some(SourceSpan {
+            file: file as u32,
+            start: source.start,
+            end: source.end,
+        })
+    }
+    fn unsupported(&self, category: &str, kind: &str, source: &bridge::AstSource) -> FrontendError {
+        FrontendError(format!(
+            "unsupported {category} {kind} at {}:{}",
+            source.file, source.start
+        ))
+    }
+    fn binding(&self, id: u32) -> Result<Binding> {
+        self.bindings
+            .get(&id)
+            .copied()
+            .ok_or_else(|| FrontendError(format!("unbound Slang symbol {id}")))
+    }
+}

@@ -318,6 +318,10 @@ impl Design {
         &self.variables[id.0 as usize]
     }
 
+    pub(crate) fn bind_variable_initializer(&mut self, id: VariableId, initializer: ExprId) {
+        self.variables[id.0 as usize].initializer = Some(initializer);
+    }
+
     /// Instance-local members, recursively including generate scopes only.
     pub fn instance_members(&self, id: InstanceId) -> InstanceMembers<'_> {
         InstanceMembers::new(self, id)

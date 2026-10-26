@@ -2,12 +2,13 @@ use clap::Parser;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use vigil::ffi::{CompileRequest, compile};
+use vigil::ffi::CompileRequest;
+use vigil::frontend::lower;
 
 #[derive(Debug, Parser)]
 #[command(
     version,
-    about = "Compile SystemVerilog through Slang and validate abstraction-model inputs"
+    about = "Lower SystemVerilog through Slang into VIR and validate abstraction-model inputs"
 )]
 struct Cli {
     /// SystemVerilog source file.
@@ -25,6 +26,14 @@ struct Cli {
     /// Preprocessor definition in NAME or NAME=VALUE form; may be repeated.
     #[arg(short = 'D', long = "define", value_name = "MACRO")]
     defines: Vec<String>,
+
+    /// Top-level module; may be repeated.
+    #[arg(long = "top", value_name = "MODULE")]
+    tops: Vec<String>,
+
+    /// Top-level parameter override; may be repeated.
+    #[arg(short = 'G', long = "parameter", value_name = "NAME=VALUE")]
+    parameters: Vec<String>,
 }
 
 fn input_path(path: &Path, extension: &str) -> Result<PathBuf, String> {
@@ -57,21 +66,18 @@ fn run(cli: Cli) -> Result<ExitCode, String> {
                 .map(|path| path.to_string_lossy().into_owned())
         })
         .collect::<Result<Vec<_>, _>>()?;
-    let result = compile(&CompileRequest {
+    let result = lower(&CompileRequest {
         source_files: vec![source.to_string_lossy().into_owned()],
         include_dirs,
         defines: cli.defines,
-        top_modules: Vec::new(),
+        top_modules: cli.tops,
+        parameters: cli.parameters,
     })
-    .map_err(|error| format!("Slang FFI failed: {error}"))?;
+    .map_err(|error| format!("Slang-to-VIR conversion failed: {error}"))?;
     for diagnostic in &result.diagnostics {
         eprintln!("{diagnostic}");
     }
-    if result.ok {
-        Ok(ExitCode::SUCCESS)
-    } else {
-        Ok(ExitCode::FAILURE)
-    }
+    Ok(ExitCode::SUCCESS)
 }
 
 fn main() -> ExitCode {

@@ -1,0 +1,318 @@
+use super::*;
+
+impl Lowerer {
+    pub(super) fn declare(&mut self, raw: u32, scope: ScopeId, local: bool) -> Result<()> {
+        if !self.declared.insert(raw) {
+            return Ok(());
+        }
+        let s = self.session.pin_mut().symbol(raw)?;
+        let source = self.source(&s.source);
+        if s.inactive {
+            return Ok(());
+        }
+        match s.kind.as_str() {
+            "Instance" => {
+                let definition = self.session.pin_mut().symbol(s.definition)?;
+                let module = self.design.add_module(definition.name);
+                let instance = self.design.add_instance(module, scope, &s.name);
+                let body_scope = self.design.instance(instance).scope;
+                self.scopes.insert(s.body, body_scope);
+                self.scopes.insert(raw, body_scope);
+                self.bindings.insert(raw, Binding::Instance(instance));
+                for &member in &s.members {
+                    self.declare(member, body_scope, false)?;
+                }
+            }
+            "GenerateBlock" | "StatementBlock" => {
+                let kind = if s.kind == "GenerateBlock" {
+                    ScopeKind::Generate
+                } else {
+                    ScopeKind::Block
+                };
+                let body_scope = self.design.add_scope(scope, kind, &s.name);
+                self.scopes.insert(raw, body_scope);
+                for &member in &s.members {
+                    self.declare(member, body_scope, local || kind == ScopeKind::Block)?;
+                }
+            }
+            "GenerateBlockArray" => {
+                for &member in &s.members {
+                    self.declare(member, scope, local)?;
+                }
+            }
+            "Subroutine" => {
+                let ty = self.ty(s.ty)?;
+                let lifetime = lifetime(s.automatic);
+                let function = self.design.add_function(scope, &s.name, ty, lifetime);
+                let f = self.design.function(function);
+                let body_scope = f.scope;
+                if let Some(result) = f.return_variable {
+                    self.bindings
+                        .insert(s.return_variable, Binding::Variable(result));
+                    self.declared.insert(s.return_variable);
+                }
+                self.scopes.insert(raw, body_scope);
+                self.bindings.insert(raw, Binding::Function(function));
+                for &member in &s.members {
+                    self.declare(member, body_scope, true)?;
+                }
+            }
+            "Parameter" => {
+                let ty = self.ty(s.ty)?;
+                let value = self.constant(s.constant, ty, source)?;
+                self.bindings.insert(raw, Binding::Constant(value));
+            }
+            "Variable" | "FormalArgument" if local => {
+                let ty = self.ty(s.ty)?;
+                let variable = self.design.add_variable(Variable {
+                    id: VariableId(0),
+                    name: s.name.clone(),
+                    scope,
+                    ty,
+                    lifetime: lifetime(s.automatic),
+                    is_const: s.is_const,
+                    initializer: None,
+                    source,
+                });
+                self.bindings.insert(raw, Binding::Variable(variable));
+            }
+            "Variable" | "Net" => {
+                let ty = self.ty(s.ty)?;
+                if s.automatic {
+                    return Err(self.unsupported("module lifetime", "automatic", &s.source));
+                }
+                let storage = if s.kind == "Net" {
+                    SignalStorage::Net(net_kind(&s.net_kind)?)
+                } else {
+                    SignalStorage::Variable {
+                        initializer: None,
+                        is_const: s.is_const,
+                    }
+                };
+                let signal = self.design.add_signal(Signal {
+                    id: SignalId(0),
+                    name: s.name.clone(),
+                    scope,
+                    ty,
+                    kind: SignalKind::Auxiliary,
+                    storage,
+                    source,
+                });
+                self.bindings.insert(raw, Binding::Signal(signal));
+            }
+            "ProceduralBlock" => {
+                for &block in &s.members {
+                    self.declare(block, scope, true)?;
+                }
+            }
+            "Port" | "ContinuousAssign" | "TypeAlias" | "Genvar" | "EmptyMember" => {}
+            kind => return Err(self.unsupported("symbol", kind, &s.source)),
+        }
+        self.declarations.push((raw, s, scope));
+        Ok(())
+    }
+
+    pub(super) fn fill(&mut self) -> Result<()> {
+        let declarations = std::mem::take(&mut self.declarations);
+        for (raw, s, scope) in declarations {
+            let source = self.source(&s.source);
+            match s.kind.as_str() {
+                "Variable" if s.initializer != 0 => {
+                    if let Binding::Signal(id) = self.binding(raw)? {
+                        let init =
+                            self.expression(s.initializer, scope, ExprContext::Procedural)?;
+                        self.design.set_signal_initializer(id, init);
+                    }
+                    // Local initializers are lowered at their declaration statement,
+                    // where the enclosing assertion-action context is available.
+                }
+                "Net" if s.initializer != 0 => {
+                    let Binding::Signal(signal) = self.binding(raw)? else {
+                        unreachable!()
+                    };
+                    let value = self.expression(s.initializer, scope, ExprContext::Procedural)?;
+                    let expr = self.design.add_expr(Expr {
+                        kind: ExprKind::Assignment(AssignmentExpr {
+                            target: LValue::Signal(signal),
+                            value,
+                            kind: AssignmentKind::Blocking,
+                            op: None,
+                            timing: None,
+                        }),
+                        ty: self.design.signal(signal).ty.clone(),
+                        source,
+                    });
+                    self.driver(scope, expr, s.timing, source)?;
+                }
+                "Net" if s.timing != 0 => {
+                    return Err(self.unsupported(
+                        "net",
+                        "delayed net without initializer",
+                        &s.source,
+                    ));
+                }
+                "ContinuousAssign" => {
+                    let expr = self.expression(s.initializer, scope, ExprContext::Procedural)?;
+                    self.driver(scope, expr, s.timing, source)?;
+                }
+                "Subroutine" => {
+                    let Binding::Function(function) = self.binding(raw)? else {
+                        unreachable!()
+                    };
+                    let body_scope = self.design.function(function).scope;
+                    let mut args = Vec::new();
+                    for arg in s.arguments {
+                        let info = self.session.pin_mut().symbol(arg)?;
+                        let Binding::Variable(variable) = self.binding(arg)? else {
+                            unreachable!()
+                        };
+                        if info.direction != "In" {
+                            return Err(self.unsupported(
+                                "function formal",
+                                &info.direction,
+                                &info.source,
+                            ));
+                        }
+                        let default = self.optional_expr(
+                            info.initializer,
+                            body_scope,
+                            ExprContext::Procedural,
+                        )?;
+                        args.push(FormalArgument {
+                            variable,
+                            direction: ArgumentDirection::Input,
+                            default,
+                        });
+                    }
+                    self.design.set_function_arguments(function, args);
+                    let body = self.statement(s.body, body_scope)?;
+                    self.design.set_function_body(function, body);
+                }
+                "ProceduralBlock" => {
+                    if s.assertion {
+                        self.static_property(s.body, scope, s.name)?;
+                    } else {
+                        let body = self.statement(s.body, scope)?;
+                        let kind = match s.direction.as_str() {
+                            "Initial" => ProcessKind::Initial,
+                            "Final" => ProcessKind::Final,
+                            "Always" => ProcessKind::Always,
+                            "AlwaysComb" => ProcessKind::AlwaysComb,
+                            "AlwaysLatch" => ProcessKind::AlwaysLatch,
+                            "AlwaysFF" => ProcessKind::AlwaysFF,
+                            other => return Err(self.unsupported("process", other, &s.source)),
+                        };
+                        self.design.add_process(Process {
+                            id: ProcessId(0),
+                            scope,
+                            kind,
+                            body,
+                            source,
+                        });
+                    }
+                }
+                "Instance" => {
+                    let Binding::Instance(instance) = self.binding(raw)? else {
+                        unreachable!()
+                    };
+                    let mut parameters = Vec::new();
+                    for member in s.members {
+                        let info = self.session.pin_mut().symbol(member)?;
+                        if info.kind == "Parameter" {
+                            let Binding::Constant(value) = self.binding(member)? else {
+                                unreachable!()
+                            };
+                            parameters.push(Parameter {
+                                name: info.name,
+                                value: ParameterValue::Value(value),
+                                is_local: info.is_local,
+                                source: self.source(&info.source),
+                            });
+                        }
+                    }
+                    self.design.set_instance_parameters(instance, parameters);
+                    let mut ports = Vec::new();
+                    for port in s.ports {
+                        let info = self.session.pin_mut().symbol(port)?;
+                        let Binding::Signal(internal) = self.binding(info.body)? else {
+                            return Err(self.unsupported(
+                                "port",
+                                "non-signal internal",
+                                &info.source,
+                            ));
+                        };
+                        let direction = match info.direction.as_str() {
+                            "In" => PortDirection::Input,
+                            "Out" => PortDirection::Output,
+                            "InOut" => PortDirection::InOut,
+                            other => {
+                                return Err(self.unsupported(
+                                    "port direction",
+                                    other,
+                                    &info.source,
+                                ));
+                            }
+                        };
+                        ports.push(ModulePort {
+                            name: info.name,
+                            direction,
+                            internal,
+                            connection: None,
+                            source: self.source(&info.source),
+                        });
+                    }
+                    self.design.set_instance_ports(instance, ports);
+                }
+                _ => {}
+            }
+        }
+        Ok(())
+    }
+
+    fn driver(
+        &mut self,
+        scope: ScopeId,
+        assignment: ExprId,
+        timing: u32,
+        source: Option<SourceSpan>,
+    ) -> Result<()> {
+        let delay = if timing == 0 {
+            None
+        } else {
+            Some(self.timing(timing, scope)?)
+        };
+        self.design.add_continuous_assign(ContinuousAssign {
+            id: ContinuousAssignId(0),
+            scope,
+            assignment,
+            delay,
+            strength: None,
+            source,
+        });
+        Ok(())
+    }
+}
+
+fn lifetime(automatic: bool) -> VariableLifetime {
+    if automatic {
+        VariableLifetime::Automatic
+    } else {
+        VariableLifetime::Static
+    }
+}
+fn net_kind(kind: &str) -> Result<NetKind> {
+    Ok(match kind {
+        "wire" => NetKind::Wire,
+        "tri" => NetKind::Tri,
+        "uwire" => NetKind::UWire,
+        "wand" => NetKind::WAnd,
+        "wor" => NetKind::WOr,
+        "triand" => NetKind::TriAnd,
+        "trior" => NetKind::TriOr,
+        "tri0" => NetKind::Tri0,
+        "tri1" => NetKind::Tri1,
+        "supply0" => NetKind::Supply0,
+        "supply1" => NetKind::Supply1,
+        _ => return Err(FrontendError(format!("unsupported net type {kind}"))),
+    })
+}

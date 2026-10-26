@@ -14,6 +14,7 @@ fn elaborate_fixture(top: &str) {
         include_dirs: Vec::new(),
         defines: Vec::new(),
         top_modules: vec![top.to_owned()],
+        parameters: Vec::new(),
     })
     .unwrap_or_else(|error| panic!("Slang FFI rejected {top}: {error}"));
     assert!(

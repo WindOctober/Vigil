@@ -1,9 +1,18 @@
 # Tests
 
-`slang_frontend_smoke.rs` checks Slang compilation and elaboration through the
+`slang_frontend_smoke.rs` checks Slang compilation, elaboration, and analysis through the
 Rust FFI only.
 No test currently claims symbolic execution, abstraction soundness, or proofs.
 The FFI tests require a Slang installation under `$SLANG_ROOT`.
+
+`frontend.rs` checks owned Slang-to-VIR lowering against the real LFSR design,
+targeted structural fixtures, and explicit unsupported-input boundaries.
+See [the lowering contract](../docs/slang-lowering.md).
+
+`slang_build.rs` exercises Release ABI selection and Debug-only rejection using
+controlled CMake package metadata. Run the suite in both Cargo profiles to check
+the real installed Release library: `cargo test --locked --all-targets` and
+`cargo test --release --locked --all-targets`.
 
 `cli.rs` exercises the `vigil SOURCE.sv MODEL.vig` input contract, including
 include paths, macro definitions, and input errors.
