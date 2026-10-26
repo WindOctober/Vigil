@@ -1,31 +1,28 @@
 //! Frontend-only checks. These do not execute RTL or prove properties.
 use std::path::PathBuf;
-use std::process::Command;
+use vigil::ffi::{CompileRequest, compile};
 
 fn elaborate_fixture(top: &str) {
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-    let slang = std::env::var_os("SLANG_ROOT")
-        .filter(|path| !path.is_empty())
-        .map(PathBuf::from)
-        .map(|path| path.join("bin/slang"))
-        .unwrap_or_else(|| PathBuf::from("slang"));
-    let output = Command::new(&slang)
-        .args(["--std", "1800-2023", "--top", top])
-        .arg(root.join("tests/fixtures").join(format!("{top}.sv")))
-        .current_dir(&root)
-        .output()
-        .unwrap_or_else(|error| {
-            panic!(
-                "cannot run {}: {error}; install Slang on PATH or set SLANG_ROOT",
-                slang.display()
-            )
-        });
+    let result = compile(&CompileRequest {
+        source_files: vec![
+            root.join("tests/fixtures")
+                .join(format!("{top}.sv"))
+                .to_string_lossy()
+                .into_owned(),
+        ],
+        include_dirs: Vec::new(),
+        defines: Vec::new(),
+        top_modules: vec![top.to_owned()],
+    })
+    .unwrap_or_else(|error| panic!("Slang FFI rejected {top}: {error}"));
     assert!(
-        output.status.success(),
-        "Slang rejected {top}:\n{}\n{}",
-        String::from_utf8_lossy(&output.stdout),
-        String::from_utf8_lossy(&output.stderr)
+        result.slang_version.starts_with("12.0"),
+        "unexpected Slang version: {}",
+        result.slang_version
     );
+    assert!(result.ok, "Slang rejected {top}:\n{:?}", result.diagnostics);
+    assert_eq!(result.top_instance_count, 1);
 }
 
 #[test]

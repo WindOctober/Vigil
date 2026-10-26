@@ -1,5 +1,6 @@
 # Local tool builds
 /tools/slang-src/
+/tools/slang-build/
 /tools/slang-v*/
 
 # Rust/build outputs for future local tooling

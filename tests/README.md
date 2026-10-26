@@ -1,8 +1,12 @@
 # Tests
 
-`slang_frontend_smoke.rs` checks direct Slang compilation and elaboration only.
+`slang_frontend_smoke.rs` checks Slang compilation and elaboration through the
+Rust FFI only.
 No test currently claims symbolic execution, abstraction soundness, or proofs.
-The frontend tests require Slang on `PATH` or under `$SLANG_ROOT/bin/slang`.
+The FFI tests require a Slang installation under `$SLANG_ROOT`.
+
+`cli.rs` exercises the `vigil SOURCE.sv MODEL.vig` input contract, including
+include paths, macro definitions, and input errors.
 
 `test_benchmark_catalog.py` checks descriptor discovery, command construction,
 and rejection of invalid selectors, unsafe paths, and modified source files.
