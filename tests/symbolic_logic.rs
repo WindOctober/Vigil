@@ -23,18 +23,18 @@ fn four_state_conversions_selections_and_equality_remain_distinct() {
     let mut checks = vec![
         f.eq(value.payload(), expected_payload),
         f.eq(value.special(), expected_special),
-        f.is_true(value),
+        f.is_true(value.clone()),
     ];
     let two_state = VirType::Integral {
         width: BitWidth(8),
         signed: false,
         four_state: false,
     };
-    let cast = f.cast_logic(value, &two_state).unwrap();
+    let cast = f.cast_logic(value.clone(), &two_state).unwrap();
     let eight = f.logic_known(8, 8, false);
     checks.push(f.same_value(cast, eight));
-    let high = f.logic_extract(value, 3, 2);
-    let low = f.logic_extract(value, 1, 0);
+    let high = f.logic_extract(value.clone(), 3, 2);
+    let low = f.logic_extract(value.clone(), 1, 0);
     let joined = f.logic_concat(high, low);
     checks.push(f.same_value(joined, value));
     let signed = f.logic_known(4, 8, true);
@@ -46,10 +46,10 @@ fn four_state_conversions_selections_and_equality_remain_distinct() {
     let one = f.logic_known(1, 1, false);
     let zero = f.logic_known(1, 0, false);
     for (op, left, right, expected) in [
-        (BinaryOp::Equal, z, z, x),
-        (BinaryOp::CaseEqual, z, z, one),
-        (BinaryOp::CaseEqual, z, x, zero),
-        (BinaryOp::WildcardEqual, zero, z, one),
+        (BinaryOp::Equal, z.clone(), z.clone(), x.clone()),
+        (BinaryOp::CaseEqual, z.clone(), z.clone(), one.clone()),
+        (BinaryOp::CaseEqual, z.clone(), x.clone(), zero.clone()),
+        (BinaryOp::WildcardEqual, zero.clone(), z.clone(), one),
         (BinaryOp::WildcardEqual, z, zero, x),
     ] {
         let actual = f.binary_logic(op, left, right).unwrap();
@@ -77,7 +77,7 @@ fn prove(f: &Formula, premises: &[Term], conclusion: Term) {
             (counterexample.as_slice(), Status::Unsat),
         ] {
             let answer = portfolio
-                .check(&Query::new(&f, assertions, &[]).unwrap())
+                .check(&Query::new(assertions, &[]).unwrap())
                 .unwrap();
             assert_eq!(answer.status, expected, "{backend:?}: {answer:?}");
         }
@@ -96,35 +96,37 @@ fn four_state_truth_tables_and_unknown_conditional_merge() {
     let mut correct = f.boolean(true);
     let and = [[0, 0, 0, 0], [0, 1, 2, 2], [0, 2, 2, 2], [0, 2, 2, 2]];
     let or = [[0, 1, 2, 2], [1, 1, 1, 1], [2, 1, 2, 2], [2, 1, 2, 2]];
-    for (i, &a) in values.iter().enumerate() {
-        let truth = f.is_true(a);
+    for (i, a) in values.clone().iter().enumerate() {
+        let truth = f.is_true(a.clone());
         let expected = f.boolean(i == 1);
         let eq = f.eq(truth, expected);
         correct = f.and(correct, eq);
-        for (j, &b) in values.iter().enumerate() {
+        for (j, b) in values.iter().enumerate() {
             for (op, expected) in [
                 (BinaryOp::BitAnd, and[i][j]),
                 (BinaryOp::BitOr, or[i][j]),
                 (BinaryOp::BitXor, if i > 1 || j > 1 { 2 } else { i ^ j }),
             ] {
-                let actual = f.binary_logic(op, a, b).unwrap();
-                let eq = f.same_value(actual, values[expected]);
+                let actual = f.binary_logic(op, a.clone(), b.clone()).unwrap();
+                let eq = f.same_value(actual, values[expected].clone());
                 correct = f.and(correct, eq);
             }
-            for c in values {
-                let actual = f.conditional(c, a, b);
-                let expected = if c == values[0] {
-                    b
-                } else if c == values[1] || (i == j && i < 2) {
-                    a
+            for c in &values {
+                let actual = f.conditional(c.clone(), a.clone(), b.clone());
+                let expected = if c == &values[0] {
+                    b.clone()
+                } else if c == &values[1] || (i == j && i < 2) {
+                    a.clone()
                 } else {
-                    values[2]
+                    values[2].clone()
                 };
                 let eq = f.same_value(actual, expected);
                 correct = f.and(correct, eq);
             }
-            let case = f.binary_logic(BinaryOp::CaseEqual, a, b).unwrap();
-            let eq = f.same_value(case, values[usize::from(i == j)]);
+            let case = f
+                .binary_logic(BinaryOp::CaseEqual, a.clone(), b.clone())
+                .unwrap();
+            let eq = f.same_value(case, values[usize::from(i == j)].clone());
             correct = f.and(correct, eq);
         }
     }
@@ -137,17 +139,21 @@ fn symbolic_four_state_identities_and_wide_shift_counts() {
     let a = f.logic_input("a", 8, false, true);
     let zero = f.logic_known(8, 0, false);
     let ones = f.logic_known(8, 255, false);
-    let and = f.binary_logic(BinaryOp::BitAnd, a, zero).unwrap();
-    let or = f.binary_logic(BinaryOp::BitOr, a, ones).unwrap();
-    let eq1 = f.same_value(and, zero);
+    let and = f
+        .binary_logic(BinaryOp::BitAnd, a.clone(), zero.clone())
+        .unwrap();
+    let or = f
+        .binary_logic(BinaryOp::BitOr, a.clone(), ones.clone())
+        .unwrap();
+    let eq1 = f.same_value(and, zero.clone());
     let eq2 = f.same_value(or, ones);
     let identity = f.and(eq1, eq2);
     prove(&f, &[], identity);
     let shift = f.logic_known(32, 256, false);
     let shifted = f
-        .binary_logic(BinaryOp::LogicalShiftRight, a, shift)
+        .binary_logic(BinaryOp::LogicalShiftRight, a.clone(), shift)
         .unwrap();
-    let eq = f.same_value(shifted, zero);
+    let eq = f.same_value(shifted, zero.clone());
     prove(&f, &[], eq);
     let x = f.logic_x(8, false);
     let div = f.binary_logic(BinaryOp::Divide, a, zero).unwrap();

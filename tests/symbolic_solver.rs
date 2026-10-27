@@ -35,7 +35,7 @@ fn mixed_signedness_survives_nested_comparisons_shifts_and_extensions() {
                 let b = f.logic_input(&format!("b{case}"), 4, b_signed, false);
                 let av = f.logic_known(4, x, a_signed);
                 let bv = f.logic_known(4, y, b_signed);
-                assertions.extend([f.same_value(a, av), f.same_value(b, bv)]);
+                assertions.extend([f.same_value(a.clone(), av), f.same_value(b.clone(), bv)]);
                 let signed = a_signed && b_signed;
                 let integer = |bits: u64| {
                     if signed && bits >= 8 {
@@ -60,9 +60,11 @@ fn mixed_signedness_survives_nested_comparisons_shifts_and_extensions() {
                 let value = integer(bits);
                 let r = f.binary_logic(op, a, b).unwrap();
                 let one = f.logic_known(4, 1, true);
-                let less = f.binary_logic(Less, r, one).unwrap();
-                let shifted = f.binary_logic(ArithmeticShiftRight, r, one).unwrap();
-                let extended = f.cast_logic(r, &wide_unsigned).unwrap();
+                let less = f.binary_logic(Less, r.clone(), one.clone()).unwrap();
+                let shifted = f
+                    .binary_logic(ArithmeticShiftRight, r.clone(), one)
+                    .unwrap();
+                let extended = f.cast_logic(r.clone(), &wide_unsigned).unwrap();
                 for (actual, bits, width) in [
                     (r, bits, 4),
                     (less, u64::from(value < 1), 1),
@@ -79,7 +81,7 @@ fn mixed_signedness_survives_nested_comparisons_shifts_and_extensions() {
             }
         }
     }
-    let query = Query::new(&f, &assertions, &observations).unwrap();
+    let query = Query::new(&assertions, &observations).unwrap();
     for backend in Backend::ALL {
         let mut config = config();
         config.backends = vec![backend];
@@ -119,7 +121,7 @@ fn shifts_keep_left_signedness_and_mixed_unknown_results_zero_extend() {
                 (LogicalShiftRight, 7),
                 (ArithmeticShiftRight, if signed { 15 } else { 7 }),
             ] {
-                let r = f.binary_logic(op, a, count).unwrap();
+                let r = f.binary_logic(op, a.clone(), count.clone()).unwrap();
                 let wide_r = f.cast_logic(r, &wide).unwrap();
                 observations.extend([wide_r.payload(), wide_r.special()]);
                 let extended = if signed && bits >= 8 {
@@ -140,7 +142,7 @@ fn shifts_keep_left_signedness_and_mixed_unknown_results_zero_extend() {
         for op in [
             Add, Subtract, Multiply, Divide, Modulo, BitAnd, BitOr, BitXor, BitXnor,
         ] {
-            let r = f.binary_logic(op, a, b).unwrap();
+            let r = f.binary_logic(op, a.clone(), b.clone()).unwrap();
             let r = f.cast_logic(r, &wide).unwrap();
             observations.extend([r.payload(), r.special()]);
             expected.extend([
@@ -149,7 +151,7 @@ fn shifts_keep_left_signedness_and_mixed_unknown_results_zero_extend() {
             ]);
         }
     }
-    let query = Query::new(&f, &[], &observations).unwrap();
+    let query = Query::new(&[], &observations).unwrap();
     for backend in Backend::ALL {
         let mut config = config();
         config.backends = vec![backend];
@@ -173,7 +175,7 @@ fn signed_arithmetic_and_comparisons_match_host_integer_oracles() {
             let b = f.logic_input("b", 8, signed, false);
             let av = f.logic_known(8, x, signed);
             let bv = f.logic_known(8, y, signed);
-            let assertions = [f.same_value(a, av), f.same_value(b, bv)];
+            let assertions = [f.same_value(a.clone(), av), f.same_value(b.clone(), bv)];
             let xi = if signed {
                 x as u8 as i8 as i64
             } else {
@@ -197,7 +199,7 @@ fn signed_arithmetic_and_comparisons_match_host_integer_oracles() {
                 (Greater, i64::from(xi > yi), 1),
                 (GreaterEqual, i64::from(xi >= yi), 1),
             ] {
-                let value = f.binary_logic(op, a, b).unwrap();
+                let value = f.binary_logic(op, a.clone(), b.clone()).unwrap();
                 observations.extend([value.payload(), value.special()]);
                 expected.push(ModelValue::Bits(format!(
                     "{:0width$b}",
@@ -205,7 +207,7 @@ fn signed_arithmetic_and_comparisons_match_host_integer_oracles() {
                 )));
                 expected.push(ModelValue::Bits("0".repeat(width)));
             }
-            let query = Query::new(&f, &assertions, &observations).unwrap();
+            let query = Query::new(&assertions, &observations).unwrap();
             for backend in Backend::ALL {
                 let mut config = config();
                 config.backends = vec![backend];

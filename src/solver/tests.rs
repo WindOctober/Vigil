@@ -1,9 +1,13 @@
 //! Independent finite-domain oracles for the native Bool / bit-vector boundary.
-use super::{Backend, native::ffi, query::WireQuery};
-use crate::symbolic::formula::{Formula, Node, Sort, Term};
+use super::{
+    Backend,
+    native::ffi,
+    query::{WireNode, WireQuery, WireTerm},
+};
+use crate::symbolic::formula::{Formula, Sort, Term};
 
-fn check(formula: &Formula, assertions: &[Term], observations: &[Term], expected: &[String]) {
-    let query = super::Query::new(formula, assertions, observations).unwrap();
+fn check(assertions: &[Term], observations: &[Term], expected: &[String]) {
+    let query = super::Query::new(assertions, observations).unwrap();
     let nodes = query.wire.validate().unwrap();
     for backend in Backend::ALL {
         let answer = ffi::native_solve(
@@ -34,7 +38,7 @@ fn all_native_operators_match_exhaustive_four_bit_oracles() {
             let b = f.input(format!("b_{x}_{y}"), 4);
             let ac = f.bits(4, x as u64);
             let bc = f.bits(4, y as u64);
-            assertions.extend([f.eq(a, ac), f.eq(b, bc)]);
+            assertions.extend([f.eq(a.clone(), ac), f.eq(b.clone(), bc)]);
             let sx = if x >= 8 { x - 16 } else { x };
             let sy = if y >= 8 { y - 16 } else { y };
             for (op, value) in [
@@ -59,7 +63,7 @@ fn all_native_operators_match_exhaustive_four_bit_oracles() {
                 ("bvlshr", if y >= 4 { 0 } else { x >> y }),
                 ("bvashr", sx >> y),
             ] {
-                observations.push(f.app(Sort::Bits(4), op, vec![a, b]));
+                observations.push(f.app(Sort::Bits(4), op, vec![a.clone(), b.clone()]));
                 expected.push(format!("{:04b}", value & 15));
             }
             for (op, value) in [
@@ -73,17 +77,17 @@ fn all_native_operators_match_exhaustive_four_bit_oracles() {
                 ("bvsge", sx >= sy),
                 ("=", x == y),
             ] {
-                observations.push(f.app(Sort::Bool, op, vec![a, b]));
+                observations.push(f.app(Sort::Bool, op, vec![a.clone(), b.clone()]));
                 expected.push(value.to_string());
             }
             for (op, value) in [("bvnot", !x), ("bvneg", -x)] {
-                observations.push(f.app(Sort::Bits(4), op, vec![a]));
+                observations.push(f.app(Sort::Bits(4), op, vec![a.clone()]));
                 expected.push(format!("{:04b}", value & 15));
             }
             observations.extend([
-                f.extract(a, 2, 1),
-                f.resize(a, 9, false),
-                f.resize(a, 9, true),
+                f.extract(a.clone(), 2, 1),
+                f.resize(a.clone(), 9, false),
+                f.resize(a.clone(), 9, true),
                 f.concat(a, b),
             ]);
             expected.extend([
@@ -94,7 +98,7 @@ fn all_native_operators_match_exhaustive_four_bit_oracles() {
             ]);
         }
     }
-    check(&f, &assertions, &observations, &expected);
+    check(&assertions, &observations, &expected);
 }
 
 #[test]
@@ -107,22 +111,20 @@ fn boolean_and_bitvector_ite_and_model_completion_preserve_sorts() {
         .into_iter()
         .enumerate()
     {
-        let p = Term(f.nodes.len());
-        f.nodes.push((Sort::Bool, Node::Input(format!("p{i}"))));
-        let q = Term(f.nodes.len());
-        f.nodes.push((Sort::Bool, Node::Input(format!("q{i}"))));
+        let p = f.bool_input(format!("p{i}"));
+        let q = f.bool_input(format!("q{i}"));
         let ac = f.boolean(a);
         let bc = f.boolean(b);
-        assertions.extend([f.eq(p, ac), f.eq(q, bc)]);
-        let nq = f.not(q);
+        assertions.extend([f.eq(p.clone(), ac), f.eq(q.clone(), bc)]);
+        let nq = f.not(q.clone());
         let one = f.bits(1, 1);
         let zero = f.bits(1, 0);
         observations.extend([
-            f.not(p),
-            f.and(p, q),
-            f.or(p, q),
-            f.eq(p, q),
-            f.ite(p, q, nq),
+            f.not(p.clone()),
+            f.and(p.clone(), q.clone()),
+            f.or(p.clone(), q.clone()),
+            f.eq(p.clone(), q.clone()),
+            f.ite(p.clone(), q, nq),
             f.ite(p, one, zero),
         ]);
         expected.extend([
@@ -134,9 +136,9 @@ fn boolean_and_bitvector_ite_and_model_completion_preserve_sorts() {
             if a { "1".into() } else { "0".into() },
         ]);
     }
-    check(&f, &assertions, &observations, &expected);
+    check(&assertions, &observations, &expected);
     let free = f.input("unconstrained".into(), 129);
-    let query = super::Query::new(&f, &[], &[free, free]).unwrap();
+    let query = super::Query::new(&[], &[free.clone(), free]).unwrap();
     let nodes = query.wire.validate().unwrap();
     for backend in Backend::ALL {
         let answer =
@@ -152,47 +154,50 @@ fn boolean_and_bitvector_ite_and_model_completion_preserve_sorts() {
 #[test]
 fn malformed_dags_are_rejected_before_native_access() {
     let prefix = vec![
-        (Sort::Bits(4), Node::Input("a".into())),
-        (Sort::Bool, Node::Bool(true)),
+        (Sort::Bits(4), WireNode::Input("a".into())),
+        (Sort::Bool, WireNode::Bool(true)),
     ];
     for (sort, node) in [
-        (Sort::Bits(0), Node::Input("zero".into())),
-        (Sort::Bits(4), Node::Input("a\0suffix".into())),
-        (Sort::Bits(4), Node::Input("a".into())),
-        (Sort::Bits(4), Node::Bits("101".into())),
-        (Sort::Bits(4), Node::Bits("10xz".into())),
-        (Sort::Bits(4), Node::App("bvadd".into(), vec![Term(0)])),
+        (Sort::Bits(0), WireNode::Input("zero".into())),
+        (Sort::Bits(4), WireNode::Input("a\0suffix".into())),
+        (Sort::Bits(4), WireNode::Input("a".into())),
+        (Sort::Bits(4), WireNode::Bits("101".into())),
+        (Sort::Bits(4), WireNode::Bits("10xz".into())),
         (
             Sort::Bits(4),
-            Node::App("bvadd".into(), vec![Term(0), Term(2)]),
+            WireNode::App("bvadd".into(), vec![WireTerm(0)]),
         ),
         (
             Sort::Bits(4),
-            Node::App("bvadd".into(), vec![Term(0), Term(1)]),
+            WireNode::App("bvadd".into(), vec![WireTerm(0), WireTerm(2)]),
+        ),
+        (
+            Sort::Bits(4),
+            WireNode::App("bvadd".into(), vec![WireTerm(0), WireTerm(1)]),
         ),
         (
             Sort::Bool,
-            Node::App("bvadd".into(), vec![Term(0), Term(0)]),
+            WireNode::App("bvadd".into(), vec![WireTerm(0), WireTerm(0)]),
         ),
         (
             Sort::Bits(4),
-            Node::App("ite".into(), vec![Term(0), Term(0), Term(0)]),
+            WireNode::App("ite".into(), vec![WireTerm(0), WireTerm(0), WireTerm(0)]),
         ),
         (
             Sort::Bits(4),
-            Node::App("(_ extract 4 1)".into(), vec![Term(0)]),
+            WireNode::App("(_ extract 4 1)".into(), vec![WireTerm(0)]),
         ),
         (
             Sort::Bits(4),
-            Node::App("(_ extract 1 2)".into(), vec![Term(0)]),
+            WireNode::App("(_ extract 1 2)".into(), vec![WireTerm(0)]),
         ),
         (
             Sort::Bits(4),
-            Node::App("(_ zero_extend 4294967295)".into(), vec![Term(0)]),
+            WireNode::App("(_ zero_extend 4294967295)".into(), vec![WireTerm(0)]),
         ),
         (
             Sort::Bits(4),
-            Node::App("unsupported".into(), vec![Term(0)]),
+            WireNode::App("unsupported".into(), vec![WireTerm(0)]),
         ),
     ] {
         let mut nodes = prefix.clone();

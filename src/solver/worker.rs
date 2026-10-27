@@ -139,7 +139,7 @@ mod tests {
     fn malformed_or_nondefinite_replies_never_supply_a_model() {
         let mut f = Formula::default();
         let bit = f.bits(1, 0);
-        let query = super::super::Query::new(&f, &[], &[bit]).unwrap();
+        let query = super::super::Query::new(&[], &[bit]).unwrap();
         for (protocol, status, values) in [
             (2, Status::Unsat, vec![]),
             (PROTOCOL, Status::Cancelled, vec![]),

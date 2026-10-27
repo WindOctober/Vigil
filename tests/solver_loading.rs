@@ -73,8 +73,8 @@ fn conflicting_library_path_cannot_replace_solver_sdks_or_their_dependencies() {
     let mut formula = Formula::default();
     let x = formula.input("x".into(), 8);
     let value = formula.bits(8, 173);
-    let equal = formula.eq(x, value);
-    let not_equal = formula.not(equal);
+    let equal = formula.eq(x.clone(), value);
+    let not_equal = formula.not(equal.clone());
     for (backend, version) in [
         (Backend::Bitwuzla, "0.9.1"),
         (Backend::Cvc5, "1.4.2"),
@@ -84,13 +84,13 @@ fn conflicting_library_path_cannot_replace_solver_sdks_or_their_dependencies() {
         config.backends = vec![backend];
         let solver = Portfolio::new(config).unwrap();
         let sat = solver
-            .check(&Query::new(&formula, &[equal], &[x]).unwrap())
+            .check(&Query::new(std::slice::from_ref(&equal), std::slice::from_ref(&x)).unwrap())
             .unwrap();
         assert_eq!(sat.status, Status::Sat, "{sat:?}");
         assert_eq!(sat.model, vec![ModelValue::Bits("10101101".into())]);
         assert!(sat.attempts[0].version.contains(version), "{sat:?}");
         let unsat = solver
-            .check(&Query::new(&formula, &[equal, not_equal], &[]).unwrap())
+            .check(&Query::new(&[equal.clone(), not_equal.clone()], &[]).unwrap())
             .unwrap();
         assert_eq!(unsat.status, Status::Unsat, "{unsat:?}");
     }

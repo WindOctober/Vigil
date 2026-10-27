@@ -14,9 +14,9 @@ fn every_native_backend_returns_exact_wide_models() {
     let mask = f.input("mask".into(), 129);
     let payload = f.bits(129, 0x123456789abcdef0);
     let special = f.ones(129);
-    let p = f.eq(value, payload);
-    let s = f.eq(mask, special);
-    let query = Query::new(&f, &[p, s], &[value, mask, p]).unwrap();
+    let p = f.eq(value.clone(), payload);
+    let s = f.eq(mask.clone(), special);
+    let query = Query::new(&[p.clone(), s], &[value.clone(), mask, p.clone()]).unwrap();
     for (backend, version) in [
         (Backend::Bitwuzla, "0.9.1"),
         (Backend::Cvc5, "1.4.2"),
@@ -36,8 +36,8 @@ fn every_native_backend_returns_exact_wide_models() {
                 ModelValue::Bool(true),
             ]
         );
-        let not_p = f.not(p);
-        let impossible = Query::new(&f, &[p, not_p], &[value]).unwrap();
+        let not_p = f.not(p.clone());
+        let impossible = Query::new(&[p.clone(), not_p], std::slice::from_ref(&value)).unwrap();
         let answer = solver.check(&impossible).unwrap();
         assert_eq!(answer.status, Status::Unsat, "{answer:?}");
         assert!(answer.model.is_empty());
@@ -50,7 +50,7 @@ fn nonboolean_assertions_and_malformed_worker_requests_are_rejected() {
     use std::process::{Command, Stdio};
     let mut f = Formula::default();
     let bits = f.bits(4, 0);
-    assert!(Query::new(&f, &[bits], &[]).is_err());
+    assert!(Query::new(&[bits], &[]).is_err());
     let mut worker = Command::new(env!("CARGO_BIN_EXE_vigil"))
         .args(["--solver-worker", "z3"])
         .stdin(Stdio::piped())
@@ -111,7 +111,7 @@ mod cancellation {
         }
     }
     fn query() -> Query {
-        Query::new(&Formula::default(), &[], &[]).unwrap()
+        Query::new(&[], &[]).unwrap()
     }
 
     #[test]

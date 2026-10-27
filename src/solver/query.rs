@@ -1,7 +1,19 @@
 use super::{Error, Result, native::ffi};
-use crate::symbolic::formula::{Formula, Node, Sort, Term};
+use crate::symbolic::formula::{Node, Sort, Term};
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeSet, HashMap};
+use std::collections::HashMap;
+
+/// A reference local to one serialized query, never an in-memory expression handle.
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+pub(crate) struct WireTerm(pub usize);
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub(crate) enum WireNode {
+    Input(String),
+    Bool(bool),
+    Bits(String),
+    App(String, Vec<WireTerm>),
+}
 
 /// Owned reachable DAG. Model values follow the observation order supplied here.
 #[derive(Clone, Debug)]
@@ -11,44 +23,67 @@ pub struct Query {
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub(crate) struct WireQuery {
-    pub nodes: Vec<(Sort, Node)>,
+    pub nodes: Vec<(Sort, WireNode)>,
     pub assertions: Vec<u32>,
     pub observations: Vec<u32>,
 }
 
 impl Query {
-    pub fn new(formula: &Formula, assertions: &[Term], observations: &[Term]) -> Result<Self> {
-        let mut live = BTreeSet::new();
-        let mut pending: Vec<_> = assertions.iter().chain(observations).copied().collect();
-        while let Some(term) = pending.pop() {
-            let (_, node) = formula
-                .nodes
-                .get(term.0)
-                .ok_or_else(|| Error("invalid query term".into()))?;
-            if live.insert(term.0)
-                && let Node::App(_, args) = node
-            {
-                pending.extend(args);
-            }
-        }
+    pub fn new(assertions: &[Term], observations: &[Term]) -> Result<Self> {
         let mut remap = HashMap::new();
         let mut nodes = Vec::new();
-        for id in live {
-            let (sort, mut node) = formula.nodes[id].clone();
-            if let Node::App(_, args) = &mut node {
-                for arg in args {
-                    arg.0 = *remap
-                        .get(&arg.0)
-                        .ok_or_else(|| Error("non-topological formula".into()))?;
-                }
+        let mut symbols = HashMap::new();
+        let mut pending: Vec<_> = assertions
+            .iter()
+            .chain(observations)
+            .rev()
+            .map(|term| (term, false))
+            .collect();
+        while let Some((term, expanded)) = pending.pop() {
+            if remap.contains_key(term) {
+                continue;
             }
-            remap.insert(id, nodes.len());
+            if !expanded {
+                pending.push((term, true));
+                if let Node::App(_, args) = term.node() {
+                    pending.extend(args.iter().rev().map(|term| (term, false)));
+                }
+                continue;
+            }
+            if nodes.len() >= 1_000_000 {
+                return Err(Error("query node limit exceeded".into()));
+            }
+            let sort = term.sort();
+            let node = match term.node() {
+                Node::Input(name) => {
+                    if symbols
+                        .insert((term.namespace(), name.clone()), sort)
+                        .is_some()
+                    {
+                        return Err(Error("input symbol has inconsistent sorts".into()));
+                    }
+                    if name.is_empty()
+                        || !name.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_')
+                    {
+                        return Err(Error("invalid input symbol".into()));
+                    }
+                    // Query-local names preserve distinct symbols from independent formulas.
+                    WireNode::Input(format!("v{}_{}", nodes.len(), name))
+                }
+                Node::Bool(value) => WireNode::Bool(*value),
+                Node::Bits(value) => WireNode::Bits(value.clone()),
+                Node::App(op, args) => WireNode::App(
+                    op.clone(),
+                    args.iter().map(|arg| WireTerm(remap[arg])).collect(),
+                ),
+            };
+            remap.insert(term, nodes.len());
             nodes.push((sort, node));
         }
         let ids = |terms: &[Term]| -> Result<Vec<u32>> {
             terms
                 .iter()
-                .map(|t| u32::try_from(remap[&t.0]).map_err(|_| Error("query too large".into())))
+                .map(|t| u32::try_from(remap[t]).map_err(|_| Error("query too large".into())))
                 .collect()
         };
         let wire = WireQuery {
@@ -142,7 +177,7 @@ impl WireQuery {
                 indices: vec![],
             };
             match node {
-                Node::Input(name) => {
+                WireNode::Input(name) => {
                     if name.is_empty()
                         || !name.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_')
                     {
@@ -153,11 +188,11 @@ impl WireQuery {
                     }
                     n.text = name.clone();
                 }
-                Node::Bool(v) if *sort == Sort::Bool => {
+                WireNode::Bool(v) if *sort == Sort::Bool => {
                     n.op = Op::Bool;
                     n.text = v.to_string();
                 }
-                Node::Bits(v)
+                WireNode::Bits(v)
                     if width > 0
                         && v.len() == width as usize
                         && v.bytes().all(|b| b == b'0' || b == b'1') =>
@@ -165,7 +200,7 @@ impl WireQuery {
                     n.op = Op::Bits;
                     n.text = v.clone();
                 }
-                Node::App(name, args) => {
+                WireNode::App(name, args) => {
                     let (op, indices) = operation(name)?;
                     let arity = match op {
                         Op::Not

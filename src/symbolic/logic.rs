@@ -5,7 +5,7 @@ use super::formula::{Formula, Sort, Term};
 use super::{Result, SymbolicError};
 use crate::vir::{BinaryOp, BitVector, UnaryOp, VirType};
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Logic {
     pub(crate) payload: Term,
     pub(crate) special: Term,
@@ -14,16 +14,16 @@ pub struct Logic {
 }
 
 impl Logic {
-    pub fn payload(self) -> Term {
-        self.payload
+    pub fn payload(&self) -> Term {
+        self.payload.clone()
     }
-    pub fn special(self) -> Term {
-        self.special
+    pub fn special(&self) -> Term {
+        self.special.clone()
     }
-    pub fn width(self) -> u32 {
+    pub fn width(&self) -> u32 {
         self.width
     }
-    pub fn signed(self) -> bool {
+    pub fn signed(&self) -> bool {
         self.signed
     }
 }
@@ -89,7 +89,7 @@ impl Formula {
     pub fn logic_z(&mut self, width: u32, signed: bool) -> Logic {
         let ones = self.ones(width);
         Logic {
-            payload: ones,
+            payload: ones.clone(),
             special: ones,
             width,
             signed,
@@ -150,7 +150,7 @@ impl Formula {
 
     /// SV procedural truth, not an equality test against the whole vector's 1.
     pub fn is_true(&mut self, a: Logic) -> Term {
-        let ones = self.known_ones(a);
+        let ones = self.known_ones(a.clone());
         self.nonzero(ones, a.width)
     }
 
@@ -158,7 +158,7 @@ impl Formula {
         let one = self.bits(1, 1);
         let zero = self.bits(1, 0);
         Logic {
-            payload: self.ite(value, one, zero),
+            payload: self.ite(value, one, zero.clone()),
             special: zero,
             width: 1,
             signed: false,
@@ -166,9 +166,9 @@ impl Formula {
     }
 
     fn truth(&mut self, a: Logic) -> Logic {
-        let yes = self.is_true(a);
+        let yes = self.is_true(a.clone());
         let unknown = self.nonzero(a.special, a.width);
-        let no_yes = self.not(yes);
+        let no_yes = self.not(yes.clone());
         let unknown = self.and(no_yes, unknown);
         let result = self.logic_from_bool(yes);
         let mask = self.logic_from_bool(unknown).payload;
@@ -189,7 +189,7 @@ impl Formula {
     pub fn logic_ite(&mut self, guard: Term, a: Logic, b: Logic) -> Logic {
         assert_eq!((a.width, a.signed), (b.width, b.signed));
         Logic {
-            payload: self.ite(guard, a.payload, b.payload),
+            payload: self.ite(guard.clone(), a.payload, b.payload),
             special: self.ite(guard, a.special, b.special),
             ..a
         }
@@ -200,12 +200,12 @@ impl Formula {
     pub fn conditional(&mut self, condition: Logic, a: Logic, b: Logic) -> Logic {
         assert_eq!((a.width, a.signed), (b.width, b.signed));
         let c = self.truth(condition);
-        let yes = self.is_true(c);
-        let dp = self.bv("bvxor", a.payload, b.payload);
-        let unknown = self.bv("bvor", a.special, b.special);
+        let yes = self.is_true(c.clone());
+        let dp = self.bv("bvxor", a.payload.clone(), b.payload.clone());
+        let unknown = self.bv("bvor", a.special.clone(), b.special.clone());
         let special = self.bv("bvor", unknown, dp);
-        let known = self.bv_not(special);
-        let payload = self.bv("bvand", a.payload, known);
+        let known = self.bv_not(special.clone());
+        let payload = self.bv("bvand", a.payload.clone(), known);
         let merge = Logic {
             payload,
             special,
@@ -256,16 +256,16 @@ impl Formula {
     fn bitwise(&mut self, op: BinaryOp, a: Logic, b: Logic) -> Logic {
         // IEEE 1800-2023 11.4.8: either unsigned operand makes the result unsigned.
         let signed = a.signed && b.signed;
-        let a1 = self.known_ones(a);
-        let b1 = self.known_ones(b);
-        let a0 = self.known_zeros(a);
-        let b0 = self.known_zeros(b);
+        let a1 = self.known_ones(a.clone());
+        let b1 = self.known_ones(b.clone());
+        let a0 = self.known_zeros(a.clone());
+        let b0 = self.known_zeros(b.clone());
         let (ones, zeros) = match op {
             BinaryOp::BitAnd => (self.bv("bvand", a1, b1), self.bv("bvor", a0, b0)),
             BinaryOp::BitOr => (self.bv("bvor", a1, b1), self.bv("bvand", a0, b0)),
             _ => {
                 let special = self.bv("bvor", a.special, b.special);
-                let known = self.bv_not(special);
+                let known = self.bv_not(special.clone());
                 let mut payload = self.bv("bvxor", a.payload, b.payload);
                 if op == BinaryOp::BitXnor {
                     payload = self.bv_not(payload);
@@ -279,7 +279,7 @@ impl Formula {
                 };
             }
         };
-        let known = self.bv("bvor", ones, zeros);
+        let known = self.bv("bvor", ones.clone(), zeros);
         Logic {
             payload: ones,
             special: self.bv_not(known),
@@ -298,7 +298,7 @@ impl Formula {
         Ok(match op {
             Plus => a,
             BitwiseNot => {
-                let known = self.bv_not(a.special);
+                let known = self.bv_not(a.special.clone());
                 let not = self.bv_not(a.payload);
                 Logic {
                     payload: self.bv("bvand", not, known),
@@ -310,7 +310,7 @@ impl Formula {
                 self.unary_logic(BitwiseNot, t)?
             }
             Negate => {
-                let known = self.is_known(a);
+                let known = self.is_known(a.clone());
                 let payload = self.app(Sort::Bits(a.width), "bvneg", vec![a.payload]);
                 let value = Logic {
                     payload,
@@ -328,7 +328,7 @@ impl Formula {
                 }
             }
             ReduceAnd | ReduceNand => {
-                let zeros = self.known_zeros(a);
+                let zeros = self.known_zeros(a.clone());
                 let has_zero = self.nonzero(zeros, a.width);
                 let known = self.is_known(a);
                 let one = self.logic_known(1, 1, false);
@@ -343,9 +343,9 @@ impl Formula {
                 }
             }
             ReduceXor | ReduceXnor => {
-                let mut bit = self.extract(a.payload, 0, 0);
+                let mut bit = self.extract(a.payload.clone(), 0, 0);
                 for i in 1..a.width {
-                    let next = self.extract(a.payload, i, i);
+                    let next = self.extract(a.payload.clone(), i, i);
                     bit = self.bv("bvxor", bit, next);
                 }
                 if op == ReduceXnor {
@@ -392,13 +392,13 @@ impl Formula {
             let signed = op == ArithmeticShiftRight && a.signed;
             let p = self.resize(a.payload, width, signed);
             let s = self.resize(a.special, width, signed);
-            let count = self.resize(b.payload, width, false);
+            let count = self.resize(b.payload.clone(), width, false);
             let shift = match op {
                 LogicalShiftLeft | ArithmeticShiftLeft => "bvshl",
                 ArithmeticShiftRight if signed => "bvashr",
                 _ => "bvlshr",
             };
-            let p = self.bv(shift, p, count);
+            let p = self.bv(shift, p, count.clone());
             let s = self.bv(shift, s, count);
             let result = Logic {
                 payload: self.resize(p, a.width, false),
@@ -416,8 +416,8 @@ impl Formula {
         if matches!(op, BitAnd | BitOr | BitXor | BitXnor) {
             return Ok(self.bitwise(op, a, b));
         }
-        let ak = self.is_known(a);
-        let bk = self.is_known(b);
+        let ak = self.is_known(a.clone());
+        let bk = self.is_known(b.clone());
         let known = self.and(ak, bk);
         if matches!(op, CaseEqual | CaseNotEqual) {
             let mut same = self.same_value(a, b);
@@ -427,7 +427,7 @@ impl Formula {
             return Ok(self.logic_from_bool(same));
         }
         if matches!(op, Equal | NotEqual | WildcardEqual | WildcardNotEqual) {
-            let unknowns = self.bv("bvor", a.special, b.special);
+            let unknowns = self.bv("bvor", a.special.clone(), b.special.clone());
             let known_bits = self.bv_not(unknowns);
             let diff = self.bv("bvxor", a.payload, b.payload);
             let diff = self.bv("bvand", diff, known_bits);
@@ -482,7 +482,7 @@ impl Formula {
             }
         };
         let known = if matches!(op, Divide | Modulo) {
-            let nonzero = self.nonzero(b.payload, b.width);
+            let nonzero = self.nonzero(b.payload.clone(), b.width);
             self.and(known, nonzero)
         } else {
             known
