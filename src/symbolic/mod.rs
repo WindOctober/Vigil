@@ -1,4 +1,5 @@
-//! Typed symbolic valuations and declaration initialization, independent of an SMT solver.
+//! Typed symbolic valuations, four-state formulas, and restricted RTL transitions.
+//! Shared formulas are submitted through the native solver portfolio.
 //!
 //! A valuation is not a reachable-state invariant. Declaration initialization is
 //! not reset execution, time-zero settling, or the complete initial-state relation.
@@ -9,6 +10,7 @@ pub mod formula;
 mod initialization;
 pub mod logic;
 mod state;
+pub mod transition;
 mod value;
 
 pub use initialization::{DeclarationInitialization, Initializer, VariableInitialization};

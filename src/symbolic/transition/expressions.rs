@@ -1,0 +1,362 @@
+use super::*;
+
+impl Builder<'_> {
+    pub(super) fn expression(&mut self, id: ExprId, env: &Environment) -> Result<Logic> {
+        let expr = self.design.expression(id);
+        let result = match &expr.kind {
+            ExprKind::Constant(bits) => return self.formula.logic_constant(bits, &expr.ty),
+            ExprKind::Signal(id) => return self.signal(*id, env),
+            ExprKind::Variable(id) => {
+                return env.locals.get(id).cloned().ok_or_else(|| {
+                    unsupported("local read before assignment or unsupported static local storage")
+                });
+            }
+            ExprKind::Unary { op, operand } => {
+                let a = self.expression(*operand, env)?;
+                self.formula.unary_logic(*op, a)?
+            }
+            ExprKind::Binary { op, left, right } => {
+                let a = self.expression(*left, env)?;
+                let b = self.expression(*right, env)?;
+                self.formula.binary_logic(*op, a, b)?
+            }
+            ExprKind::Ternary {
+                condition,
+                when_true,
+                when_false,
+            } => {
+                let c = self.expression(*condition, env)?;
+                let a = self.expression(*when_true, env)?;
+                let b = self.expression(*when_false, env)?;
+                let (width, signed, _) = shape(&expr.ty)?;
+                if a.width != width || b.width != width {
+                    return Err(unsupported("unresolved conditional operand widths"));
+                }
+                let a = Logic { signed, ..a };
+                let b = Logic { signed, ..b };
+                self.formula.conditional(c, a, b)
+            }
+            ExprKind::Cast { kind, value, .. } => {
+                if !matches!(
+                    kind,
+                    ConversionKind::Implicit
+                        | ConversionKind::Explicit
+                        | ConversionKind::Propagated
+                ) {
+                    return Err(unsupported("bitstream conversion requires a packing model"));
+                }
+                let source_ty = &self.design.expression(*value).ty;
+                let mut value = self.expression(*value, env)?;
+                if shape(source_ty)? == shape(&expr.ty)? {
+                    return Ok(value);
+                }
+                if *kind == ConversionKind::Propagated {
+                    value.signed = shape(&expr.ty)?.1;
+                }
+                return self.formula.cast_logic(value, &expr.ty);
+            }
+            ExprKind::Concat(parts) => {
+                let mut parts = parts.iter();
+                let first = parts
+                    .next()
+                    .ok_or_else(|| unsupported("empty concatenation"))?;
+                let mut value = self.expression(*first, env)?;
+                for part in parts {
+                    let part = self.expression(*part, env)?;
+                    value = self.formula.logic_concat(value, part);
+                }
+                value
+            }
+            ExprKind::Replication { count, value } => {
+                let count = self.constant_integer(*count)?;
+                if !(1..=65536).contains(&count) {
+                    return Err(unsupported(
+                        "replication count exceeds symbolic resource limit",
+                    ));
+                }
+                let value = self.expression(*value, env)?;
+                let mut result = value.clone();
+                for _ in 1..count {
+                    result = self.formula.logic_concat(result, value.clone());
+                }
+                result
+            }
+            ExprKind::ElementSelect { value, index } => self.element(*value, *index, env)?,
+            ExprKind::RangeSelect { value, selection } => {
+                let a = self.expression(*value, env)?;
+                let (range, element_width) =
+                    self.packed_dimension(&self.design.expression(*value).ty)?;
+                let left = self.constant_integer(selection.left)?;
+                let right = self.constant_integer(selection.right)?;
+                let (left, right) = match selection.kind {
+                    RangeSelectionKind::Simple => (left, right),
+                    RangeSelectionKind::IndexedUp if right > 0 => {
+                        if range.left >= range.right {
+                            (left + right - 1, left)
+                        } else {
+                            (left, left + right - 1)
+                        }
+                    }
+                    RangeSelectionKind::IndexedDown if right > 0 => {
+                        if range.left >= range.right {
+                            (left, left - right + 1)
+                        } else {
+                            (left - right + 1, left)
+                        }
+                    }
+                    _ => return Err(unsupported("invalid indexed range")),
+                };
+                let high = Self::offset(range, left)
+                    .ok_or_else(|| unsupported("out-of-bounds part select"))?;
+                let low = Self::offset(range, right)
+                    .ok_or_else(|| unsupported("out-of-bounds part select"))?;
+                if high < low {
+                    return Err(unsupported("reversed part select"));
+                }
+                self.formula
+                    .logic_extract(a, (high + 1) * element_width - 1, low * element_width)
+            }
+            ExprKind::IntegralCall { function, argument } => {
+                let a = self.expression(*argument, env)?;
+                match function {
+                    IntegralBuiltin::IsUnknown => {
+                        let known = self.formula.is_known(a);
+                        let unknown = self.formula.not(known);
+                        self.formula.logic_from_bool(unknown)
+                    }
+                    IntegralBuiltin::CountOnes
+                    | IntegralBuiltin::OneHot
+                    | IntegralBuiltin::OneHot0 => {
+                        let width = shape(&expr.ty)?.0.max(32);
+                        let mut count = self.formula.logic_known(width, 0, false);
+                        for i in 0..a.width {
+                            let bit = self.formula.logic_extract(a.clone(), i, i);
+                            let one = self.formula.is_true(bit);
+                            let one = self.formula.logic_from_bool(one);
+                            let one = self.formula.cast_logic(
+                                one,
+                                &VirType::Integral {
+                                    width: BitWidth(width),
+                                    signed: false,
+                                    four_state: false,
+                                },
+                            )?;
+                            count = self.formula.binary_logic(BinaryOp::Add, count, one)?;
+                        }
+                        if *function == IntegralBuiltin::CountOnes {
+                            count
+                        } else {
+                            let one = self.formula.logic_known(width, 1, false);
+                            self.formula.binary_logic(
+                                if *function == IntegralBuiltin::OneHot {
+                                    BinaryOp::Equal
+                                } else {
+                                    BinaryOp::LessEqual
+                                },
+                                count,
+                                one,
+                            )?
+                        }
+                    }
+                    _ => return Err(unsupported("nonconstant $clog2 is not supported")),
+                }
+            }
+            _ => {
+                return Err(unsupported(format!(
+                    "unsupported transition expression {:?}",
+                    expr.kind
+                )));
+            }
+        };
+        let (width, signed, _) = shape(&expr.ty)?;
+        if result.width != width {
+            return Err(unsupported(format!(
+                "resolved expression width mismatch at {id:?}: {} vs {width}",
+                result.width
+            )));
+        }
+        // IEEE 11.3.4: operators on two-state operands can still produce X
+        // (notably division by zero). Only actual conversions / stores coerce it.
+        Ok(Logic { signed, ..result })
+    }
+
+    pub(super) fn constant_integer(&self, id: ExprId) -> Result<i64> {
+        let expr = self.design.expression(id);
+        let (width, signed, _) = shape(&expr.ty)?;
+        if width > 63 {
+            return Err(unsupported("oversized selection/count constant"));
+        }
+        let value = match &expr.kind {
+            ExprKind::Constant(bits) => {
+                if bits.x_mask.iter().chain(&bits.z_mask).any(|&w| w != 0) {
+                    return Err(unsupported("unknown selection/count"));
+                }
+                i128::from(bits.value[0])
+            }
+            ExprKind::Cast { kind, value, .. }
+                if matches!(
+                    kind,
+                    ConversionKind::Implicit
+                        | ConversionKind::Explicit
+                        | ConversionKind::Propagated
+                ) =>
+            {
+                let value_integer = i128::from(self.constant_integer(*value)?);
+                if *kind == ConversionKind::Propagated {
+                    let (source_width, _, _) = shape(&self.design.expression(*value).ty)?;
+                    let raw = value_integer & ((1i128 << source_width) - 1);
+                    if signed && raw & (1i128 << (source_width - 1)) != 0 {
+                        raw - (1i128 << source_width)
+                    } else {
+                        raw
+                    }
+                } else {
+                    value_integer
+                }
+            }
+            ExprKind::Unary { op, operand } => {
+                let a = i128::from(self.constant_integer(*operand)?);
+                match op {
+                    UnaryOp::Plus => a,
+                    UnaryOp::Negate => -a,
+                    UnaryOp::BitwiseNot => !a,
+                    _ => return Err(unsupported("unsupported constant selection unary operator")),
+                }
+            }
+            ExprKind::Binary { op, left, right } => {
+                let a = i128::from(self.constant_integer(*left)?);
+                let b = i128::from(self.constant_integer(*right)?);
+                match op {
+                    BinaryOp::Add => a + b,
+                    BinaryOp::Subtract => a - b,
+                    BinaryOp::Multiply => a * b,
+                    BinaryOp::BitAnd => a & b,
+                    BinaryOp::BitOr => a | b,
+                    BinaryOp::BitXor => a ^ b,
+                    BinaryOp::Divide if b != 0 => a / b,
+                    BinaryOp::Modulo if b != 0 => a % b,
+                    _ => {
+                        return Err(unsupported(
+                            "unsupported constant selection binary operator",
+                        ));
+                    }
+                }
+            }
+            _ => {
+                return Err(unsupported(format!(
+                    "selection/count is not a supported constant at {id:?}"
+                )));
+            }
+        };
+        let value = value & ((1i128 << width) - 1);
+        Ok(if signed && value & (1i128 << (width - 1)) != 0 {
+            (value - (1i128 << width)) as i64
+        } else {
+            value as i64
+        })
+    }
+
+    fn packed_dimension(&self, ty: &VirType) -> Result<(IndexRange, u32)> {
+        match ty {
+            VirType::Integral { width, .. } => Ok((
+                IndexRange {
+                    left: i32::try_from(width.get() - 1)
+                        .map_err(|_| unsupported("oversized packed dimension"))?,
+                    right: 0,
+                },
+                1,
+            )),
+            VirType::PackedArray { element, range, .. } => Ok((*range, shape(element)?.0)),
+            _ => Err(unsupported(
+                "selection requires a packed value or constant array",
+            )),
+        }
+    }
+
+    fn offset(range: IndexRange, index: i64) -> Option<u32> {
+        if index < i64::from(range.left.min(range.right))
+            || index > i64::from(range.left.max(range.right))
+        {
+            return None;
+        }
+        Some(if range.left >= range.right {
+            index - i64::from(range.right)
+        } else {
+            i64::from(range.right) - index
+        } as u32)
+    }
+
+    fn element(&mut self, value: ExprId, index: ExprId, env: &Environment) -> Result<Logic> {
+        let ty = &self.design.expression(value).ty;
+        if let VirType::FixedArray { range, .. } = ty {
+            let ExprKind::ArrayConstant(elements) = &self.design.expression(value).kind else {
+                return Err(unsupported("symbolic unpacked arrays are not implemented"));
+            };
+            let index = self.constant_integer(index)?;
+            if index < i64::from(range.left.min(range.right))
+                || index > i64::from(range.left.max(range.right))
+            {
+                return Err(unsupported("constant array index out of bounds"));
+            }
+            let offset = (index - i64::from(range.left)).unsigned_abs() as usize;
+            return self.expression(elements[offset], env);
+        }
+        let a = self.expression(value, env)?;
+        let (range, element_width) = self.packed_dimension(ty)?;
+        if let Ok(index) = self.constant_integer(index) {
+            return Ok(match Self::offset(range, index) {
+                Some(i) => {
+                    self.formula
+                        .logic_extract(a, (i + 1) * element_width - 1, i * element_width)
+                }
+                None => {
+                    if shape(ty)?.2 {
+                        self.formula.logic_x(element_width, false)
+                    } else {
+                        self.formula.logic_known(element_width, 0, false)
+                    }
+                }
+            });
+        }
+        let i = self.expression(index, env)?;
+        if range.left.abs_diff(range.right) > 4095 {
+            return Err(unsupported(
+                "dynamic selection exceeds symbolic resource limit",
+            ));
+        }
+        let mut result = if shape(ty)?.2 {
+            self.formula.logic_x(element_width, false)
+        } else {
+            self.formula.logic_known(element_width, 0, false)
+        };
+        for index in range.left.min(range.right)..=range.left.max(range.right) {
+            let index128 = i128::from(index);
+            if i.width < 64 {
+                let (min, max) = if i.signed {
+                    (-(1i128 << (i.width - 1)), (1i128 << (i.width - 1)) - 1)
+                } else {
+                    (0, (1i128 << i.width) - 1)
+                };
+                if index128 < min || index128 > max {
+                    continue;
+                }
+            }
+            // Sign extension of negative literal indices above 64 bits is not implicit.
+            if i.width > 64 && index < 0 {
+                return Err(unsupported("wide negative dynamic selection index"));
+            }
+            let expected = self
+                .formula
+                .logic_known(i.width, index as i64 as u64, i.signed);
+            let guard = self.formula.same_value(i.clone(), expected);
+            let offset = Self::offset(range, i64::from(index)).unwrap();
+            let selected = self.formula.logic_extract(
+                a.clone(),
+                (offset + 1) * element_width - 1,
+                offset * element_width,
+            );
+            result = self.formula.logic_ite(guard, selected, result);
+        }
+        Ok(result)
+    }
+}
