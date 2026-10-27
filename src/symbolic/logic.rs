@@ -254,6 +254,8 @@ impl Formula {
     }
 
     fn bitwise(&mut self, op: BinaryOp, a: Logic, b: Logic) -> Logic {
+        // IEEE 1800-2023 11.4.8: either unsigned operand makes the result unsigned.
+        let signed = a.signed && b.signed;
         let a1 = self.known_ones(a);
         let b1 = self.known_ones(b);
         let a0 = self.known_zeros(a);
@@ -272,6 +274,7 @@ impl Formula {
                 return Logic {
                     payload,
                     special,
+                    signed,
                     ..a
                 };
             }
@@ -280,6 +283,7 @@ impl Formula {
         Logic {
             payload: ones,
             special: self.bv_not(known),
+            signed,
             ..a
         }
     }
@@ -486,6 +490,8 @@ impl Formula {
         let value = Logic {
             payload: self.bv(smt, a.payload, b.payload),
             special: self.bits(a.width, 0),
+            // Preserve the result type as well as the operator choice (11.8.1).
+            signed,
             ..a
         };
         Ok(self.unknown_unless(known, value))
