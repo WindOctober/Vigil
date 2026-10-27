@@ -5,6 +5,7 @@
 //! Rust equality compares representations and symbol identities; it does not
 //! implement SystemVerilog equality or discharge a solver equality constraint.
 
+pub mod formula;
 mod initialization;
 mod state;
 mod value;

@@ -26,6 +26,7 @@
 !.env.example
 /.envrc
 /.envrc.local
+/.envs/
 
 # Generated verification outputs
 /artifacts/

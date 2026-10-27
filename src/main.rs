@@ -104,6 +104,17 @@ fn run(cli: Cli) -> Result<ExitCode, String> {
 }
 
 fn main() -> ExitCode {
+    let args: Vec<_> = std::env::args_os().collect();
+    if args.get(1).is_some_and(|a| a == "--solver-worker") {
+        return match args
+            .get(2)
+            .and_then(|s| s.to_str())
+            .map(vigil::solver::Backend::from_name)
+        {
+            Some(Ok(backend)) if args.len() == 3 => vigil::solver::worker_main(backend),
+            _ => ExitCode::FAILURE,
+        };
+    }
     match run(Cli::parse()) {
         Ok(status) => status,
         Err(error) => {

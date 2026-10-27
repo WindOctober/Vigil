@@ -92,4 +92,43 @@ fn main() {
     );
     println!("cargo:rerun-if-changed=src/ffi.rs");
     println!("cargo:rerun-if-changed=cpp");
+    build_solvers(&manifest);
+}
+
+fn build_solvers(manifest: &Path) {
+    let root = env::var_os("VIGIL_SOLVER_ROOT")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| manifest.join(".envs/solvers"));
+    let bitwuzla = root.join("bitwuzla-0.9.1/install");
+    let cvc5 = root.join("cvc5-1.4.2/cvc5-Linux-x86_64-shared");
+    let z3 = root.join("z3-5.3.2/z3");
+    for sdk in [&bitwuzla, &cvc5, &z3] {
+        assert!(
+            sdk.join("include").is_dir(),
+            "missing native solver SDK {}; run bash scripts/install-solvers.sh",
+            sdk.display()
+        );
+        println!("cargo:rerun-if-changed={}", sdk.join("include").display());
+        println!("cargo:rerun-if-changed={}", sdk.join("lib").display());
+    }
+    cxx_build::bridge("src/solver/native.rs")
+        .file("cpp/solver_facade.cpp")
+        .include("cpp")
+        .include(bitwuzla.join("include"))
+        .include(cvc5.join("include"))
+        .include(z3.join("include"))
+        .std("c++20")
+        .flag_if_supported("-Wall")
+        .flag_if_supported("-Wextra")
+        .compile("vigil-native-solvers");
+    for sdk in [&bitwuzla, &cvc5, &z3] {
+        let lib = sdk.join("lib");
+        println!("cargo:rustc-link-search=native={}", lib.display());
+        println!("cargo:rustc-link-arg=-Wl,-rpath,{}", lib.display());
+    }
+    for lib in ["bitwuzla", "cvc5", "z3"] {
+        println!("cargo:rustc-link-lib=dylib={lib}");
+    }
+    println!("cargo:rerun-if-env-changed=VIGIL_SOLVER_ROOT");
+    println!("cargo:rerun-if-changed=src/solver/native.rs");
 }
