@@ -24,3 +24,6 @@ The solver installer targets Linux x86_64 and installs pinned native
 Bitwuzla 0.9.1, cvc5 1.4.2, and Z3 5.3.2 SDKs under the ignored `.envs/solvers`.
 It requires curl, unzip, Meson/Ninja, pkg-config, and GMP/MPFR development libraries.
 Meson/Ninja are used only by upstream Bitwuzla; Slang continues to use Make.
+Linux executables prioritize the build-time SDK paths and their bundled runtime
+dependencies; no solver `LD_LIBRARY_PATH` configuration is required. Keep these
+SDK installations in place, or rebuild after relocating them.

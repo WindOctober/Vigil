@@ -98,7 +98,9 @@ fn main() {
 fn build_solvers(manifest: &Path) {
     let root = env::var_os("VIGIL_SOLVER_ROOT")
         .map(PathBuf::from)
-        .unwrap_or_else(|| manifest.join(".envs/solvers"));
+        .unwrap_or_else(|| manifest.join(".envs/solvers"))
+        .canonicalize()
+        .expect("run bash scripts/install-solvers.sh or set VIGIL_SOLVER_ROOT");
     let bitwuzla = root.join("bitwuzla-0.9.1/install");
     let cvc5 = root.join("cvc5-1.4.2/cvc5-Linux-x86_64-shared");
     let z3 = root.join("z3-5.3.2/z3");
@@ -129,6 +131,24 @@ fn build_solvers(manifest: &Path) {
     for lib in ["bitwuzla", "cvc5", "z3"] {
         println!("cargo:rustc-link-lib=dylib={lib}");
     }
+    // Linux DT_RPATH precedes LD_LIBRARY_PATH. SDK DSOs have their own RUNPATH,
+    // so also make their bundled dependencies direct executable dependencies:
+    // otherwise those indirect lookups could still select an incompatible SDK.
+    println!("cargo:rustc-link-arg=-Wl,--disable-new-dtags");
+    println!("cargo:rustc-link-arg=-Wl,--push-state,--no-as-needed");
+    for (sdk, libraries) in [
+        (&bitwuzla, &["bitwuzlabb", "bitwuzlabv", "bitwuzlals"][..]),
+        (&cvc5, &["poly", "polyxx", "gmp", "mpfr"][..]),
+    ] {
+        for library in libraries {
+            assert!(
+                sdk.join(format!("lib/lib{library}.so")).is_file(),
+                "missing solver runtime dependency {library}"
+            );
+            println!("cargo:rustc-link-arg=-l{library}");
+        }
+    }
+    println!("cargo:rustc-link-arg=-Wl,--pop-state");
     println!("cargo:rerun-if-env-changed=VIGIL_SOLVER_ROOT");
     println!("cargo:rerun-if-changed=src/solver/native.rs");
 }
