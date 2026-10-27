@@ -1,11 +1,14 @@
 #include "slang_model.h"
 #include "slang/ast/ASTVisitor.h"
 #include "slang/ast/Compilation.h"
+#include "slang/ast/symbols/BlockSymbols.h"
+#include "slang/ast/symbols/SubroutineSymbols.h"
 #include "slang/diagnostics/DiagnosticEngine.h"
 #include "slang/syntax/AllSyntax.h"
 #include <algorithm>
 #include <map>
 #include <stdexcept>
+#include <set>
 
 namespace vigil::frontend {
 using namespace slang;
@@ -59,10 +62,55 @@ bool flagAttribute(const Attributes &attrs, const char *name) {
 }
 
 // Validate before lowering / constant folding, including unevaluated branches.
-// User functions are deliberately excluded until purity can be established.
+// Model helpers are automatic, input-only return trees. Their bodies are checked
+// even when a call or an enclosing branch can be constant folded.
 struct StateExpressionVisitor
     : ASTVisitor<StateExpressionVisitor, VisitFlags::AllGood> {
+  const std::set<const SubroutineSymbol *> &helpers;
+  std::set<const SubroutineSymbol *> &active;
+  const SubroutineSymbol *current = nullptr;
+
+  StateExpressionVisitor(const std::set<const SubroutineSymbol *> &helpers,
+                         std::set<const SubroutineSymbol *> &active,
+                         const SubroutineSymbol *current = nullptr)
+      : helpers(helpers), active(active), current(current) {}
+
+  void function(const SubroutineSymbol &fn) {
+    if (!helpers.contains(&fn))
+      throw std::runtime_error("state expressions may call only model helper functions");
+    if (!active.insert(&fn).second || active.size() > 32)
+      throw std::runtime_error("recursive or excessively nested model helper call");
+    if (fn.subroutineKind != SubroutineKind::Function ||
+        fn.defaultLifetime != VariableLifetime::Automatic ||
+        !fn.getReturnType().isIntegral())
+      throw std::runtime_error("model helpers require automatic integral functions");
+    for (auto *arg : fn.getArguments()) {
+      if (arg->direction != ArgumentDirection::In || !arg->getType().isIntegral() ||
+          arg->getInitializer())
+        throw std::runtime_error("model helpers require integral input arguments without defaults");
+    }
+    const auto &body = fn.getBody();
+    if (body.bad())
+      throw std::runtime_error("invalid model helper body");
+    StateExpressionVisitor visitor(helpers, active, &fn);
+    body.visit(visitor);
+    active.erase(&fn);
+  }
+
   template <typename T> void handle(const T &expr) {
+    if constexpr (std::is_base_of_v<Statement, T>) {
+      switch (expr.kind) {
+      case StatementKind::List:
+      case StatementKind::Block:
+      case StatementKind::Empty:
+      case StatementKind::Return:
+      case StatementKind::Conditional:
+      case StatementKind::Case:
+        break;
+      default:
+        throw std::runtime_error("model helpers permit only return, if/else, and case statements");
+      }
+    }
     if constexpr (std::is_base_of_v<Expression, T>) {
       switch (expr.kind) {
       case ExpressionKind::IntegerLiteral:
@@ -82,6 +130,11 @@ struct StateExpressionVisitor
         throw std::runtime_error("unsupported state expression: " +
                                  std::string(toString(expr.kind)));
       }
+      if constexpr (std::is_same_v<T, NamedValueExpression>) {
+        if (current && (expr.symbol.kind != SymbolKind::FormalArgument ||
+                        expr.symbol.getParentScope() != current))
+          throw std::runtime_error("model helper state dependencies must be passed as arguments");
+      }
       if constexpr (std::is_same_v<T, UnaryExpression>) {
         if (expr.op == UnaryOperator::Preincrement ||
             expr.op == UnaryOperator::Predecrement ||
@@ -91,9 +144,10 @@ struct StateExpressionVisitor
       }
       if constexpr (std::is_same_v<T, CallExpression>) {
         auto name = expr.getSubroutineName();
-        if (!expr.isSystemCall() ||
-            (name != "$isunknown" && name != "$countones" &&
-             name != "$onehot" && name != "$onehot0" && name != "$clog2"))
+        if (!expr.isSystemCall()) {
+          function(*std::get<const SubroutineSymbol *>(expr.subroutine));
+        } else if (name != "$isunknown" && name != "$countones" &&
+             name != "$onehot" && name != "$onehot0" && name != "$clog2")
           throw std::runtime_error("unsupported state-expression call: " +
                                    std::string(name));
       }
@@ -159,8 +213,39 @@ ParsedModel parseModel(Compilation &compilation, SourceManager &sources,
   if (!result.scope)
     throw std::runtime_error("vig_scope must select an elaborated instance "
                              "(required with multiple tops)");
-  ASTContext context(*result.scope, LookupLocation::max);
+  // This scope is not a member of the RTL instance: helpers cannot add hardware
+  // or change the original instance's lookup / elaboration.
+  auto &helperScope = *compilation.emplace<StatementBlockSymbol>(
+      compilation, "", module.header->name.location(),
+      StatementBlockKind::Sequential, VariableLifetime::Static);
+  // LookupLocation::after adds one to the symbol index when walking outward.
+  helperScope.setTemporaryParent(*result.scope, SymbolIndex(UINT32_MAX - 1));
   for (auto *member : module.members) {
+    if (member->kind == SyntaxKind::FunctionDeclaration) {
+      attributes(*member, {});
+      helperScope.addMembers(*member);
+    } else if (member->kind != SyntaxKind::PropertyDeclaration) {
+      throw std::runtime_error("model members must be annotated property declarations or pure automatic functions");
+    }
+  }
+  std::set<const SubroutineSymbol *> helpers;
+  std::set<std::string_view> helperNames;
+  for (auto &member : helperScope.members()) {
+    if (member.kind != SymbolKind::Subroutine ||
+        !helperNames.insert(member.name).second || result.scope->find(member.name))
+      throw std::runtime_error("duplicate model helper or collision with an RTL declaration");
+    auto &fn = member.as<SubroutineSymbol>();
+    helpers.insert(&fn);
+    result.functions.push_back(&fn);
+  }
+  std::set<const SubroutineSymbol *> active;
+  StateExpressionVisitor validator(helpers, active);
+  for (auto *fn : result.functions)
+    validator.function(*fn);
+  ASTContext context(helperScope, LookupLocation::max);
+  for (auto *member : module.members) {
+    if (member->kind == SyntaxKind::FunctionDeclaration)
+      continue;
     if (member->kind != SyntaxKind::PropertyDeclaration)
       throw std::runtime_error(
           "model members must be annotated property declarations");
@@ -173,6 +258,8 @@ ParsedModel parseModel(Compilation &compilation, SourceManager &sources,
                                    "vig_initial_assume", "vig_require"});
     ModelEntry entry;
     entry.name = prop.name.valueText();
+    if (helperNames.contains(entry.name))
+      throw std::runtime_error("model property collides with a helper name");
     for (auto role : {"vig_node", "vig_edge", "vig_assume",
                       "vig_initial_assume", "vig_require"}) {
       if (props.contains(role)) {
@@ -219,7 +306,7 @@ ParsedModel parseModel(Compilation &compilation, SourceManager &sources,
         throw std::runtime_error("model configuration requirement failed: " +
                                  entry.name);
     } else {
-      StateExpressionVisitor visitor;
+      StateExpressionVisitor visitor(helpers, active);
       simple.expr.visit(visitor);
     }
     if (!simple.expr.type->isIntegral() || simple.expr.type->getBitWidth() != 1)

@@ -8,6 +8,20 @@ impl Lowerer {
             .scopes
             .get(&model.scope)
             .ok_or_else(|| FrontendError("model scope was not lowered".into()))?;
+        // Model helpers are declarations in a separate non-hardware scope.
+        if !model.functions.is_empty() {
+            let helper_scope =
+                self.design
+                    .add_scope(ScopeId::ROOT, ScopeKind::Block, "$model_helpers");
+            for &raw in &model.functions {
+                self.declare(raw, helper_scope, true)?;
+                let Binding::Function(id) = self.binding(raw)? else {
+                    return Err(FrontendError("model helper is not a function".into()));
+                };
+                self.design.mark_model_function(id);
+            }
+            self.fill()?;
+        }
         let mut graph = Graph {
             name: model.name,
             scope,

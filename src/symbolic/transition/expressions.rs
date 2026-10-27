@@ -11,6 +11,12 @@ impl Builder<'_> {
                     unsupported("local read before assignment or unsupported static local storage")
                 });
             }
+            ExprKind::Call {
+                function,
+                arguments,
+            } => {
+                return self.function_call(*function, arguments, env);
+            }
             ExprKind::Unary { op, operand } => {
                 let a = self.expression(*operand, env)?;
                 self.formula.unary_logic(*op, a)?

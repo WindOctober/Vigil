@@ -10,6 +10,7 @@ use crate::vir::*;
 mod edges;
 mod execution;
 mod expressions;
+mod functions;
 pub use edges::{TransitionEdge, TransitionId};
 
 #[derive(Clone, Debug)]
@@ -103,6 +104,7 @@ struct Builder<'a> {
     process_writes: BTreeMap<ProcessId, BTreeSet<SignalId>>,
     clocked: Vec<(ProcessId, TimingId, StatementId)>,
     event_inputs: BTreeSet<SignalId>,
+    function_stack: BTreeSet<FunctionId>,
 }
 
 fn unsupported(message: impl Into<String>) -> SymbolicError {
@@ -128,6 +130,7 @@ impl<'a> Builder<'a> {
             process_writes: BTreeMap::new(),
             clocked: Vec::new(),
             event_inputs: BTreeSet::new(),
+            function_stack: BTreeSet::new(),
         };
         for port in &design.instances()[0].ports {
             if port.connection.is_some() {

@@ -201,6 +201,8 @@ AstModel SlangSession::model() {
     throw std::runtime_error("no valid abstraction model in this session");
   const auto &model = *impl->model;
   AstModel result{};
+  for (auto *fn : model.functions)
+    result.functions.push_back(impl->symbols.add(fn));
   result.name = text(model.name);
   result.target = text(model.target);
   result.clock_progress = model.clockProgress;

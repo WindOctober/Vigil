@@ -7,6 +7,7 @@ namespace slang::ast {
 class Compilation;
 class InstanceBodySymbol;
 class Expression;
+class SubroutineSymbol;
 } // namespace slang::ast
 
 namespace vigil::frontend {
@@ -28,6 +29,7 @@ struct ParsedModel {
   bool clockProgress = false;
   const slang::ast::InstanceBodySymbol *scope = nullptr;
   std::vector<ModelEntry> entries;
+  std::vector<const slang::ast::SubroutineSymbol *> functions;
 };
 
 ParsedModel parseModel(slang::ast::Compilation &, slang::SourceManager &,

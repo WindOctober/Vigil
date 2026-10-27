@@ -48,11 +48,19 @@ expressions. Only `1` establishes truth; X/Z do not. Supported forms include
 integral operations, selections, concatenation, replication, casts, and
 `$isunknown`, `$countones`, `$onehot`, `$onehot0`, and `$clog2`.
 
-Temporal operators, clocking, `disable iff`, sampled values, user function calls,
+Temporal operators, clocking, `disable iff`, sampled values, RTL function calls,
 assignments, property references, arguments, and local variables are rejected in
-these bodies. The wrapper accepts no ports, parameters, imports, or other members.
+these bodies. The wrapper accepts no ports, parameters, or imports.
 RTL macros are not inherited; use elaborated parameters. Existing
 [RTL lowering restrictions](slang-lowering.md) still apply.
+
+Model-local `function automatic` declarations may supply pure helpers. Functions
+take integral `input` arguments without defaults and return integral values through
+`return`, complete `if/else`, or ordinary `case` with a `default`. Nested helper
+calls are supported; recursion, local storage, assignments, timing, wildcard cases,
+and implicit reads of RTL state are not. Pass all state dependencies as arguments.
+Helpers live outside the RTL instance and cannot shadow its declarations. Their
+bodies are checked even when unused or called with constant arguments.
 
 The target retains its original SVA semantics. Assumptions and clock progress are
 explicit proof premises, not established facts. RTL supplies state updates; edge

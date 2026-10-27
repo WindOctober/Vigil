@@ -33,6 +33,7 @@ pub(crate) mod bridge {
         source: AstSource,
     }
     struct AstModel {
+        functions: Vec<u32>,
         name: String,
         target: String,
         clock_progress: bool,

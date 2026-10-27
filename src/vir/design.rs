@@ -14,6 +14,7 @@ pub struct Design {
     modules: Vec<ModuleDefinition>,
     instances: Vec<ModuleInstance>,
     functions: Vec<Function>,
+    model_functions: Vec<FunctionId>,
     variables: Vec<Variable>,
     signals: Vec<Signal>,
     pub timings: Vec<TimingControl>,
@@ -41,6 +42,7 @@ impl Design {
             modules: Vec::new(),
             instances: Vec::new(),
             functions: Vec::new(),
+            model_functions: Vec::new(),
             variables: Vec::new(),
             signals: Vec::new(),
             timings: Vec::new(),
@@ -349,6 +351,12 @@ impl Design {
     }
     pub fn functions(&self) -> &[Function] {
         &self.functions
+    }
+    pub(crate) fn mark_model_function(&mut self, id: FunctionId) {
+        self.model_functions.push(id);
+    }
+    pub(crate) fn is_model_function(&self, id: FunctionId) -> bool {
+        self.model_functions.contains(&id)
     }
     pub fn variables(&self) -> &[Variable] {
         &self.variables
