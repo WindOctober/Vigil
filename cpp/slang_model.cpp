@@ -86,7 +86,7 @@ struct StateExpressionVisitor
       throw std::runtime_error("model helpers require automatic integral functions");
     for (auto *arg : fn.getArguments()) {
       if (arg->direction != ArgumentDirection::In || !arg->getType().isIntegral() ||
-          arg->getInitializer())
+          arg->getDefaultValue())
         throw std::runtime_error("model helpers require integral input arguments without defaults");
     }
     const auto &body = fn.getBody();

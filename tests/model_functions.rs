@@ -185,6 +185,24 @@ fn model_helpers_cannot_have_side_effects_recursion_or_hidden_state_dependencies
 }
 
 #[test]
+fn model_helpers_reject_default_arguments_even_when_unused_or_overridden() {
+    for default in ["q", "2'd1"] {
+        let helper = format!(
+            "function automatic logic [1:0] f(input logic [1:0] a = {default}); return a; endfunction"
+        );
+        for expression in ["f()", "f(2'd2)", "8'd1"] {
+            let error = load(&helper, expression)
+                .err()
+                .expect("default arguments must be rejected during model loading");
+            assert!(
+                error.to_string().contains("without defaults"),
+                "unexpected rejection for default={default}, expression={expression}: {error}"
+            );
+        }
+    }
+}
+
+#[test]
 fn partial_returns_and_wildcard_cases_fail_closed_in_symbolic_execution() {
     for body in [
         "if (a) return 8'd1;",
