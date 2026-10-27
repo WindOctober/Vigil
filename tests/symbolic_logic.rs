@@ -1,0 +1,156 @@
+use vigil::solver::{Backend, Config, Portfolio, Query, Status};
+use vigil::symbolic::formula::{Formula, Term};
+use vigil::vir::*;
+
+#[test]
+fn four_state_conversions_selections_and_equality_remain_distinct() {
+    let mut f = Formula::default();
+    let ty = VirType::Integral {
+        width: BitWidth(4),
+        signed: false,
+        four_state: true,
+    };
+    // 4'b1xz0; the VIR and symbolic encodings must agree bit for bit.
+    let constant = BitVector {
+        width: BitWidth(4),
+        value: vec![8],
+        x_mask: vec![4],
+        z_mask: vec![2],
+    };
+    let value = f.logic_constant(&constant, &ty).unwrap();
+    let expected_payload = f.bits(4, 10);
+    let expected_special = f.bits(4, 6);
+    let mut checks = vec![
+        f.eq(value.payload(), expected_payload),
+        f.eq(value.special(), expected_special),
+        f.is_true(value),
+    ];
+    let two_state = VirType::Integral {
+        width: BitWidth(8),
+        signed: false,
+        four_state: false,
+    };
+    let cast = f.cast_logic(value, &two_state).unwrap();
+    let eight = f.logic_known(8, 8, false);
+    checks.push(f.same_value(cast, eight));
+    let high = f.logic_extract(value, 3, 2);
+    let low = f.logic_extract(value, 1, 0);
+    let joined = f.logic_concat(high, low);
+    checks.push(f.same_value(joined, value));
+    let signed = f.logic_known(4, 8, true);
+    let extended = f.cast_logic(signed, &two_state).unwrap();
+    let expected = f.logic_known(8, 248, false);
+    checks.push(f.same_value(extended, expected));
+    let z = f.logic_z(1, false);
+    let x = f.logic_x(1, false);
+    let one = f.logic_known(1, 1, false);
+    let zero = f.logic_known(1, 0, false);
+    for (op, left, right, expected) in [
+        (BinaryOp::Equal, z, z, x),
+        (BinaryOp::CaseEqual, z, z, one),
+        (BinaryOp::CaseEqual, z, x, zero),
+        (BinaryOp::WildcardEqual, zero, z, one),
+        (BinaryOp::WildcardEqual, z, zero, x),
+    ] {
+        let actual = f.binary_logic(op, left, right).unwrap();
+        checks.push(f.same_value(actual, expected));
+    }
+    let mut correct = f.boolean(true);
+    for check in checks {
+        correct = f.and(correct, check);
+    }
+    prove(&f, &[], correct);
+}
+
+fn prove(f: &Formula, premises: &[Term], conclusion: Term) {
+    let mut f = f.clone();
+    let negated = f.not(conclusion);
+    let mut counterexample = premises.to_vec();
+    counterexample.push(negated);
+    for backend in Backend::ALL {
+        let mut config = Config::new(env!("CARGO_BIN_EXE_vigil"));
+        config.backends = vec![backend];
+        let portfolio = Portfolio::new(config).unwrap();
+        // Non-vacuity is checked independently on every backend.
+        for (assertions, expected) in [
+            (premises, Status::Sat),
+            (counterexample.as_slice(), Status::Unsat),
+        ] {
+            let answer = portfolio
+                .check(&Query::new(&f, assertions, &[]).unwrap())
+                .unwrap();
+            assert_eq!(answer.status, expected, "{backend:?}: {answer:?}");
+        }
+    }
+}
+
+#[test]
+fn four_state_truth_tables_and_unknown_conditional_merge() {
+    let mut f = Formula::default();
+    let values = [
+        f.logic_known(1, 0, false),
+        f.logic_known(1, 1, false),
+        f.logic_x(1, false),
+        f.logic_z(1, false),
+    ];
+    let mut correct = f.boolean(true);
+    let and = [[0, 0, 0, 0], [0, 1, 2, 2], [0, 2, 2, 2], [0, 2, 2, 2]];
+    let or = [[0, 1, 2, 2], [1, 1, 1, 1], [2, 1, 2, 2], [2, 1, 2, 2]];
+    for (i, &a) in values.iter().enumerate() {
+        let truth = f.is_true(a);
+        let expected = f.boolean(i == 1);
+        let eq = f.eq(truth, expected);
+        correct = f.and(correct, eq);
+        for (j, &b) in values.iter().enumerate() {
+            for (op, expected) in [
+                (BinaryOp::BitAnd, and[i][j]),
+                (BinaryOp::BitOr, or[i][j]),
+                (BinaryOp::BitXor, if i > 1 || j > 1 { 2 } else { i ^ j }),
+            ] {
+                let actual = f.binary_logic(op, a, b).unwrap();
+                let eq = f.same_value(actual, values[expected]);
+                correct = f.and(correct, eq);
+            }
+            for c in values {
+                let actual = f.conditional(c, a, b);
+                let expected = if c == values[0] {
+                    b
+                } else if c == values[1] || (i == j && i < 2) {
+                    a
+                } else {
+                    values[2]
+                };
+                let eq = f.same_value(actual, expected);
+                correct = f.and(correct, eq);
+            }
+            let case = f.binary_logic(BinaryOp::CaseEqual, a, b).unwrap();
+            let eq = f.same_value(case, values[usize::from(i == j)]);
+            correct = f.and(correct, eq);
+        }
+    }
+    prove(&f, &[], correct);
+}
+
+#[test]
+fn symbolic_four_state_identities_and_wide_shift_counts() {
+    let mut f = Formula::default();
+    let a = f.logic_input("a", 8, false, true);
+    let zero = f.logic_known(8, 0, false);
+    let ones = f.logic_known(8, 255, false);
+    let and = f.binary_logic(BinaryOp::BitAnd, a, zero).unwrap();
+    let or = f.binary_logic(BinaryOp::BitOr, a, ones).unwrap();
+    let eq1 = f.same_value(and, zero);
+    let eq2 = f.same_value(or, ones);
+    let identity = f.and(eq1, eq2);
+    prove(&f, &[], identity);
+    let shift = f.logic_known(32, 256, false);
+    let shifted = f
+        .binary_logic(BinaryOp::LogicalShiftRight, a, shift)
+        .unwrap();
+    let eq = f.same_value(shifted, zero);
+    prove(&f, &[], eq);
+    let x = f.logic_x(8, false);
+    let div = f.binary_logic(BinaryOp::Divide, a, zero).unwrap();
+    let eq = f.same_value(div, x);
+    prove(&f, &[], eq);
+}

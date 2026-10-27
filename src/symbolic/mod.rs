@@ -7,6 +7,7 @@
 
 pub mod formula;
 mod initialization;
+pub mod logic;
 mod state;
 mod value;
 
