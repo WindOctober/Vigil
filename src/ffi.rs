@@ -24,6 +24,7 @@ pub(crate) mod bridge {
         end: u32,
     }
     struct AstModelEntry {
+        region: String,
         name: String,
         from: String,
         to: String,

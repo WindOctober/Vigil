@@ -255,13 +255,13 @@ ParsedModel parseModel(Compilation &compilation, SourceManager &sources,
           "model properties cannot declare arguments or local variables");
     auto props = attributes(prop, {"vig_node", "vig_initial", "vig_edge",
                                    "vig_from", "vig_to", "vig_assume",
-                                   "vig_initial_assume", "vig_require", "vig_transitions"});
+                                   "vig_initial_assume", "vig_require", "vig_transitions", "vig_rank", "vig_region"});
     ModelEntry entry;
     entry.name = prop.name.valueText();
     if (helperNames.contains(entry.name))
       throw std::runtime_error("model property collides with a helper name");
     for (auto role : {"vig_node", "vig_edge", "vig_assume",
-                      "vig_initial_assume", "vig_require"}) {
+                      "vig_initial_assume", "vig_require", "vig_rank"}) {
       if (props.contains(role)) {
         if (!flagAttribute(props, role) || !entry.role.empty())
           throw std::runtime_error(
@@ -272,6 +272,11 @@ ParsedModel parseModel(Compilation &compilation, SourceManager &sources,
     if (entry.role.empty())
       throw std::runtime_error(
           "each model property must select exactly one active role");
+    if (entry.role == "vig_rank") {
+      entry.region = stringAttribute(props, "vig_region");
+    } else if (props.contains("vig_region")) {
+      throw std::runtime_error("only rank properties may bind a region");
+    }
     if (entry.role == "vig_node") {
       if (props.contains("vig_from") || props.contains("vig_to") ||
           props.contains("vig_edge") || props.contains("vig_transitions"))
@@ -311,7 +316,12 @@ ParsedModel parseModel(Compilation &compilation, SourceManager &sources,
       StateExpressionVisitor visitor(helpers, active);
       simple.expr.visit(visitor);
     }
-    if (!simple.expr.type->isIntegral() || simple.expr.type->getBitWidth() != 1)
+    if (entry.role == "vig_rank") {
+      // SVA permits integral expressions here. Preserve the numeric AST operand,
+      // not the property's truth value; no assert directive is synthesized.
+      if (!simple.expr.type->isIntegral() || simple.expr.type->isSigned())
+        throw std::runtime_error("rank properties require an unsigned integral expression");
+    } else if (!simple.expr.type->isIntegral() || simple.expr.type->getBitWidth() != 1)
       throw std::runtime_error("model property " + entry.name +
                                " must have a one-bit integral result");
     entry.expression = &simple.expr;

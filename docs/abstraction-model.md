@@ -34,6 +34,8 @@ This fragment illustrates syntax, not a complete certificate.
 | `vig_assume` | Property body is a premise throughout execution, including between clock events. |
 | `vig_initial_assume` | Property body is a premise only at the initial proof boundary. |
 | `vig_transitions` | Comma-separated concrete transition IDs, such as `"T0"` or `"T0,T1"`; omitted or `"*"` selects all, `"none"` selects none. |
+| `vig_rank` | Property body supplies a pure unsigned integral ranking expression, retaining its full bit width. |
+| `vig_region` | Required for a rank: comma-separated names of the candidate region nodes. |
 | `vig_require` | Property body must evaluate to constant one-bit `1` during loading. |
 
 Each property selects exactly one active role. Role flags are bare or `= 1`;
@@ -64,6 +66,13 @@ assignments, property references, arguments, and local variables are rejected in
 these bodies. The wrapper accepts no ports, parameters, or imports.
 RTL macros are not inherited; use elaborated parameters. Existing
 [RTL lowering restrictions](slang-lowering.md) still apply.
+
+Rank properties are unasserted numeric certificate declarations, not Boolean
+assumptions. Slang retains the full integral operand, including X/Z bits; loading
+does not establish that its value is known or decreasing. Region names must resolve
+without duplicates. Complete goal-avoiding SCC coverage and descent are separate
+liveness proof obligations. A rank cannot carry edge attributes or filter concrete
+transitions.
 
 Model-local `function automatic` declarations may supply pure helpers. Functions
 take integral `input` arguments without defaults and return integral values through

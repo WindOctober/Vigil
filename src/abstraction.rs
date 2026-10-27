@@ -94,9 +94,23 @@ pub struct Graph {
     pub(crate) edges: Vec<Edge>,
     pub(crate) outgoing: Vec<Vec<usize>>,
     pub(crate) contract: Contract,
+    pub(crate) ranks: Vec<RankCertificate>,
+}
+
+/// A numeric state expression bound to a complete goal-avoiding SCC.
+/// This is an untrusted progress certificate, never an environmental premise.
+#[derive(Clone, Debug)]
+pub struct RankCertificate {
+    pub name: String,
+    pub expression: ExprId,
+    pub region: Vec<NodeId>,
+    pub source: Option<SourceSpan>,
 }
 
 impl Graph {
+    pub fn ranks(&self) -> &[RankCertificate] {
+        &self.ranks
+    }
     pub fn contract(&self) -> &Contract {
         &self.contract
     }

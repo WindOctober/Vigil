@@ -1,5 +1,7 @@
 use super::*;
-use crate::abstraction::{Condition, Contract, Edge, Graph, Node, NodeId, TransitionSelection};
+use crate::abstraction::{
+    Condition, Contract, Edge, Graph, Node, NodeId, RankCertificate, TransitionSelection,
+};
 
 impl Lowerer {
     pub(super) fn abstraction(&mut self) -> Result<Graph> {
@@ -29,6 +31,7 @@ impl Lowerer {
             edges: Vec::new(),
             outgoing: Vec::new(),
             contract: Contract::default(),
+            ranks: Vec::new(),
         };
         if !model.target.is_empty() {
             let candidates: Vec<_> = self
@@ -94,7 +97,7 @@ impl Lowerer {
                     source: self.source(&entry.source),
                 });
                 graph.outgoing.push(Vec::new());
-            } else if entry.role != "vig_edge" {
+            } else if entry.role != "vig_edge" && entry.role != "vig_rank" {
                 let condition = Condition {
                     name: entry.name.clone(),
                     expression: self.expression(
@@ -116,6 +119,28 @@ impl Lowerer {
             return Err(FrontendError(
                 "model requires at least one initial node".into(),
             ));
+        }
+        for entry in model.entries.iter().filter(|e| e.role == "vig_rank") {
+            let mut region = Vec::new();
+            for name in entry.region.split(',').map(str::trim) {
+                let id = nodes.get(name).copied().ok_or_else(|| {
+                    FrontendError(format!(
+                        "rank {} references unknown region node {name}",
+                        entry.name
+                    ))
+                })?;
+                if region.contains(&id) {
+                    return Err(FrontendError(format!("duplicate rank region node: {name}")));
+                }
+                region.push(id);
+            }
+            region.sort_by_key(|id| id.0);
+            graph.ranks.push(RankCertificate {
+                name: entry.name.clone(),
+                expression: self.expression(entry.expr, scope, ExprContext::ExplicitClockOnly)?,
+                region,
+                source: self.source(&entry.source),
+            });
         }
         for entry in model
             .entries

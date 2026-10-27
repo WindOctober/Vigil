@@ -209,6 +209,7 @@ AstModel SlangSession::model() {
   result.scope = impl->symbols.add(model.scope);
   for (const auto &entry : model.entries) {
     AstModelEntry item{};
+    item.region = text(entry.region);
     item.name = text(entry.name);
     item.from = text(entry.from);
     item.to = text(entry.to);
