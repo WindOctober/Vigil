@@ -20,9 +20,9 @@ impl Inputs {
         ));
         fs::create_dir(&directory).unwrap();
         let source_path = directory.join("design with spaces.sv");
-        let model = directory.join("model with spaces.vig");
+        let model = directory.join("model with spaces.sva");
         fs::write(&source_path, source).unwrap();
-        fs::write(&model, [0xff, 0x00, 0xfe]).unwrap();
+        fs::write(&model, include_str!("fixtures/abstraction.sva")).unwrap();
         Self {
             directory,
             source: source_path,
@@ -59,7 +59,7 @@ fn help_and_required_arguments() {
         .unwrap();
     assert!(output.status.success());
     assert!(stdout(&output).contains("SOURCE.sv"));
-    assert!(stdout(&output).contains("MODEL.vig"));
+    assert!(stdout(&output).contains("MODEL.sva"));
     assert!(
         !Command::new(env!("CARGO_BIN_EXE_vigil"))
             .output()
@@ -75,7 +75,7 @@ fn valid_inputs_are_compiled_through_the_ffi() {
     let output = inputs.command().output().unwrap();
     assert!(output.status.success());
     assert!(!stderr(&output).contains("Slang FFI frontend is not connected"));
-    assert_eq!(fs::read(&inputs.model).unwrap(), [0xff, 0x00, 0xfe]);
+    assert!(stdout(&output).contains("1 nodes, 1 edges (not yet proved)"));
 }
 
 #[test]
@@ -170,5 +170,23 @@ fn missing_model_and_wrong_extensions_are_rejected() {
         .output()
         .unwrap();
     assert!(!output.status.success());
-    assert!(stderr(&output).contains("expected a .vig file"));
+    assert!(stderr(&output).contains("expected a .sva file"));
+}
+
+#[test]
+fn model_contents_are_checked_and_legacy_extension_is_rejected() {
+    let inputs = Inputs::new("module simple; endmodule\n");
+    fs::write(&inputs.model, [0xff, 0x00, 0xfe]).unwrap();
+    assert!(!inputs.command().output().unwrap().status.success());
+    fs::write(&inputs.model, "module incomplete;").unwrap();
+    assert!(!inputs.command().output().unwrap().status.success());
+    let old = inputs.directory.join("model.vig");
+    fs::write(&old, include_str!("fixtures/abstraction.sva")).unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_vigil"))
+        .arg(&inputs.source)
+        .arg(old)
+        .output()
+        .unwrap();
+    assert!(!output.status.success());
+    assert!(stderr(&output).contains("expected a .sva file"));
 }

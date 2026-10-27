@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use vigil::ffi::CompileRequest;
-use vigil::frontend::lower;
+use vigil::frontend::lower_with_model;
 
 #[derive(Debug, Parser)]
 #[command(
@@ -15,8 +15,8 @@ struct Cli {
     #[arg(value_name = "SOURCE.sv")]
     source: PathBuf,
 
-    /// Abstraction-model file; only its path is checked, not its contents.
-    #[arg(value_name = "MODEL.vig")]
+    /// Abstraction graph encoded as annotated SVA property declarations.
+    #[arg(value_name = "MODEL.sva")]
     model: PathBuf,
 
     /// Include search directory; may be repeated.
@@ -49,7 +49,9 @@ fn input_path(path: &Path, extension: &str) -> Result<PathBuf, String> {
 
 fn run(cli: Cli) -> Result<ExitCode, String> {
     let source = input_path(&cli.source, "sv")?;
-    input_path(&cli.model, "vig")?;
+    let model = input_path(&cli.model, "sva")?;
+    let model_text = std::fs::read_to_string(&model)
+        .map_err(|error| format!("cannot read {}: {error}", model.display()))?;
     let include_dirs = cli
         .includes
         .iter()
@@ -66,16 +68,37 @@ fn run(cli: Cli) -> Result<ExitCode, String> {
                 .map(|path| path.to_string_lossy().into_owned())
         })
         .collect::<Result<Vec<_>, _>>()?;
-    let result = lower(&CompileRequest {
-        source_files: vec![source.to_string_lossy().into_owned()],
-        include_dirs,
-        defines: cli.defines,
-        top_modules: cli.tops,
-        parameters: cli.parameters,
-    })
+    let result = lower_with_model(
+        &CompileRequest {
+            source_files: vec![source.to_string_lossy().into_owned()],
+            include_dirs,
+            defines: cli.defines,
+            top_modules: cli.tops,
+            parameters: cli.parameters,
+        },
+        &model_text,
+        &model.to_string_lossy(),
+    )
     .map_err(|error| format!("Slang-to-VIR conversion failed: {error}"))?;
-    for diagnostic in &result.diagnostics {
+    for diagnostic in &result.design.diagnostics {
         eprintln!("{diagnostic}");
+    }
+    println!(
+        "Loaded abstraction {}: {} nodes, {} edges (not yet proved)",
+        result.graph.name(),
+        result.graph.nodes().len(),
+        result.graph.edges().len()
+    );
+    let contract = result.graph.contract();
+    if let Some(target) = contract.target {
+        println!(
+            "Target: {}; {} persistent assumptions, {} initial assumptions, {} checked configuration requirements; clock progress: {}",
+            result.design.design.property(target).name,
+            contract.assumptions.len(),
+            contract.initial_assumptions.len(),
+            contract.requirements.len(),
+            contract.clock_progress.is_some()
+        );
     }
     Ok(ExitCode::SUCCESS)
 }

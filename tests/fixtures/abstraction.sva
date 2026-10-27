@@ -1,0 +1,11 @@
+module universal;
+    (* vig_node, vig_initial *)
+    property AnyState;
+        1'b1;
+    endproperty
+
+    (* vig_edge, vig_from = "AnyState", vig_to = "AnyState" *)
+    property AnyStep;
+        1'b1;
+    endproperty
+endmodule

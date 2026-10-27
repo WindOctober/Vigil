@@ -1,0 +1,62 @@
+# Abstraction Models
+
+An `.sva` file contains one module wrapper with annotated `property` declarations.
+The wrapper adds no hardware. Slang binds expressions in the selected RTL instance;
+Vigil stores them in the design's VIR expression arena.
+
+```systemverilog
+(* vig_scope = "controller" *)
+module ControllerAbstraction;
+    (* vig_node, vig_initial *)
+    property Idle; count == 0; endproperty
+
+    (* vig_node *)
+    property Busy; count != 0; endproperty
+
+    (* vig_edge, vig_from = "Idle", vig_to = "Busy" *)
+    property Start; enable; endproperty
+endmodule
+```
+
+This fragment illustrates syntax, not a complete certificate.
+
+## Attributes
+
+| Attribute | Meaning |
+| --- | --- |
+| `vig_scope` | Module attribute selecting an exact RTL instance path; defaults to the sole top instance. |
+| `vig_target` | Module attribute naming an existing RTL assertion in that scope. |
+| `vig_clock_progress` | Module flag assuming infinitely many events of the target's explicit, unqualified rising or falling clock edge. |
+| `vig_node` | Property name identifies a node; its body is the state predicate. |
+| `vig_initial` | Node participates in initial coverage; it does not constrain RTL initialization. |
+| `vig_edge` | Property body is a pre-state/input guard. |
+| `vig_from`, `vig_to` | String literals naming edge endpoints. |
+| `vig_assume` | Property body is a premise throughout execution, including between clock events. |
+| `vig_initial_assume` | Property body is a premise only at the initial proof boundary. |
+| `vig_require` | Property body must evaluate to constant one-bit `1` during loading. |
+
+Each property selects exactly one active role. Role flags are bare or `= 1`;
+optional flags also accept `= 0`. Names must be unique, endpoints must exist, and
+at least one node must be initial. Unknown or duplicate attributes are errors.
+Cycles, parallel edges, and overlapping predicates are allowed; self-loops are
+never implicit.
+
+## Expressions and Verification
+
+Node, edge, and assumption bodies are one-bit, side-effect-free current-state
+expressions. Only `1` establishes truth; X/Z do not. Supported forms include
+integral operations, selections, concatenation, replication, casts, and
+`$isunknown`, `$countones`, `$onehot`, `$onehot0`, and `$clog2`.
+
+Temporal operators, clocking, `disable iff`, sampled values, user function calls,
+assignments, property references, arguments, and local variables are rejected in
+these bodies. The wrapper accepts no ports, parameters, imports, or other members.
+RTL macros are not inherited; use elaborated parameters. Existing
+[RTL lowering restrictions](slang-lowering.md) still apply.
+
+The target retains its original SVA semantics. Assumptions and clock progress are
+explicit proof premises, not established facts. RTL supplies state updates; edge
+guards cannot discard concrete transitions. Loading does not prove initial or
+successor coverage, nor the progress obligations needed for liveness.
+
+See [lfsr.sva](../examples/lfsr.sva) for a runnable input example.

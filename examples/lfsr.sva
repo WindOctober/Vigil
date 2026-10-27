@@ -1,0 +1,90 @@
+// Conditional liveness experiment for the 8-bit Galois XOR configuration.
+// The target is the existing RTL SVA, not a newly assumed eventuality.
+// From Vigil, with Slang configured (join the following command lines):
+// cargo run --locked -- benchmark/Liveness/opentitan-fpv/local/prim_lfsr.sv examples/lfsr.sva
+//   --top prim_lfsr -G LfsrDw=8 -D FORMAL_LFSR_RETURN
+//   -I benchmark/Liveness/opentitan-fpv/upstream/hw/ip/prim/rtl
+// Loading is not a liveness proof: the Orbit self-loop still needs a checked
+// progress certificate. Known initial state is a premise, not a power-up guarantee.
+(* vig_scope = "prim_lfsr", vig_target = "ReturnToOne_A", vig_clock_progress *)
+module LfsrAbstraction;
+    (* vig_require *)
+    property Configuration;
+        LfsrDw == 8 && 64'(LfsrType) == 64'("GAL_XOR") &&
+        DefaultSeedLocal == 8'h01 && CustomCoeffs == '0 &&
+        LFSR_COEFFS[LfsrDw-LUT_OFF][LfsrDw-1:0] == 8'hb8;
+    endproperty
+
+    // The proof starts with arbitrary known state, not necessarily the reset seed.
+    (* vig_initial_assume *)
+    property KnownInitialState;
+        !$isunknown(lfsr_q);
+    endproperty
+
+    // These are explicit environment premises throughout the execution.
+    (* vig_assume *)
+    property ResetInactive;
+        rst_ni === 1'b1;
+    endproperty
+
+    (* vig_assume *)
+    property ContinuouslyEnabled;
+        lfsr_en_i === 1'b1;
+    endproperty
+
+    (* vig_assume *)
+    property NoExternalSeed;
+        seed_en_i === 1'b0;
+    endproperty
+
+    (* vig_assume *)
+    property NoEntropy;
+        entropy_i === '0;
+    endproperty
+
+    (* vig_node, vig_initial *)
+    property Zero;
+        lfsr_q === '0;
+    endproperty
+
+    (* vig_node, vig_initial *)
+    property Seed;
+        lfsr_q === DefaultSeedLocal;
+    endproperty
+
+    (* vig_node, vig_initial *)
+    property Orbit;
+        !$isunknown(lfsr_q) && lfsr_q != '0 && lfsr_q != DefaultSeedLocal;
+    endproperty
+
+    // Stuttering is retained: only an actual RTL clock event updates storage.
+    (* vig_edge, vig_from = "Zero", vig_to = "Zero" *)
+    property WaitForRecovery;
+        1'b1;
+    endproperty
+
+    (* vig_edge, vig_from = "Zero", vig_to = "Seed" *)
+    property RecoverLockup;
+        1'b1;
+    endproperty
+
+    (* vig_edge, vig_from = "Seed", vig_to = "Seed" *)
+    property StaySeed;
+        1'b1;
+    endproperty
+
+    (* vig_edge, vig_from = "Seed", vig_to = "Orbit" *)
+    property LeaveSeed;
+        1'b1;
+    endproperty
+
+    (* vig_edge, vig_from = "Orbit", vig_to = "Seed" *)
+    property ReturnSeed;
+        1'b1;
+    endproperty
+
+    (* vig_edge, vig_from = "Orbit", vig_to = "Orbit" *)
+    property AdvanceOrWait;
+        1'b1;
+    endproperty
+endmodule
