@@ -255,7 +255,7 @@ ParsedModel parseModel(Compilation &compilation, SourceManager &sources,
           "model properties cannot declare arguments or local variables");
     auto props = attributes(prop, {"vig_node", "vig_initial", "vig_edge",
                                    "vig_from", "vig_to", "vig_assume",
-                                   "vig_initial_assume", "vig_require"});
+                                   "vig_initial_assume", "vig_require", "vig_transitions"});
     ModelEntry entry;
     entry.name = prop.name.valueText();
     if (helperNames.contains(entry.name))
@@ -274,7 +274,7 @@ ParsedModel parseModel(Compilation &compilation, SourceManager &sources,
           "each model property must select exactly one active role");
     if (entry.role == "vig_node") {
       if (props.contains("vig_from") || props.contains("vig_to") ||
-          props.contains("vig_edge"))
+          props.contains("vig_edge") || props.contains("vig_transitions"))
         throw std::runtime_error(
             "node properties cannot carry edge attributes");
       entry.initial = flagAttribute(props, "vig_initial");
@@ -284,8 +284,10 @@ ParsedModel parseModel(Compilation &compilation, SourceManager &sources,
             "edge properties cannot carry node attributes");
       entry.from = stringAttribute(props, "vig_from");
       entry.to = stringAttribute(props, "vig_to");
+      if (props.contains("vig_transitions"))
+        entry.transitions = stringAttribute(props, "vig_transitions");
     } else if (props.contains("vig_initial") || props.contains("vig_from") ||
-               props.contains("vig_to")) {
+               props.contains("vig_to") || props.contains("vig_transitions")) {
       throw std::runtime_error(
           "contract properties cannot carry node or edge attributes");
     }

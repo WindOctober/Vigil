@@ -2,7 +2,44 @@
 //! All expressions belong to the accompanying VIR design. A predicate holds only
 //! when its one-bit result is 1; X and Z do not establish membership.
 
+use crate::symbolic::transition::TransitionId;
 use crate::vir::{ExprId, PropertyId, ScopeId, SourceSpan, TimingId};
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum TransitionSelection {
+    All,
+    Only(Vec<TransitionId>),
+}
+
+impl TransitionSelection {
+    pub fn contains(&self, id: TransitionId) -> bool {
+        match self {
+            Self::All => true,
+            Self::Only(ids) => ids.contains(&id),
+        }
+    }
+}
+
+impl std::str::FromStr for TransitionSelection {
+    type Err = String;
+    fn from_str(text: &str) -> Result<Self, Self::Err> {
+        if text.trim() == "*" {
+            return Ok(Self::All);
+        }
+        if text.trim() == "none" {
+            return Ok(Self::Only(vec![]));
+        }
+        let mut ids = Vec::new();
+        for item in text.split(',') {
+            let id = item.trim().parse()?;
+            if ids.contains(&id) {
+                return Err(format!("duplicate transition reference: {id}"));
+            }
+            ids.push(id);
+        }
+        Ok(Self::Only(ids))
+    }
+}
 
 #[derive(Clone, Debug)]
 pub struct Condition {
@@ -44,6 +81,8 @@ pub struct Edge {
     pub to: NodeId,
     /// Evaluated in the pre-state; does not constrain the concrete transition.
     pub guard: ExprId,
+    /// Candidate concrete transitions covered by this abstract edge.
+    pub transitions: TransitionSelection,
     pub source: Option<SourceSpan>,
 }
 

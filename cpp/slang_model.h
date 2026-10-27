@@ -12,6 +12,7 @@ class SubroutineSymbol;
 
 namespace vigil::frontend {
 struct ModelEntry {
+  std::string transitions;
   std::string name;
   std::string from;
   std::string to;

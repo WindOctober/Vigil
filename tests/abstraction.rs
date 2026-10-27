@@ -29,6 +29,55 @@ fn read(source: &str) -> Result<LoweredModel, vigil::frontend::FrontendError> {
 }
 
 #[test]
+fn transition_references_are_typed_and_restricted_to_edges() {
+    use vigil::abstraction::TransitionSelection;
+    use vigil::symbolic::transition::TransitionId;
+    let nodes = "(* vig_node, vig_initial *) property A; 1'b1; endproperty";
+    let edge = |selection: &str| {
+        model(&format!(
+            r#"{nodes}
+        (* vig_edge, vig_from="A", vig_to="A", vig_transitions="{selection}" *)
+        property Step; 1'b1; endproperty"#
+        ))
+    };
+    let lowered = read(&edge("T0, T1")).unwrap();
+    assert_eq!(
+        lowered.graph.edges()[0].transitions,
+        TransitionSelection::Only(vec![TransitionId(0), TransitionId(1)])
+    );
+    for (selection, expected) in [
+        ("*", TransitionSelection::All),
+        ("none", TransitionSelection::Only(vec![])),
+        ("T0", TransitionSelection::Only(vec![TransitionId(0)])),
+    ] {
+        let lowered = read(&edge(selection)).unwrap();
+        assert_eq!(lowered.graph.edges()[0].transitions, expected);
+    }
+    let omitted = read(&edge("*").replace(", vig_transitions=\"*\"", "")).unwrap();
+    assert_eq!(
+        omitted.graph.edges()[0].transitions,
+        TransitionSelection::All
+    );
+    for invalid in ["", " ", "T0,", "T0,T0", "T00", "-1", "T4294967296", "T0,*"] {
+        assert!(read(&edge(invalid)).is_err(), "accepted {invalid:?}");
+    }
+    assert!(
+        read(&model(&nodes.replace(
+            "vig_initial",
+            "vig_initial, vig_transitions=\"T0\""
+        )))
+        .is_err()
+    );
+    assert!(
+        read(&model(&format!(
+            r#"{nodes}
+        (* vig_require, vig_transitions="T0" *) property Width; W == 16; endproperty"#
+        )))
+        .is_err()
+    );
+}
+
+#[test]
 fn predicates_share_instance_storage_types_and_source_locations_with_rtl() {
     let lowered = read(&model(
         r#"

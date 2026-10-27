@@ -192,8 +192,7 @@ fn model_helpers_reject_default_arguments_even_when_unused_or_overridden() {
         );
         for expression in ["f()", "f(2'd2)", "8'd1"] {
             let error = load(&helper, expression)
-                .err()
-                .expect("default arguments must be rejected during model loading");
+                .expect_err("default arguments must be rejected during model loading");
             assert!(
                 error.to_string().contains("without defaults"),
                 "unexpected rejection for default={default}, expression={expression}: {error}"

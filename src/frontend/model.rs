@@ -1,5 +1,5 @@
 use super::*;
-use crate::abstraction::{Condition, Contract, Edge, Graph, Node, NodeId};
+use crate::abstraction::{Condition, Contract, Edge, Graph, Node, NodeId, TransitionSelection};
 
 impl Lowerer {
     pub(super) fn abstraction(&mut self) -> Result<Graph> {
@@ -137,6 +137,11 @@ impl Lowerer {
                 name: entry.name,
                 from,
                 to,
+                transitions: if entry.transitions.is_empty() {
+                    TransitionSelection::All
+                } else {
+                    entry.transitions.parse().map_err(FrontendError)?
+                },
                 guard: self.expression(entry.expr, scope, ExprContext::ExplicitClockOnly)?,
                 source: self.source(&entry.source),
             });

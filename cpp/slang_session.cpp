@@ -212,6 +212,7 @@ AstModel SlangSession::model() {
     item.name = text(entry.name);
     item.from = text(entry.from);
     item.to = text(entry.to);
+    item.transitions = text(entry.transitions);
     item.role = text(entry.role);
     item.initial = entry.initial;
     item.expr = impl->expressions.add(entry.expression);

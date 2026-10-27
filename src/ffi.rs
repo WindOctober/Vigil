@@ -27,6 +27,7 @@ pub(crate) mod bridge {
         name: String,
         from: String,
         to: String,
+        transitions: String,
         role: String,
         initial: bool,
         expr: u32,

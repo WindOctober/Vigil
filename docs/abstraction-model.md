@@ -33,6 +33,7 @@ This fragment illustrates syntax, not a complete certificate.
 | `vig_from`, `vig_to` | String literals naming edge endpoints. |
 | `vig_assume` | Property body is a premise throughout execution, including between clock events. |
 | `vig_initial_assume` | Property body is a premise only at the initial proof boundary. |
+| `vig_transitions` | Comma-separated concrete transition IDs, such as `"T0"` or `"T0,T1"`; omitted or `"*"` selects all, `"none"` selects none. |
 | `vig_require` | Property body must evaluate to constant one-bit `1` during loading. |
 
 Each property selects exactly one active role. Role flags are bare or `= 1`;
@@ -40,6 +41,16 @@ optional flags also accept `= 0`. Names must be unique, endpoints must exist, an
 at least one node must be initial. Unknown or duplicate attributes are errors.
 Cycles, parallel edges, and overlapping predicates are allowed; self-loops are
 never implicit.
+
+An abstract edge's transition selection identifies the concrete relations it may
+cover; it never removes an RTL transition. IDs are local to one elaborated design.
+The current concrete catalog contains one atomic-step relation, `T0`, retaining
+event detection, simultaneous updates, waiting, and branch conditions inside the
+relation. It is not split by individual `if` branches or processes.
+
+Loading checks reference syntax and rejects duplicate IDs and non-edge placement.
+Existence in the concrete catalog and successor coverage require verification;
+successfully loading a reference does not establish either.
 
 ## Expressions and Verification
 
