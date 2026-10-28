@@ -2,8 +2,9 @@
 //! All expressions belong to the accompanying VIR design. A predicate holds only
 //! when its one-bit result is 1; X and Z do not establish membership.
 
+use crate::environment::Contract;
 use crate::symbolic::transition::TransitionId;
-use crate::vir::{ExprId, PropertyId, ScopeId, SourceSpan, TimingId};
+use crate::vir::{ExprId, ScopeId, SourceSpan};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum TransitionSelection {
@@ -41,27 +42,6 @@ impl std::str::FromStr for TransitionSelection {
     }
 }
 
-#[derive(Clone, Debug)]
-pub struct Condition {
-    pub name: String,
-    pub expression: ExprId,
-    pub source: Option<SourceSpan>,
-}
-
-/// Explicit proof premises, not inferred facts or discharged obligations.
-#[derive(Debug, Default)]
-pub struct Contract {
-    /// Existing RTL assertion; its SVA structure is not copied or weakened.
-    pub target: Option<PropertyId>,
-    pub initial_assumptions: Vec<Condition>,
-    /// Must hold throughout the concrete execution, not just at sampled edges.
-    pub assumptions: Vec<Condition>,
-    /// Constant configuration checks discharged during model loading.
-    pub requirements: Vec<Condition>,
-    /// The selected target clock must produce infinitely many events.
-    pub clock_progress: Option<TimingId>,
-}
-
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
 pub struct NodeId(pub usize);
 
@@ -86,7 +66,7 @@ pub struct Edge {
     pub source: Option<SourceSpan>,
 }
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct Graph {
     pub(crate) name: String,
     pub(crate) scope: ScopeId,
@@ -110,6 +90,22 @@ pub struct RankCertificate {
 impl Graph {
     pub fn ranks(&self) -> &[RankCertificate] {
         &self.ranks
+    }
+    /// State expressions required by coverage checking, excluding the temporal target.
+    pub fn state_expressions(&self) -> Vec<ExprId> {
+        self.nodes
+            .iter()
+            .map(|n| n.predicate)
+            .chain(self.edges.iter().map(|e| e.guard))
+            .chain(
+                self.contract
+                    .assumptions
+                    .iter()
+                    .chain(&self.contract.requirements)
+                    .map(|c| c.expression),
+            )
+            .chain(self.contract.sampled.iter().map(|a| a.condition.expression))
+            .collect()
     }
     pub fn contract(&self) -> &Contract {
         &self.contract

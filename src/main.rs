@@ -92,10 +92,10 @@ fn run(cli: Cli) -> Result<ExitCode, String> {
     let contract = result.graph.contract();
     if let Some(target) = contract.target {
         println!(
-            "Target: {}; {} persistent assumptions, {} initial assumptions, {} checked configuration requirements; clock progress: {}",
+            "Target: {}; {} persistent assumptions, {} sampled assumptions, {} checked configuration requirements; clock progress: {}",
             result.design.design.property(target).name,
             contract.assumptions.len(),
-            contract.initial_assumptions.len(),
+            contract.sampled.len(),
             contract.requirements.len(),
             contract.clock_progress.is_some()
         );

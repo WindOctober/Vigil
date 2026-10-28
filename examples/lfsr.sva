@@ -5,41 +5,14 @@
 //   --top prim_lfsr -G LfsrDw=8 -D FORMAL_LFSR_RETURN
 //   -I benchmark/Liveness/opentitan-fpv/upstream/hw/ip/prim/rtl
 // Loading is not a liveness proof: the Orbit self-loop still needs a checked
-// progress certificate. Known initial state is a premise, not a power-up guarantee.
-(* vig_scope = "prim_lfsr", vig_target = "ReturnToOne_A", vig_clock_progress *)
+// progress certificate. Environment premises must be supplied by the RTL inputs.
+(* vig_scope = "prim_lfsr", vig_target = "ReturnToOne_A" *)
 module LfsrAbstraction;
     (* vig_require *)
     property Configuration;
         LfsrDw == 8 && 64'(LfsrType) == 64'("GAL_XOR") &&
         DefaultSeedLocal == 8'h01 && CustomCoeffs == '0 &&
         LFSR_COEFFS[LfsrDw-LUT_OFF][LfsrDw-1:0] == 8'hb8;
-    endproperty
-
-    // The proof starts with arbitrary known state, not necessarily the reset seed.
-    (* vig_initial_assume *)
-    property KnownInitialState;
-        !$isunknown(lfsr_q);
-    endproperty
-
-    // These are explicit environment premises throughout the execution.
-    (* vig_assume *)
-    property ResetInactive;
-        rst_ni === 1'b1;
-    endproperty
-
-    (* vig_assume *)
-    property ContinuouslyEnabled;
-        lfsr_en_i === 1'b1;
-    endproperty
-
-    (* vig_assume *)
-    property NoExternalSeed;
-        seed_en_i === 1'b0;
-    endproperty
-
-    (* vig_assume *)
-    property NoEntropy;
-        entropy_i === '0;
     endproperty
 
     (* vig_node, vig_initial *)

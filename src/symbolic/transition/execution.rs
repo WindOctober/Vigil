@@ -37,6 +37,7 @@ impl Builder<'_> {
     ) -> Result<()> {
         match self.design.statement(id) {
             Statement::Empty | Statement::VariableDecl(_) => {}
+            Statement::ImmediateAssertion { .. } => {}
             Statement::Block {
                 kind: StatementBlockKind::Sequential,
                 statements,

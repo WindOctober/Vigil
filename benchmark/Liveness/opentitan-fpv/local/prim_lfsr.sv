@@ -631,10 +631,18 @@ module prim_lfsr #(
   end
 
 `ifdef FORMAL_LFSR_RETURN
-  // Scoped liveness experiment: 8-bit default GAL_XOR, DefaultSeed=1,
-  // lfsr_en_i=1, seed_en_i=0, entropy_i=0, and reset eventually released.
-  // The formal harness must provide these settings; this is not a claim
-  // for arbitrary module parameters or input sequences.
+  // Formal environment: continuous enable, no external seed or entropy, and
+  // reset inactive throughout the checked execution. This is stronger than
+  // eventual reset release and does not establish that reset has executed.
+  always_comb begin
+    ResetInactive: assume (rst_ni === 1'b1);
+    ContinuouslyEnabled: assume (lfsr_en_i === 1'b1);
+    NoExternalSeed: assume (seed_en_i === 1'b0);
+    NoEntropy: assume (entropy_i === '0);
+  end
+  // Every observed rising edge must have a successor; without any edge there
+  // is no target assertion attempt. Clock progress is an environment premise.
+  ClockProgress_M: assume property (@(posedge clk_i) s_nexttime 1'b1);
   ReturnToOne_A: assert property (
     @(posedge clk_i)
     disable iff (!rst_ni)

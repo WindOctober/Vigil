@@ -303,20 +303,12 @@ fn real_lfsr_contract_preserves_target_clock_and_strong_eventuality() {
                 ..
             }
         ));
-        assert_eq!(
+        assert!(
             contract
                 .assumptions
                 .iter()
-                .map(|p| p.name.as_str())
-                .collect::<Vec<_>>(),
-            [
-                "ResetInactive",
-                "ContinuouslyEnabled",
-                "NoExternalSeed",
-                "NoEntropy"
-            ]
+                .all(|condition| condition.source.is_some())
         );
-        assert_eq!(contract.initial_assumptions[0].name, "KnownInitialState");
         assert_eq!(contract.requirements[0].name, "Configuration");
         let zero = graph.find_node("Zero").unwrap();
         assert_eq!(
@@ -364,8 +356,6 @@ fn contract_roles_remain_separate_and_configuration_checks_cannot_assume_symboli
     let nodes = "(* vig_node, vig_initial *) property A; 1'b1; endproperty";
     let text = model(&format!(
         "{nodes}
-        (* vig_assume *) property Enabled; enable === 1'b1; endproperty
-        (* vig_initial_assume *) property Known; !$isunknown(q); endproperty
         (* vig_require *) property Width; W == 16; endproperty"
     ));
     let lowered = read(&text).unwrap();
@@ -379,8 +369,9 @@ fn contract_roles_remain_separate_and_configuration_checks_cannot_assume_symboli
             .is_err()
         );
     }
-    assert!(read(&text.replace("vig_assume", "vig_assume, vig_node")).is_err());
-    assert!(read(&text.replace("vig_scope", "vig_clock_progress, vig_scope")).is_err());
+    for attribute in ["vig_assume", "vig_initial_assume", "vig_clock_progress"] {
+        assert!(read(&text.replace("vig_require", attribute)).is_err());
+    }
 }
 
 #[test]

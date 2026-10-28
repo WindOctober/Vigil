@@ -11,7 +11,7 @@ mod edges;
 mod execution;
 mod expressions;
 mod functions;
-pub use edges::{TransitionEdge, TransitionId};
+pub use edges::{TransitionEdge, TransitionId, event_condition};
 
 #[derive(Clone, Debug)]
 pub struct Input {
@@ -197,9 +197,8 @@ impl<'a> Builder<'a> {
                         b.add_driver(id, Driver::Combinational(process.id))?;
                     }
                     if b.process_writes[&process.id].is_empty() {
-                        return Err(unsupported(
-                            "empty/observer combinational process is outside the transition subset",
-                        ));
+                        crate::environment::combinational_assumptions(design, process)
+                            .map_err(unsupported)?;
                     }
                 }
                 ProcessKind::AlwaysFF | ProcessKind::Always => {
@@ -266,12 +265,8 @@ impl<'a> Builder<'a> {
         // Static properties remain observers, not transition assumptions. Refuse
         // action blocks that can mutate design state; diagnostic-only actions do
         // not alter this hardware-state projection (simulation termination is not modeled).
+        crate::environment::extract(design, None).map_err(unsupported)?;
         for property in design.properties() {
-            if property.kind == PropertyKind::Assume {
-                return Err(unsupported(
-                    "RTL concurrent assumptions require temporal environment lowering; they cannot be silently ignored",
-                ));
-            }
             for action in property.actions.pass.iter().chain(&property.actions.fail) {
                 b.check_observer(*action)?;
             }

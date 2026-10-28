@@ -194,13 +194,9 @@ ParsedModel parseModel(Compilation &compilation, SourceManager &sources,
     throw std::runtime_error("model wrappers cannot declare ports, parameters, "
                              "imports, or lifetimes");
   result.name = module.header->name.valueText();
-  auto attrs =
-      attributes(module, {"vig_scope", "vig_target", "vig_clock_progress"});
+  auto attrs = attributes(module, {"vig_scope", "vig_target"});
   if (attrs.contains("vig_target"))
     result.target = stringAttribute(attrs, "vig_target");
-  result.clockProgress = flagAttribute(attrs, "vig_clock_progress");
-  if (result.clockProgress && result.target.empty())
-    throw std::runtime_error("vig_clock_progress requires vig_target");
   const auto &root = compilation.getRoot();
   if (attrs.contains("vig_scope")) {
     auto scope = stringAttribute(attrs, "vig_scope");
@@ -254,14 +250,13 @@ ParsedModel parseModel(Compilation &compilation, SourceManager &sources,
       throw std::runtime_error(
           "model properties cannot declare arguments or local variables");
     auto props = attributes(prop, {"vig_node", "vig_initial", "vig_edge",
-                                   "vig_from", "vig_to", "vig_assume",
-                                   "vig_initial_assume", "vig_require", "vig_transitions", "vig_rank", "vig_region"});
+                                   "vig_from", "vig_to", "vig_require", "vig_transitions",
+                                   "vig_rank", "vig_region"});
     ModelEntry entry;
     entry.name = prop.name.valueText();
     if (helperNames.contains(entry.name))
       throw std::runtime_error("model property collides with a helper name");
-    for (auto role : {"vig_node", "vig_edge", "vig_assume",
-                      "vig_initial_assume", "vig_require", "vig_rank"}) {
+    for (auto role : {"vig_node", "vig_edge", "vig_require", "vig_rank"}) {
       if (props.contains(role)) {
         if (!flagAttribute(props, role) || !entry.role.empty())
           throw std::runtime_error(

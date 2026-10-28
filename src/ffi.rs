@@ -38,7 +38,6 @@ pub(crate) mod bridge {
         functions: Vec<u32>,
         name: String,
         target: String,
-        clock_progress: bool,
         scope: u32,
         entries: Vec<AstModelEntry>,
     }

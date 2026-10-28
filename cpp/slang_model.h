@@ -28,7 +28,6 @@ struct ParsedModel {
   std::shared_ptr<slang::syntax::SyntaxTree> syntax;
   std::string name;
   std::string target;
-  bool clockProgress = false;
   const slang::ast::InstanceBodySymbol *scope = nullptr;
   std::vector<ModelEntry> entries;
   std::vector<const slang::ast::SubroutineSymbol *> functions;

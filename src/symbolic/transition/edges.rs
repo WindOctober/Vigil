@@ -1,8 +1,8 @@
 use std::collections::BTreeMap;
 use std::fmt::{Display, Formatter, Write};
 
-use super::{Logic, Term, TransitionSystem};
-use crate::vir::{Design, ProcessId, SignalId};
+use super::{Formula, Input, Logic, Term, TransitionSystem};
+use crate::vir::{Design, EdgeKind, ProcessId, SignalId};
 
 /// Local to the concrete transition catalog of one elaborated design.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Hash)]
@@ -111,4 +111,27 @@ impl TransitionSystem {
         out.push_str(&self.formula.describe(&roots));
         out
     }
+}
+
+/// IEEE four-state edge detection, matching the transition builder's event rules.
+pub fn event_condition(f: &mut Formula, input: &Input, edge: EdgeKind) -> super::Result<Term> {
+    if input.before.width() != 1 || input.sampled.width() != 1 {
+        return Err(super::unsupported("event clock must be scalar"));
+    }
+    let level = match edge {
+        EdgeKind::PosEdge => 0,
+        EdgeKind::NegEdge => 1,
+        _ => return Err(super::unsupported("expected a rising or falling event")),
+    };
+    let old_level = f.logic_known(1, level, false);
+    let new_level = f.logic_known(1, 1 - level, false);
+    let old_is_level = f.same_value(input.before.clone(), old_level.clone());
+    let new_is_old = f.same_value(input.sampled.clone(), old_level);
+    let changed_from_level = f.not(new_is_old);
+    let a = f.and(old_is_level, changed_from_level);
+    let old_is_new = f.same_value(input.before.clone(), new_level.clone());
+    let old_not_new = f.not(old_is_new);
+    let new_is_level = f.same_value(input.sampled.clone(), new_level);
+    let b = f.and(old_not_new, new_is_level);
+    Ok(f.or(a, b))
 }

@@ -1,7 +1,6 @@
 use super::*;
-use crate::abstraction::{
-    Condition, Contract, Edge, Graph, Node, NodeId, RankCertificate, TransitionSelection,
-};
+use crate::abstraction::{Edge, Graph, Node, NodeId, RankCertificate, TransitionSelection};
+use crate::environment::{Condition, Contract};
 
 impl Lowerer {
     pub(super) fn abstraction(&mut self) -> Result<Graph> {
@@ -50,30 +49,9 @@ impl Lowerer {
             }
             let target = candidates[0];
             graph.contract.target = Some(target.id);
-            if model.clock_progress {
-                let TemporalExprKind::Clocking { timing, .. } =
-                    self.design.temporal(target.expression).kind
-                else {
-                    return Err(FrontendError(
-                        "clock progress requires an explicitly clocked target".into(),
-                    ));
-                };
-                if !matches!(
-                    self.design.timing(timing).kind,
-                    TimingControlKind::SignalEvent {
-                        edge: EdgeKind::PosEdge | EdgeKind::NegEdge,
-                        iff: None,
-                        ..
-                    }
-                ) {
-                    return Err(FrontendError(
-                        "clock progress requires a single unqualified rising or falling edge"
-                            .into(),
-                    ));
-                }
-                graph.contract.clock_progress = Some(timing);
-            }
         }
+        graph.contract = crate::environment::extract(&self.design, graph.contract.target)
+            .map_err(FrontendError)?;
         let mut names = HashSet::new();
         let mut nodes = HashMap::new();
         for entry in &model.entries {
@@ -108,8 +86,6 @@ impl Lowerer {
                     source: self.source(&entry.source),
                 };
                 match entry.role.as_str() {
-                    "vig_assume" => graph.contract.assumptions.push(condition),
-                    "vig_initial_assume" => graph.contract.initial_assumptions.push(condition),
                     "vig_require" => graph.contract.requirements.push(condition),
                     _ => return Err(FrontendError("unsupported model property role".into())),
                 }

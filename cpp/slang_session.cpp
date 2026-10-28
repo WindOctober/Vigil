@@ -205,7 +205,6 @@ AstModel SlangSession::model() {
     result.functions.push_back(impl->symbols.add(fn));
   result.name = text(model.name);
   result.target = text(model.target);
-  result.clock_progress = model.clockProgress;
   result.scope = impl->symbols.add(model.scope);
   for (const auto &entry : model.entries) {
     AstModelEntry item{};

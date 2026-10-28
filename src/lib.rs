@@ -1,4 +1,5 @@
 pub mod abstraction;
+pub mod environment;
 pub mod ffi;
 pub mod frontend;
 pub mod solver;

@@ -9,9 +9,6 @@
     "kind": "source_files",
     "required_harness": [
       "LfsrType=GAL_XOR, DefaultSeed=1 (module defaults)",
-      "lfsr_en_i=1",
-      "seed_en_i=0",
-      "entropy_i=0",
       "Explicit reset initialization and eventual release protocol"
     ],
     "verification_status": "missing_formal_harness"
@@ -41,7 +38,7 @@
   },
   "notes": [
     "Imported source; compilation/elaboration is not a proof.",
-    "Required harness settings are not implemented; inputs remain unconstrained except for active source assumptions.",
+    "FORMAL_LFSR_RETURN supplies persistent input assumptions and continued clock sampling in RTL; the required initialization harness remains outstanding.",
     "FPV_ON is not defined; the nonlinear source assumptions are inactive (NonLinearOut also defaults to 0)."
   ],
   "schema_version": 1,
@@ -53,7 +50,7 @@
     "language": "SVA",
     "role": "assert",
     "source_file": "opentitan-fpv/local/prim_lfsr.sv",
-    "source_line": 638,
+    "source_line": 646,
     "text": "ReturnToOne_A: assert property (\n    @(posedge clk_i)\n    disable iff (!rst_ni)\n    s_eventually (lfsr_q == LfsrDw'(1))\n  );"
   },
   "top": "prim_lfsr"
