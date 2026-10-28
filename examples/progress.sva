@@ -1,0 +1,26 @@
+// Certificate for expression_progress; RTL inputs must supply clock progress.
+(* vig_scope="expression_progress", vig_target="Goal_A" *)
+module ProgressAbstraction;
+    (* vig_node, vig_initial *)
+    property Waiting; remaining != 0; endproperty
+
+    (* vig_node, vig_initial *)
+    property Goal; remaining == 0; endproperty
+
+    (* vig_edge, vig_from="Waiting", vig_to="Waiting", vig_transitions="T0" *)
+    property AdvanceOrWait; 1'b1; endproperty
+
+    (* vig_edge, vig_from="Waiting", vig_to="Goal", vig_transitions="T0" *)
+    property Complete; 1'b1; endproperty
+
+    (* vig_edge, vig_from="Goal", vig_to="Goal", vig_transitions="T0" *)
+    property Wait; 1'b1; endproperty
+
+    (* vig_edge, vig_from="Goal", vig_to="Waiting", vig_transitions="T0" *)
+    property Restart; 1'b1; endproperty
+
+    (* vig_rank, vig_region="Waiting" *)
+    property Distance;
+        64'(remaining) * 64'd2 + 64'(phase);
+    endproperty
+endmodule

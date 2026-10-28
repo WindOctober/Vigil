@@ -4,8 +4,7 @@
 // cargo run --locked -- benchmark/Liveness/opentitan-fpv/local/prim_lfsr.sv examples/lfsr.sva
 //   --top prim_lfsr -G LfsrDw=8 -D FORMAL_LFSR_RETURN
 //   -I benchmark/Liveness/opentitan-fpv/upstream/hw/ip/prim/rtl
-// Loading is not a liveness proof: the Orbit self-loop still needs a checked
-// progress certificate. Environment premises must be supplied by the RTL inputs.
+// RTL inputs supply environment premises; loading alone is not a proof.
 (* vig_scope = "prim_lfsr", vig_target = "ReturnToOne_A" *)
 module LfsrAbstraction;
     (* vig_require *)
@@ -31,33 +30,312 @@ module LfsrAbstraction;
     endproperty
 
     // Stuttering is retained: only an actual RTL clock event updates storage.
-    (* vig_edge, vig_from = "Zero", vig_to = "Zero" *)
+    (* vig_edge, vig_from = "Zero", vig_to = "Zero", vig_transitions = "T0" *)
     property WaitForRecovery;
         1'b1;
     endproperty
 
-    (* vig_edge, vig_from = "Zero", vig_to = "Seed" *)
+    (* vig_edge, vig_from = "Zero", vig_to = "Seed", vig_transitions = "T0" *)
     property RecoverLockup;
         1'b1;
     endproperty
 
-    (* vig_edge, vig_from = "Seed", vig_to = "Seed" *)
+    (* vig_edge, vig_from = "Seed", vig_to = "Seed", vig_transitions = "T0" *)
     property StaySeed;
         1'b1;
     endproperty
 
-    (* vig_edge, vig_from = "Seed", vig_to = "Orbit" *)
+    (* vig_edge, vig_from = "Seed", vig_to = "Orbit", vig_transitions = "T0" *)
     property LeaveSeed;
         1'b1;
     endproperty
 
-    (* vig_edge, vig_from = "Orbit", vig_to = "Seed" *)
+    (* vig_edge, vig_from = "Orbit", vig_to = "Seed", vig_transitions = "T0" *)
     property ReturnSeed;
         1'b1;
     endproperty
 
-    (* vig_edge, vig_from = "Orbit", vig_to = "Orbit" *)
+    (* vig_edge, vig_from = "Orbit", vig_to = "Orbit", vig_transitions = "T0" *)
     property AdvanceOrWait;
         1'b1;
+    endproperty
+
+    // Distance to state 1 for the fixed 8-bit Galois XOR recurrence.
+    // Unknown inputs return X rather than inventing a valid progress measure.
+    function automatic logic [7:0] orbit_rank(input logic [7:0] q);
+        case (q)
+            8'h00: return 8'd1;
+            8'h01: return 8'd0;
+            8'h02: return 8'd1;
+            8'h03: return 8'd231;
+            8'h04: return 8'd2;
+            8'h05: return 8'd207;
+            8'h06: return 8'd232;
+            8'h07: return 8'd59;
+            8'h08: return 8'd3;
+            8'h09: return 8'd35;
+            8'h0a: return 8'd208;
+            8'h0b: return 8'd154;
+            8'h0c: return 8'd233;
+            8'h0d: return 8'd20;
+            8'h0e: return 8'd60;
+            8'h0f: return 8'd183;
+            8'h10: return 8'd4;
+            8'h11: return 8'd159;
+            8'h12: return 8'd36;
+            8'h13: return 8'd66;
+            8'h14: return 8'd209;
+            8'h15: return 8'd118;
+            8'h16: return 8'd155;
+            8'h17: return 8'd251;
+            8'h18: return 8'd234;
+            8'h19: return 8'd245;
+            8'h1a: return 8'd21;
+            8'h1b: return 8'd11;
+            8'h1c: return 8'd61;
+            8'h1d: return 8'd130;
+            8'h1e: return 8'd184;
+            8'h1f: return 8'd146;
+            8'h20: return 8'd5;
+            8'h21: return 8'd122;
+            8'h22: return 8'd160;
+            8'h23: return 8'd79;
+            8'h24: return 8'd37;
+            8'h25: return 8'd113;
+            8'h26: return 8'd67;
+            8'h27: return 8'd106;
+            8'h28: return 8'd210;
+            8'h29: return 8'd224;
+            8'h2a: return 8'd119;
+            8'h2b: return 8'd221;
+            8'h2c: return 8'd156;
+            8'h2d: return 8'd242;
+            8'h2e: return 8'd252;
+            8'h2f: return 8'd32;
+            8'h30: return 8'd235;
+            8'h31: return 8'd213;
+            8'h32: return 8'd246;
+            8'h33: return 8'd135;
+            8'h34: return 8'd22;
+            8'h35: return 8'd42;
+            8'h36: return 8'd12;
+            8'h37: return 8'd140;
+            8'h38: return 8'd62;
+            8'h39: return 8'd227;
+            8'h3a: return 8'd131;
+            8'h3b: return 8'd75;
+            8'h3c: return 8'd185;
+            8'h3d: return 8'd191;
+            8'h3e: return 8'd147;
+            8'h3f: return 8'd94;
+            8'h40: return 8'd6;
+            8'h41: return 8'd70;
+            8'h42: return 8'd123;
+            8'h43: return 8'd195;
+            8'h44: return 8'd161;
+            8'h45: return 8'd53;
+            8'h46: return 8'd80;
+            8'h47: return 8'd167;
+            8'h48: return 8'd38;
+            8'h49: return 8'd109;
+            8'h4a: return 8'd114;
+            8'h4b: return 8'd203;
+            8'h4c: return 8'd68;
+            8'h4d: return 8'd51;
+            8'h4e: return 8'd107;
+            8'h4f: return 8'd49;
+            8'h50: return 8'd211;
+            8'h51: return 8'd40;
+            8'h52: return 8'd225;
+            8'h53: return 8'd189;
+            8'h54: return 8'd120;
+            8'h55: return 8'd111;
+            8'h56: return 8'd222;
+            8'h57: return 8'd240;
+            8'h58: return 8'd157;
+            8'h59: return 8'd116;
+            8'h5a: return 8'd243;
+            8'h5b: return 8'd128;
+            8'h5c: return 8'd253;
+            8'h5d: return 8'd205;
+            8'h5e: return 8'd33;
+            8'h5f: return 8'd18;
+            8'h60: return 8'd236;
+            8'h61: return 8'd163;
+            8'h62: return 8'd214;
+            8'h63: return 8'd98;
+            8'h64: return 8'd247;
+            8'h65: return 8'd55;
+            8'h66: return 8'd136;
+            8'h67: return 8'd102;
+            8'h68: return 8'd23;
+            8'h69: return 8'd82;
+            8'h6a: return 8'd43;
+            8'h6b: return 8'd177;
+            8'h6c: return 8'd13;
+            8'h6d: return 8'd169;
+            8'h6e: return 8'd141;
+            8'h6f: return 8'd89;
+            8'h70: return 8'd63;
+            8'h71: return 8'd8;
+            8'h72: return 8'd228;
+            8'h73: return 8'd151;
+            8'h74: return 8'd132;
+            8'h75: return 8'd72;
+            8'h76: return 8'd76;
+            8'h77: return 8'd218;
+            8'h78: return 8'd186;
+            8'h79: return 8'd125;
+            8'h7a: return 8'd192;
+            8'h7b: return 8'd200;
+            8'h7c: return 8'd148;
+            8'h7d: return 8'd197;
+            8'h7e: return 8'd95;
+            8'h7f: return 8'd174;
+            8'h80: return 8'd7;
+            8'h81: return 8'd150;
+            8'h82: return 8'd71;
+            8'h83: return 8'd217;
+            8'h84: return 8'd124;
+            8'h85: return 8'd199;
+            8'h86: return 8'd196;
+            8'h87: return 8'd173;
+            8'h88: return 8'd162;
+            8'h89: return 8'd97;
+            8'h8a: return 8'd54;
+            8'h8b: return 8'd101;
+            8'h8c: return 8'd81;
+            8'h8d: return 8'd176;
+            8'h8e: return 8'd168;
+            8'h8f: return 8'd88;
+            8'h90: return 8'd39;
+            8'h91: return 8'd188;
+            8'h92: return 8'd110;
+            8'h93: return 8'd239;
+            8'h94: return 8'd115;
+            8'h95: return 8'd127;
+            8'h96: return 8'd204;
+            8'h97: return 8'd17;
+            8'h98: return 8'd69;
+            8'h99: return 8'd194;
+            8'h9a: return 8'd52;
+            8'h9b: return 8'd166;
+            8'h9c: return 8'd108;
+            8'h9d: return 8'd202;
+            8'h9e: return 8'd50;
+            8'h9f: return 8'd48;
+            8'ha0: return 8'd212;
+            8'ha1: return 8'd134;
+            8'ha2: return 8'd41;
+            8'ha3: return 8'd139;
+            8'ha4: return 8'd226;
+            8'ha5: return 8'd74;
+            8'ha6: return 8'd190;
+            8'ha7: return 8'd93;
+            8'ha8: return 8'd121;
+            8'ha9: return 8'd78;
+            8'haa: return 8'd112;
+            8'hab: return 8'd105;
+            8'hac: return 8'd223;
+            8'had: return 8'd220;
+            8'hae: return 8'd241;
+            8'haf: return 8'd31;
+            8'hb0: return 8'd158;
+            8'hb1: return 8'd65;
+            8'hb2: return 8'd117;
+            8'hb3: return 8'd250;
+            8'hb4: return 8'd244;
+            8'hb5: return 8'd10;
+            8'hb6: return 8'd129;
+            8'hb7: return 8'd145;
+            8'hb8: return 8'd254;
+            8'hb9: return 8'd230;
+            8'hba: return 8'd206;
+            8'hbb: return 8'd58;
+            8'hbc: return 8'd34;
+            8'hbd: return 8'd153;
+            8'hbe: return 8'd19;
+            8'hbf: return 8'd182;
+            8'hc0: return 8'd237;
+            8'hc1: return 8'd15;
+            8'hc2: return 8'd164;
+            8'hc3: return 8'd46;
+            8'hc4: return 8'd215;
+            8'hc5: return 8'd171;
+            8'hc6: return 8'd99;
+            8'hc7: return 8'd86;
+            8'hc8: return 8'd248;
+            8'hc9: return 8'd143;
+            8'hca: return 8'd56;
+            8'hcb: return 8'd180;
+            8'hcc: return 8'd137;
+            8'hcd: return 8'd91;
+            8'hce: return 8'd103;
+            8'hcf: return 8'd29;
+            8'hd0: return 8'd24;
+            8'hd1: return 8'd25;
+            8'hd2: return 8'd83;
+            8'hd3: return 8'd26;
+            8'hd4: return 8'd44;
+            8'hd5: return 8'd84;
+            8'hd6: return 8'd178;
+            8'hd7: return 8'd27;
+            8'hd8: return 8'd14;
+            8'hd9: return 8'd45;
+            8'hda: return 8'd170;
+            8'hdb: return 8'd85;
+            8'hdc: return 8'd142;
+            8'hdd: return 8'd179;
+            8'hde: return 8'd90;
+            8'hdf: return 8'd28;
+            8'he0: return 8'd64;
+            8'he1: return 8'd249;
+            8'he2: return 8'd9;
+            8'he3: return 8'd144;
+            8'he4: return 8'd229;
+            8'he5: return 8'd57;
+            8'he6: return 8'd152;
+            8'he7: return 8'd181;
+            8'he8: return 8'd133;
+            8'he9: return 8'd138;
+            8'hea: return 8'd73;
+            8'heb: return 8'd92;
+            8'hec: return 8'd77;
+            8'hed: return 8'd104;
+            8'hee: return 8'd219;
+            8'hef: return 8'd30;
+            8'hf0: return 8'd187;
+            8'hf1: return 8'd238;
+            8'hf2: return 8'd126;
+            8'hf3: return 8'd16;
+            8'hf4: return 8'd193;
+            8'hf5: return 8'd165;
+            8'hf6: return 8'd201;
+            8'hf7: return 8'd47;
+            8'hf8: return 8'd149;
+            8'hf9: return 8'd216;
+            8'hfa: return 8'd198;
+            8'hfb: return 8'd172;
+            8'hfc: return 8'd96;
+            8'hfd: return 8'd100;
+            8'hfe: return 8'd175;
+            8'hff: return 8'd87;
+            default: return 'x;
+        endcase
+    endfunction
+
+    // Every target-clock event exits Zero; internal steps only stutter.
+    (* vig_rank, vig_region = "Zero" *)
+    property RecoverRank;
+        1'b1;
+    endproperty
+
+    // r(q) = min { n >= 0 : F^n(q) = 1 }, for the fixed 8-bit configuration.
+    // F(0) = 1; otherwise F(q) = (q >> 1) ^ ((q & 1) ? 8'hb8 : 0).
+    // The function explicitly lists this finite distance, not an algebraic closed form.
+    // Internal Orbit clock steps decrease r; waiting preserves it; exits are exempt.
+    (* vig_rank, vig_region = "Orbit" *)
+    property OrbitRank;
+        orbit_rank(lfsr_q);
     endproperty
 endmodule
