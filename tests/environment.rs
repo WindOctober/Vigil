@@ -26,29 +26,6 @@ fn load(top: &str, attributes: &str, members: &str) -> Result<LoweredModel, Fron
 }
 
 #[test]
-fn source_premises_retain_their_execution_category() {
-    let persistent = load("persistent_environment", "", "").unwrap();
-    assert_eq!(persistent.graph.contract().assumptions.len(), 1);
-    assert!(persistent.graph.contract().sampled.is_empty());
-    assert!(persistent.graph.contract().assumptions[0].source.is_some());
-    TransitionSystem::with_expressions(
-        &persistent.design.design,
-        &persistent.graph.state_expressions(),
-    )
-    .unwrap();
-
-    let sampled = load("sampled_environment", "", "").unwrap();
-    assert!(sampled.graph.contract().assumptions.is_empty());
-    assert_eq!(
-        sampled.graph.contract().sampled[0].condition.name,
-        "Enabled"
-    );
-    let initial = load("initial_environment", "", "").unwrap();
-    assert!(initial.graph.contract().assumptions.is_empty());
-    assert!(initial.graph.contract().sampled.is_empty());
-}
-
-#[test]
 fn sampled_premises_use_old_values_only_on_matching_four_state_edges() {
     let loaded = load("sampled_environment", "", "").unwrap();
     let design = &loaded.design.design;

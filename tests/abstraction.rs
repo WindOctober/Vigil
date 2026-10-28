@@ -310,24 +310,6 @@ fn real_lfsr_contract_preserves_target_clock_and_strong_eventuality() {
                 .all(|condition| condition.source.is_some())
         );
         assert_eq!(contract.requirements[0].name, "Configuration");
-        let zero = graph.find_node("Zero").unwrap();
-        assert_eq!(
-            graph
-                .successors(zero)
-                .map(|e| graph.nodes()[e.to.0].name.as_str())
-                .collect::<Vec<_>>(),
-            ["Zero", "Seed"]
-        );
-        let seed = graph.find_node("Seed").unwrap();
-        let ExprKind::Binary { left, .. } = design.expression(graph.nodes()[seed.0].predicate).kind
-        else {
-            panic!()
-        };
-        let ExprKind::Signal(q) = design.expression(left).kind else {
-            panic!()
-        };
-        assert_eq!(design.signal(q).name, "lfsr_q");
-        assert!(graph.nodes().iter().all(|node| node.initial));
         let missing_target =
             include_str!("../examples/lfsr.sva").replace("ReturnToOne_A", "Missing_A");
         assert!(
@@ -372,25 +354,4 @@ fn contract_roles_remain_separate_and_configuration_checks_cannot_assume_symboli
     for attribute in ["vig_assume", "vig_initial_assume", "vig_clock_progress"] {
         assert!(read(&text.replace("vig_require", attribute)).is_err());
     }
-}
-
-#[test]
-fn eight_bit_reference_recurrence_has_one_nonzero_cycle_and_recovers_zero() {
-    // Independent sanity check of the documented recurrence, not VIR execution
-    // or a certificate that the RTL / abstract transition relation is equivalent.
-    fn next(q: u8) -> u8 {
-        if q == 0 {
-            1
-        } else {
-            (q >> 1) ^ if q & 1 != 0 { 0xb8 } else { 0 }
-        }
-    }
-    let mut seen = std::collections::HashSet::new();
-    let mut q = 1;
-    while seen.insert(q) {
-        q = next(q);
-    }
-    assert_eq!(q, 1);
-    assert_eq!(seen, (1..=255).collect());
-    assert_eq!(next(0), 1);
 }

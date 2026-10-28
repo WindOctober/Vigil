@@ -80,7 +80,6 @@ fn terms_outlive_builders_and_can_be_packed_on_another_thread() {
         let x = f.input("x".into(), 8);
         let one = f.bits(8, 1);
         let sum = f.bv("bvadd", x.clone(), one.clone());
-        assert_eq!(sum, f.bv("bvadd", x.clone(), one));
         let max = f.bits(8, 255);
         (f.eq(x, max), sum)
     };

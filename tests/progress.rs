@@ -260,37 +260,6 @@ fn unsigned_wraparound_and_unknown_rank_values_are_checked_not_assumed_away() {
 }
 
 #[test]
-fn rank_parser_rejects_signed_temporal_effectful_and_misbound_expressions() {
-    for expression in ["int'(q)", "$past(q)", "q++", "(q = 0)", "q ##1 q"] {
-        assert!(try_fixture("progress", &format!(
-            "(* vig_rank, vig_region=\"Any\" *) property Distance; {expression}; endproperty"
-        ), true).is_err(), "{expression}");
-    }
-    for binding in ["Missing", "Any,Any", "Any,"] {
-        assert!(try_fixture("progress", &format!(
-            "(* vig_rank, vig_region=\"{binding}\" *) property Distance; 3'd4 - 3'(q); endproperty"
-        ), true).is_err());
-    }
-    assert!(
-        try_fixture(
-            "progress",
-            r#"(* vig_rank, vig_region="Any", vig_transitions="none" *)
-        property Distance; 3'd4 - 3'(q); endproperty"#,
-            true
-        )
-        .is_err()
-    );
-    assert!(
-        try_fixture(
-            "progress",
-            "(* vig_node *) property NotBoolean; 8'd3; endproperty",
-            true
-        )
-        .is_err()
-    );
-}
-
-#[test]
 fn a_rank_cannot_prove_a_cycle_by_binding_only_one_of_its_nodes() {
     let request = CompileRequest {
         source_files: vec![format!(

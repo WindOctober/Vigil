@@ -2,14 +2,6 @@ module sampled_environment(input logic clk, enable);
     Enabled: assume property (@(posedge clk) enable);
 endmodule
 
-module persistent_environment(input logic clk, enable);
-    always_comb Enabled: assume (enable);
-endmodule
-
-module initial_environment(input logic enable);
-    initial Enabled: assume (enable);
-endmodule
-
 module progress_environment(input logic clk, other, enable);
     Progress: assume property (@(posedge clk) s_nexttime 1'b1);
     Target: assert property (@(posedge clk) s_eventually enable);

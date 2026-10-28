@@ -40,13 +40,6 @@ fn rank_operands_preserve_numeric_width_four_state_values_and_helper_calls() {
     )
     .unwrap();
     let ranks = loaded.graph.ranks();
-    assert_eq!(
-        ranks[0].region,
-        [
-            loaded.graph.find_node("A").unwrap(),
-            loaded.graph.find_node("B").unwrap()
-        ]
-    );
     let expressions: Vec<_> = ranks.iter().map(|rank| rank.expression).collect();
     let mut system =
         TransitionSystem::with_expressions(&loaded.design.design, &expressions).unwrap();

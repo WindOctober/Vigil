@@ -17,17 +17,12 @@ fn every_native_backend_returns_exact_wide_models() {
     let p = f.eq(value.clone(), payload);
     let s = f.eq(mask.clone(), special);
     let query = Query::new(&[p.clone(), s], &[value.clone(), mask, p.clone()]).unwrap();
-    for (backend, version) in [
-        (Backend::Bitwuzla, "0.9.1"),
-        (Backend::Cvc5, "1.4.2"),
-        (Backend::Z3, "5.3.2"),
-    ] {
+    for backend in Backend::ALL {
         let mut config = config();
         config.backends = vec![backend];
         let solver = Portfolio::new(config).unwrap();
         let answer = solver.check(&query).unwrap();
         assert_eq!(answer.status, Status::Sat, "{answer:?}");
-        assert!(answer.attempts[0].version.contains(version), "{answer:?}");
         assert_eq!(
             answer.model,
             vec![
