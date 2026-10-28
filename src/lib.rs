@@ -5,4 +5,5 @@ pub mod ffi;
 pub mod frontend;
 pub mod solver;
 pub mod symbolic;
+pub mod verification;
 pub mod vir;
