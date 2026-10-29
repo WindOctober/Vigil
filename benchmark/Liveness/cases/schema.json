@@ -19,6 +19,24 @@
     "baseline"
   ],
   "properties": {
+    "initialization": {
+      "oneOf": [
+        {
+          "type": "object", "required": ["kind"],
+          "properties": { "kind": { "const": "source" } },
+          "additionalProperties": false
+        },
+        {
+          "type": "object", "required": ["kind", "signal", "active_level"],
+          "properties": {
+            "kind": { "const": "reset" },
+            "signal": { "type": "string", "minLength": 1 },
+            "active_level": { "enum": [0, 1] }
+          },
+          "additionalProperties": false
+        }
+      ]
+    },
     "targets": {
       "oneOf": [
         { "const": "all" },

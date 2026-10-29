@@ -11,7 +11,12 @@ mod edges;
 mod execution;
 mod expressions;
 mod functions;
+mod initialization;
+mod source_initialization;
 pub use edges::{TransitionEdge, TransitionId, event_condition};
+pub use initialization::{
+    InitialOptions, InitialPredicate, Initialization, InitializationSource, Uninitialized,
+};
 
 #[derive(Clone, Debug)]
 pub struct Input {
@@ -62,11 +67,15 @@ pub struct TransitionSystem {
     pub post_expressions: BTreeMap<ExprId, Logic>,
     pub relation: Term,
     /// Optional stable-data protocol, separate from the RTL relation and applied
-    /// only when explicitly requested by the trusted task environment.
+    /// only through an explicit low-level initialization protocol.
     pub input_protocol: Term,
     /// Declaration defaults / constant initializers only, before reset or events.
     /// Exported separately and never assumed by the transition relation.
     pub declaration_initial: Term,
+    source_language: Term,
+    source_symbolic: Term,
+    initial_processes: usize,
+    source_assumptions: usize,
 }
 
 impl TransitionSystem {
@@ -90,6 +99,8 @@ struct Environment {
     signals: BTreeMap<SignalId, Logic>,
     locals: BTreeMap<VariableId, Logic>,
     pending: BTreeMap<SignalId, Logic>,
+    initializing: bool,
+    constraints: Vec<Term>,
 }
 
 struct Builder<'a> {
@@ -105,6 +116,7 @@ struct Builder<'a> {
     clocked: Vec<(ProcessId, TimingId, StatementId)>,
     event_inputs: BTreeSet<SignalId>,
     function_stack: BTreeSet<FunctionId>,
+    initials: Vec<(ProcessId, StatementId)>,
 }
 
 fn unsupported(message: impl Into<String>) -> SymbolicError {
@@ -131,6 +143,7 @@ impl<'a> Builder<'a> {
             clocked: Vec::new(),
             event_inputs: BTreeSet::new(),
             function_stack: BTreeSet::new(),
+            initials: Vec::new(),
         };
         for port in &design.instances()[0].ports {
             if port.connection.is_some() {
@@ -185,7 +198,7 @@ impl<'a> Builder<'a> {
         let mut owners = BTreeMap::new();
         for process in design.processes() {
             if process.kind == ProcessKind::Initial {
-                b.check_initial_observer(process.body)?;
+                b.initials.push((process.id, process.body));
                 continue;
             }
             let mut writes = BTreeSet::new();
@@ -302,6 +315,11 @@ impl<'a> Builder<'a> {
         }
         if let Some(v) = self.before.get(&id) {
             return Ok(v.clone());
+        }
+        if env.initializing {
+            return Err(unsupported(
+                "initial process reads combinational logic before time-zero settling",
+            ));
         }
         if let Some(v) = self.comb.get(&id) {
             return Ok(v.clone());
@@ -473,6 +491,7 @@ impl<'a> Builder<'a> {
         let input_protocol = self.formula.or(events_unchanged, data_unchanged);
         let mut relation = self.formula.boolean(true);
         let mut initial = self.formula.boolean(true);
+        let mut declaration_values = BTreeMap::new();
         let mut updates = Vec::new();
         for (id, before) in self.before.clone() {
             let after = self.after[&id].clone();
@@ -503,6 +522,7 @@ impl<'a> Builder<'a> {
                 .formula
                 .same_value(before.clone(), initial_value.clone());
             initial = self.formula.and(initial, eq);
+            declaration_values.insert(id, initial_value);
             updates.push(Update {
                 signal: id,
                 before,
@@ -519,6 +539,11 @@ impl<'a> Builder<'a> {
                 .collect(),
             processes: events.iter().map(|event| event.process).collect(),
         }];
+        let source_language =
+            self.source_initial(Uninitialized::LanguageDefault, &declaration_values)?;
+        let source_symbolic =
+            self.source_initial(Uninitialized::SymbolicBits, &declaration_values)?;
+        let source_assumptions = source_language.1;
         Ok(TransitionSystem {
             formula: self.formula,
             inputs: self.inputs.into_values().collect(),
@@ -532,6 +557,10 @@ impl<'a> Builder<'a> {
             relation,
             input_protocol,
             declaration_initial: initial,
+            source_language: source_language.0,
+            source_symbolic: source_symbolic.0,
+            initial_processes: self.initials.len(),
+            source_assumptions,
         })
     }
 }

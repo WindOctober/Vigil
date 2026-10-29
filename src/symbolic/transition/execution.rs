@@ -1,35 +1,6 @@
 use super::*;
 
 impl Builder<'_> {
-    pub(super) fn check_initial_observer(&self, id: StatementId) -> Result<()> {
-        match self.design.statement(id) {
-            Statement::Empty => Ok(()),
-            Statement::Block {
-                kind: StatementBlockKind::Sequential,
-                statements,
-                ..
-            } => {
-                for &id in statements {
-                    self.check_initial_observer(id)?;
-                }
-                Ok(())
-            }
-            Statement::ImmediateAssertion {
-                kind: ImmediateAssertionKind::Assert,
-                timing: ImmediateAssertionTiming::Simple,
-                condition,
-                actions,
-            } => {
-                self.observer_expression(*condition)?;
-                for action in actions.pass.iter().chain(&actions.fail) {
-                    self.check_observer(*action)?;
-                }
-                Ok(())
-            }
-            _ => Err(unsupported("initial process has executable effects")),
-        }
-    }
-
     pub(super) fn collect_writes(
         &self,
         id: StatementId,
@@ -149,6 +120,30 @@ impl Builder<'_> {
     ) -> Result<()> {
         match self.design.statement(id) {
             Statement::Empty => {}
+            Statement::ImmediateAssertion {
+                kind,
+                timing: ImmediateAssertionTiming::Simple,
+                condition,
+                actions,
+            } if env.initializing => match kind {
+                ImmediateAssertionKind::Assume
+                    if actions
+                        .pass
+                        .iter()
+                        .chain(&actions.fail)
+                        .all(|id| matches!(self.design.statement(*id), Statement::Empty)) =>
+                {
+                    let value = self.expression(*condition, env)?;
+                    env.constraints.push(self.formula.is_true(value));
+                }
+                ImmediateAssertionKind::Assert => {
+                    self.observer_expression(*condition)?;
+                    for action in actions.pass.iter().chain(&actions.fail) {
+                        self.check_observer(*action)?;
+                    }
+                }
+                _ => return Err(unsupported("unsupported initial assertion actions or kind")),
+            },
             Statement::Block {
                 kind: StatementBlockKind::Sequential,
                 statements,
@@ -183,6 +178,11 @@ impl Builder<'_> {
                 };
                 if a.timing.is_some() {
                     return Err(unsupported("intra-assignment timing"));
+                }
+                if env.initializing && a.kind != AssignmentKind::Blocking {
+                    return Err(unsupported(
+                        "initial process nonblocking assignment requires time-zero scheduling",
+                    ));
                 }
                 let mut value = self.expression(a.value, env)?;
                 if let Some(op) = a.op {
@@ -304,7 +304,19 @@ impl Builder<'_> {
     }
 
     fn merge(&mut self, guard: Term, yes: Environment, no: Environment) -> Result<Environment> {
-        let mut out = Environment::default();
+        let mut out = Environment {
+            initializing: yes.initializing,
+            ..Environment::default()
+        };
+        let not_guard = self.formula.not(guard.clone());
+        for condition in &yes.constraints {
+            out.constraints
+                .push(self.formula.or(not_guard.clone(), condition.clone()));
+        }
+        for condition in &no.constraints {
+            out.constraints
+                .push(self.formula.or(guard.clone(), condition.clone()));
+        }
         for id in yes
             .signals
             .keys()

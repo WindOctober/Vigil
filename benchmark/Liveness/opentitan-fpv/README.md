@@ -16,7 +16,10 @@ or formal-testbench hierarchy that is not present in this focused snapshot.
 
 The upstream JasperGold and VC Formal drivers require commercial installations.
 The snapshot does not provide per-property proof logs; configured tasks are not
-reported as proven. The LFSR recurrence harness remains incomplete.
+reported as proven. The local LFSR recurrence experiment uses
+the `FORMAL_LFSR_RETURN` block in `local/prim_lfsr.sv` as its running-phase environment.
+`LIV-000422` explicitly requests an active-low `rst_ni` startup pulse and release;
+the RTL reset branch establishes the seed without an added declaration initializer.
 
 ```sh
 python3 benchmark/Liveness/tools/check_case.py --list opentitan-fpv

@@ -1,0 +1,353 @@
+//! Compose source initialization, an explicit input protocol, and boundary premises.
+
+use super::*;
+use crate::symbolic::formula::{Node, Sort, reachable};
+use std::collections::HashMap;
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum Uninitialized {
+    /// Exact packed-variable language defaults: four-state X, two-state zero.
+    #[default]
+    LanguageDefault,
+    /// Unspecified storage is an arbitrary known bit-vector; explicit values remain intact.
+    SymbolicBits,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct InitialOptions {
+    pub uninitialized: Uninitialized,
+    /// An explicit asynchronous reset pulse, not automatic evidence of reset execution.
+    pub after_reset: Option<SignalId>,
+    /// When supplied, must agree with the reset event polarity in the RTL.
+    pub reset_active_level: Option<bool>,
+    /// Input predicates at consecutive settled boundaries, including boundary zero.
+    pub sequence: Vec<ExprId>,
+    /// Trusted premises at the final proof boundary, not at every protocol step.
+    pub assumptions: Vec<ExprId>,
+    pub stable_event_inputs: bool,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum InitializationSource {
+    Declarations,
+    SourceProcesses,
+    AfterReset,
+    Protocol,
+}
+
+#[derive(Clone, Debug)]
+pub struct Initialization {
+    pub source: InitializationSource,
+    pub uninitialized: Uninitialized,
+    pub initial_processes: usize,
+    pub source_assumptions: usize,
+    pub boundary_assumptions: usize,
+    pub protocol_steps: usize,
+    pub premise: Option<String>,
+    pub warnings: Vec<String>,
+    pub reset: Option<SignalId>,
+}
+
+#[derive(Clone, Debug)]
+pub struct InitialPredicate {
+    /// Hidden source/history symbols are existential witnesses in SAT queries.
+    /// Check coverage with `predicate AND NOT coverage`; do not negate this
+    /// predicate to compute the complement of a projected initial-state set.
+    pub predicate: Term,
+    pub information: Initialization,
+}
+
+impl TransitionSystem {
+    pub fn initial_state(
+        &mut self,
+        design: &Design,
+        options: &InitialOptions,
+    ) -> Result<InitialPredicate> {
+        if options.after_reset.is_some() && !options.sequence.is_empty() {
+            return Err(unsupported(
+                "choose an asynchronous reset pulse or an explicit initialization sequence, not both",
+            ));
+        }
+        if !options.sequence.is_empty() && !(2..=257).contains(&options.sequence.len()) {
+            return Err(unsupported(
+                "initialization sequence requires 2..257 consecutive boundary predicates",
+            ));
+        }
+        let source = match options.uninitialized {
+            Uninitialized::LanguageDefault => self.source_language.clone(),
+            Uninitialized::SymbolicBits => self.source_symbolic.clone(),
+        };
+        // Source expressions may contain symbolic, pre-initialization storage.
+        // Alpha-rename those witnesses as well as protocol frames on every call.
+        let mut fresh = Formula::default();
+        let boundary: std::collections::HashSet<_> = self
+            .updates
+            .iter()
+            .flat_map(|u| [u.before.payload(), u.before.special()])
+            .chain(
+                self.inputs
+                    .iter()
+                    .flat_map(|i| [i.before.payload(), i.before.special()]),
+            )
+            .collect();
+        let mut witnesses = HashMap::new();
+        for (index, term) in reachable(std::slice::from_ref(&source))
+            .into_iter()
+            .enumerate()
+        {
+            if matches!(term.node(), Node::Input(_)) && !boundary.contains(term) {
+                let name = format!("initial_witness_{index}");
+                let replacement = match term.sort() {
+                    Sort::Bool => fresh.bool_input(name),
+                    Sort::Bits(width) => fresh.input(name, width),
+                };
+                witnesses.insert(term.clone(), replacement);
+            }
+        }
+        let source = self.formula.substitute(&[source], &witnesses).remove(0);
+        let mut information = Initialization {
+            source: if self.initial_processes == 0 {
+                InitializationSource::Declarations
+            } else {
+                InitializationSource::SourceProcesses
+            },
+            uninitialized: options.uninitialized,
+            initial_processes: self.initial_processes,
+            source_assumptions: self.source_assumptions,
+            boundary_assumptions: options.assumptions.len(),
+            protocol_steps: 0,
+            premise: None,
+            warnings: Vec::new(),
+            reset: options.after_reset,
+        };
+        let mut frames = Vec::new();
+        let mut pulse = None;
+        if let Some(reset) = options.after_reset {
+            let active = self.reset_polarity(design, reset)?;
+            if options
+                .reset_active_level
+                .is_some_and(|level| level != active)
+            {
+                return Err(unsupported(
+                    "configured reset active level disagrees with the RTL event edge",
+                ));
+            }
+            information.source = InitializationSource::AfterReset;
+            information.premise = Some(format!(
+                "Proof starts after {} was pulsed active ({}) then released, with all other inputs held stable. Reset execution is an environment premise, not proved from RTL.",
+                design.signal(reset).name,
+                u8::from(active)
+            ));
+            pulse = Some((reset, active));
+            frames.resize_with(3, || self.formula.boolean(true));
+        } else if !options.sequence.is_empty() {
+            information.source = InitializationSource::Protocol;
+            information.premise = Some("Proof starts after the explicitly requested finite settled-input initialization sequence; intermediate inputs are existential witnesses, not additional invariants.".into());
+            for &expr in &options.sequence {
+                let value = self
+                    .pre_expressions
+                    .get(&expr)
+                    .ok_or_else(|| {
+                        unsupported("initialization sequence expression was not requested")
+                    })?
+                    .clone();
+                let term = self.formula.is_true(value);
+                let nodes: std::collections::HashSet<_> =
+                    reachable(std::slice::from_ref(&term)).into_iter().collect();
+                if self.updates.iter().any(|u| {
+                    nodes.contains(&u.before.payload)
+                        || (matches!(u.before.special.node(), Node::Input(_))
+                            && nodes.contains(&u.before.special))
+                }) {
+                    return Err(unsupported(
+                        "initialization sequence predicates may constrain inputs only; use boundary assumptions for storage",
+                    ));
+                }
+                frames.push(term);
+            }
+        }
+        let mut predicate = source;
+        if !frames.is_empty() {
+            information.protocol_steps = frames.len() - 1;
+            let mut current_state = self.fresh_storage(design, &mut fresh, 0)?;
+            let mut current_inputs = self.fresh_inputs(design, &mut fresh, 0)?;
+            let original_inputs = current_inputs.clone();
+            let mut source_map = self.boundary_map(&current_state, &current_inputs);
+            predicate = self.formula.substitute(&[predicate], &source_map).remove(0);
+            for (index, condition) in frames.into_iter().enumerate() {
+                if index != 0 {
+                    let next_state = self.fresh_storage(design, &mut fresh, index)?;
+                    let next_inputs = self.fresh_inputs(design, &mut fresh, index)?;
+                    source_map = self.boundary_map(&current_state, &current_inputs);
+                    for u in &self.updates {
+                        bind(&mut source_map, &u.after, &next_state[&u.signal]);
+                    }
+                    for input in &self.inputs {
+                        bind(&mut source_map, &input.sampled, &next_inputs[&input.signal]);
+                    }
+                    let mut step = self.relation.clone();
+                    if options.stable_event_inputs {
+                        step = self.formula.and(step, self.input_protocol.clone());
+                    }
+                    let step = self.formula.substitute(&[step], &source_map).remove(0);
+                    predicate = self.formula.and(predicate, step);
+                    current_state = next_state;
+                    current_inputs = next_inputs;
+                }
+                source_map = self.boundary_map(&current_state, &current_inputs);
+                let condition = self.formula.substitute(&[condition], &source_map).remove(0);
+                predicate = self.formula.and(predicate, condition);
+                if let Some((reset, active)) = pulse {
+                    for input in &self.inputs {
+                        let value = if input.signal == reset {
+                            self.formula.logic_known(
+                                1,
+                                u64::from(if index == 1 { active } else { !active }),
+                                false,
+                            )
+                        } else {
+                            original_inputs[&input.signal].clone()
+                        };
+                        let equal = self
+                            .formula
+                            .same_value(current_inputs[&input.signal].clone(), value);
+                        predicate = self.formula.and(predicate, equal);
+                    }
+                }
+            }
+            for u in &self.updates {
+                let eq = self
+                    .formula
+                    .same_value(u.before.clone(), current_state[&u.signal].clone());
+                predicate = self.formula.and(predicate, eq);
+            }
+            for input in &self.inputs {
+                let eq = self
+                    .formula
+                    .same_value(input.before.clone(), current_inputs[&input.signal].clone());
+                predicate = self.formula.and(predicate, eq);
+            }
+        } else {
+            information.warnings.push(format!("No initialization protocol was requested; using source initialization with {:?} for unspecified storage. No reset execution is assumed.", options.uninitialized));
+        }
+        for expr in &options.assumptions {
+            let value = self
+                .pre_expressions
+                .get(expr)
+                .ok_or_else(|| unsupported("initial assumption expression was not requested"))?
+                .clone();
+            let condition = self.formula.is_true(value);
+            predicate = self.formula.and(predicate, condition);
+        }
+        Ok(InitialPredicate {
+            predicate,
+            information,
+        })
+    }
+
+    fn boundary_map(
+        &self,
+        state: &BTreeMap<SignalId, Logic>,
+        inputs: &BTreeMap<SignalId, Logic>,
+    ) -> HashMap<Term, Term> {
+        let mut map = HashMap::new();
+        for u in &self.updates {
+            bind(&mut map, &u.before, &state[&u.signal]);
+        }
+        for input in &self.inputs {
+            bind(&mut map, &input.before, &inputs[&input.signal]);
+        }
+        map
+    }
+
+    fn fresh_storage(
+        &self,
+        design: &Design,
+        fresh: &mut Formula,
+        index: usize,
+    ) -> Result<BTreeMap<SignalId, Logic>> {
+        self.updates
+            .iter()
+            .map(|u| {
+                let (w, s, f) = shape(&design.signal(u.signal).ty)?;
+                Ok((
+                    u.signal,
+                    fresh.logic_input(&format!("init_state_{index}_{}", u.signal.0), w, s, f),
+                ))
+            })
+            .collect()
+    }
+
+    fn fresh_inputs(
+        &self,
+        design: &Design,
+        fresh: &mut Formula,
+        index: usize,
+    ) -> Result<BTreeMap<SignalId, Logic>> {
+        self.inputs
+            .iter()
+            .map(|i| {
+                let (w, s, f) = shape(&design.signal(i.signal).ty)?;
+                Ok((
+                    i.signal,
+                    fresh.logic_input(&format!("init_input_{index}_{}", i.signal.0), w, s, f),
+                ))
+            })
+            .collect()
+    }
+
+    fn reset_polarity(&self, design: &Design, reset: SignalId) -> Result<bool> {
+        if !self
+            .inputs
+            .iter()
+            .any(|i| i.signal == reset && i.before.width == 1)
+        {
+            return Err(unsupported(
+                "selected reset must select a scalar external input",
+            ));
+        }
+        let mut polarity = None;
+        let mut pending: Vec<_> = self.events.iter().map(|e| e.timing).collect();
+        while let Some(id) = pending.pop() {
+            match &design.timing(id).kind {
+                TimingControlKind::EventList(events) => pending.extend(events),
+                TimingControlKind::SignalEvent {
+                    edge,
+                    expression,
+                    iff: None,
+                } if design.expression(*expression).kind == ExprKind::Signal(reset) => {
+                    let active = match edge {
+                        EdgeKind::PosEdge => true,
+                        EdgeKind::NegEdge => false,
+                        _ => {
+                            return Err(unsupported(
+                                "ambiguous reset edges require an explicit initialization sequence",
+                            ));
+                        }
+                    };
+                    if polarity.is_some_and(|previous| previous != active) {
+                        return Err(unsupported(
+                            "conflicting reset polarities require an explicit initialization sequence",
+                        ));
+                    }
+                    polarity = Some(active);
+                }
+                _ => {}
+            }
+        }
+        polarity.ok_or_else(|| unsupported("selected reset has no asynchronous edge; use an explicit initialization sequence for synchronous reset"))
+    }
+}
+
+fn bind(map: &mut HashMap<Term, Term>, old: &Logic, new: &Logic) {
+    for (a, b) in [
+        (old.payload(), new.payload()),
+        (old.special(), new.special()),
+    ] {
+        if matches!(a.node(), Node::Input(_)) {
+            map.insert(a, b);
+        } else {
+            assert_eq!(a, b, "constant rail changed during frame binding");
+        }
+    }
+}

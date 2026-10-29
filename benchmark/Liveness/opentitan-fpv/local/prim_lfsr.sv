@@ -631,9 +631,9 @@ module prim_lfsr #(
   end
 
 `ifdef FORMAL_LFSR_RETURN
-  // Formal environment: continuous enable, no external seed or entropy, and
-  // reset inactive throughout the checked execution. This is stronger than
-  // eventual reset release and does not establish that reset has executed.
+  // Running-phase environment: continuous enable, no external seed or entropy,
+  // and reset inactive. The case configuration supplies a separate startup reset
+  // pulse; these premises apply at and after the released proof boundary.
   always_comb begin
     ResetInactive: assume (rst_ni === 1'b1);
     ContinuouslyEnabled: assume (lfsr_en_i === 1'b1);

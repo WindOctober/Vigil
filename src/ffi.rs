@@ -1,5 +1,6 @@
 #[cxx::bridge(namespace = "vigil::frontend")]
 pub(crate) mod bridge {
+    #[derive(Clone)]
     struct CompileRequest {
         source_files: Vec<String>,
         include_dirs: Vec<String>,

@@ -80,7 +80,7 @@
       }
     },
     "opentitan-fpv/local/prim_lfsr.sv": {
-      "sha256": "ce780bfb35b8b751cf2b0d5c0a33318d73ca68110c55d574ef542d11f5d3df12",
+      "sha256": "84dc1705abf4dcbd5dd3fbbec578a448829176c2f063970470967160db1b696c",
       "origin": {
         "kind": "archive",
         "name": "samples.zip",

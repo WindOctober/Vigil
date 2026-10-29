@@ -1,0 +1,115 @@
+//! Race-free, zero-time source initialization. No implicit reset execution.
+
+use super::*;
+use crate::symbolic::formula::reachable;
+
+impl Builder<'_> {
+    pub(super) fn source_initial(
+        &mut self,
+        policy: Uninitialized,
+        declarations: &BTreeMap<SignalId, Logic>,
+    ) -> Result<(Term, usize)> {
+        let mut owners = BTreeMap::new();
+        let mut blocks = Vec::new();
+        for (process, body) in self.initials.clone() {
+            let mut writes = BTreeSet::new();
+            self.collect_writes(body, &mut writes)?;
+            for &id in &writes {
+                if !self.before.contains_key(&id) {
+                    return Err(unsupported(
+                        "initial writes require stored variables, not input or combinational drivers",
+                    ));
+                }
+                if owners.insert(id, process).is_some() {
+                    return Err(unsupported(
+                        "multiple initial writers require time-zero scheduling",
+                    ));
+                }
+            }
+            blocks.push((process, body, writes));
+        }
+        let step_inputs: Vec<_> = self
+            .inputs
+            .iter()
+            .map(|(&id, v)| (id, v.sampled.clone()))
+            .collect();
+        for input in self.inputs.values_mut() {
+            input.sampled = input.before.clone();
+        }
+        let mut fresh = Formula::default();
+        let mut probe_values = BTreeMap::new();
+        let mut base = declarations.clone();
+        for (&id, value) in declarations {
+            probe_values.insert(
+                id,
+                fresh.logic_input(&format!("probe_{}", id.0), value.width, value.signed, true),
+            );
+            let SignalStorage::Variable { initializer, .. } = self.design.signal(id).storage else {
+                unreachable!()
+            };
+            if policy == Uninitialized::SymbolicBits && initializer.is_none() {
+                base.insert(
+                    id,
+                    fresh.logic_input(
+                        &format!("initial_{}", id.0),
+                        value.width,
+                        value.signed,
+                        false,
+                    ),
+                );
+            }
+        }
+        let mut values = base.clone();
+        let mut constraints = Vec::new();
+        for (process, body, writes) in blocks {
+            // Probe with symbolic placeholders even for declaration-initialized
+            // variables: constant folding must not hide cross-block races.
+            let mut probe = Environment {
+                signals: probe_values.clone(),
+                initializing: true,
+                ..Environment::default()
+            };
+            self.execute(body, &mut probe, false)?;
+            let mut roots = probe.constraints;
+            for id in &writes {
+                roots.extend([probe.signals[id].payload(), probe.signals[id].special()]);
+            }
+            let dependencies: std::collections::HashSet<_> =
+                reachable(&roots).into_iter().collect();
+            for (&id, &owner) in &owners {
+                let value = &probe_values[&id];
+                if owner != process
+                    && (dependencies.contains(&value.payload)
+                        || dependencies.contains(&value.special))
+                {
+                    return Err(unsupported(
+                        "initial blocks have cross-process read/write dependencies",
+                    ));
+                }
+            }
+            let mut env = Environment {
+                signals: base.clone(),
+                initializing: true,
+                ..Environment::default()
+            };
+            self.execute(body, &mut env, false)?;
+            for id in writes {
+                values.insert(id, env.signals[&id].clone());
+            }
+            constraints.extend(env.constraints);
+        }
+        let source_assumptions = constraints.len();
+        let mut predicate = self.formula.boolean(true);
+        for condition in constraints {
+            predicate = self.formula.and(predicate, condition);
+        }
+        for (id, value) in values {
+            let equal = self.formula.same_value(self.before[&id].clone(), value);
+            predicate = self.formula.and(predicate, equal);
+        }
+        for (id, value) in step_inputs {
+            self.inputs.get_mut(&id).unwrap().sampled = value;
+        }
+        Ok((predicate, source_assumptions))
+    }
+}

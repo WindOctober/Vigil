@@ -2,7 +2,7 @@
 
 use internment::ArcIntern;
 use serde::{Deserialize, Serialize};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::fmt::{Display, Formatter, Write};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -132,6 +132,34 @@ pub(crate) fn reachable(roots: &[Term]) -> Vec<&Term> {
 }
 
 impl Formula {
+    /// Simultaneous, sort-preserving substitution. Replacements are not recursively
+    /// substituted; untouched inputs retain their original namespaces.
+    pub(crate) fn substitute(
+        &mut self,
+        roots: &[Term],
+        replacements: &HashMap<Term, Term>,
+    ) -> Vec<Term> {
+        for (old, new) in replacements {
+            assert_eq!(old.sort(), new.sort());
+        }
+        let mut mapped: HashMap<Term, Term> = HashMap::new();
+        for term in reachable(roots) {
+            let value = if let Some(value) = replacements.get(term) {
+                value.clone()
+            } else if let Node::App(op, args) = term.node() {
+                self.app(
+                    term.sort(),
+                    op,
+                    args.iter().map(|a| mapped[a].clone()).collect(),
+                )
+            } else {
+                term.clone()
+            };
+            mapped.insert(term.clone(), value);
+        }
+        roots.iter().map(|r| mapped[r].clone()).collect()
+    }
+
     /// Reachable shared definitions in topological order, for inspection only.
     pub fn describe(&self, roots: &[Term]) -> String {
         let mut out = String::new();

@@ -7,7 +7,7 @@ module step_latch(input logic enable, d, output logic q);
 endmodule
 
 module step_initial(output logic q);
-    initial q = 1'b0;
+    initial q <= 1'b0;
 endmodule
 
 module step_derived_clock(input logic clk, d, output logic q);

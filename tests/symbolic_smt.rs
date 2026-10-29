@@ -232,7 +232,7 @@ fn unsupported_execution_never_publishes_a_transition_system() {
     for (top, reason) in [
         ("step_blocking", "must be NBA"),
         ("step_latch", "incomplete combinational"),
-        ("step_initial", "initial process"),
+        ("step_initial", "initial process nonblocking"),
         ("step_derived_clock", "derived clocks"),
         ("step_partial", "whole packed storage"),
         ("step_multiwriter", "multiple procedural writers"),

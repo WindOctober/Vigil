@@ -7,11 +7,8 @@
   },
   "build": {
     "kind": "source_files",
-    "required_harness": [
-      "LfsrType=GAL_XOR, DefaultSeed=1 (module defaults)",
-      "Explicit reset initialization and eventual release protocol"
-    ],
-    "verification_status": "missing_formal_harness"
+    "required_harness": [],
+    "verification_status": "source_environment_provided"
   },
   "case_id": "LIV-000422",
   "configuration": {
@@ -21,6 +18,11 @@
     }
   },
   "design": "prim_lfsr",
+  "initialization": {
+    "kind": "reset",
+    "signal": "rst_ni",
+    "active_level": 0
+  },
   "frontend": {
     "defines": [
       "FORMAL_LFSR_RETURN"
@@ -38,10 +40,14 @@
   },
   "notes": [
     "Imported source; compilation/elaboration is not a proof.",
-    "FORMAL_LFSR_RETURN supplies persistent input assumptions and continued clock sampling in RTL; the required initialization harness remains outstanding.",
+    "Initialization executes an active-low rst_ni pulse and release through the RTL transition relation; other inputs remain stable during startup.",
+    "FORMAL_LFSR_RETURN supplies running-phase environment assumptions and the clock-progress premise, not a declaration initializer.",
     "FPV_ON is not defined; the nonlinear source assumptions are inactive (NonLinearOut also defaults to 0)."
   ],
   "schema_version": 1,
+  "targets": [
+    "ReturnToOne_A"
+  ],
   "semantic_key": "opentitan-fpv.local.prim_lfsr.ReturnToOne_A",
   "suite": "opentitan-fpv",
   "target": {

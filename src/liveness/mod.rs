@@ -3,3 +3,48 @@ mod progress;
 mod scc;
 mod target;
 pub use progress::{ProgressCheck, ProgressReport, Verdict, prepare, verify_progress};
+
+use crate::abstraction::Graph;
+use crate::solver::{Error, Portfolio, Result};
+use crate::verification::{self, InitialState};
+use crate::vir::Design;
+
+#[derive(Clone, Debug)]
+pub struct Report {
+    pub verdict: Verdict,
+    pub coverage: verification::Report,
+    pub components: Vec<Vec<String>>,
+    /// Cyclic, structurally reachable components admitting non-goal states.
+    /// These overapproximate the committed goal-avoiding suffix of the bad automaton.
+    pub bad_components: Vec<Vec<String>>,
+    pub checks: Vec<ProgressCheck>,
+}
+
+/// Source-aware adapter; the progress kernel independently rechecks coverage.
+pub fn verify(
+    design: &Design,
+    graph: &Graph,
+    initial_state: InitialState,
+    solver: &Portfolio,
+) -> Result<Report> {
+    let mut system = prepare(design, graph)?;
+    let options = initial_state.options(graph);
+    let initial = system
+        .initial_state(design, &options)
+        .map_err(|e| Error(format!("initial-state construction: {e}")))?;
+    let result = verify_progress(design, graph, &mut system, initial.predicate, solver)?;
+    Ok(Report {
+        verdict: result.verdict,
+        coverage: verification::Report {
+            verdict: result.coverage.verdict,
+            initial_state,
+            initialization: Some(initial.information),
+            persistent_assumptions: result.coverage.persistent_assumptions,
+            sampled_assumptions: result.coverage.sampled_assumptions,
+            checks: result.coverage.checks,
+        },
+        components: result.components,
+        bad_components: result.bad_components,
+        checks: result.checks,
+    })
+}
