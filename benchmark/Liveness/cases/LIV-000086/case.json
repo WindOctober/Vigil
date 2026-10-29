@@ -1,57 +1,10 @@
 {
-  "assumptions": [],
-  "baseline": {
-    "source": "neuralmc/upstream/NeurIPS25/Experiments/Liveness/2_gray.py",
-    "status": "published_benchmark_instance",
-    "tools": [
-      "NeuralMC",
-      "nuXmv"
-    ]
-  },
-  "build": {
-    "comparison_tools": [
-      "NeuralMC",
-      "nuXmv"
-    ],
-    "kind": "source_files",
-    "upstream_driver": "neuralmc/upstream/NeurIPS25/Experiments/Liveness/2_gray.py"
-  },
-  "case_id": "LIV-000086",
-  "configuration": {
-    "family": "gray",
-    "kind": "published_source_variant",
-    "parameters": {},
-    "property_id": 2,
-    "variant": 4
-  },
-  "design": "gray_4",
-  "frontend": {
-    "defines": [],
-    "include_dirs": [],
-    "profile": "plain"
-  },
-  "inputs": {
-    "files": [
-      "neuralmc/upstream/Benchmarks/gray_4.sv",
-      "neuralmc/normalized/property_templates.sv",
-      "cases/LIV-000086/bind.sv"
-    ]
-  },
-  "notes": [],
-  "schema_version": 1,
-  "semantic_key": "neuralmc:gray_4_spc2",
   "suite": "neuralmc",
-  "target": {
-    "form": "source_ltl",
-    "label": "liveness_a",
-    "language": "LTL",
-    "natural_language": "FG !rst -> GF (sig & X !sig)",
-    "normalized_sva_file": "neuralmc/normalized/property_templates.sv",
-    "normalized_sva_module": "vigil_neuralmc_gray_spc2",
-    "role": "assert",
-    "source_file": "neuralmc/upstream/NeurIPS25/Experiments/Liveness/2_gray.py",
-    "source_line": 15,
-    "text": "LTLSPEC F G (Verilog.GRAY.rst = FALSE) -> G F (Verilog.GRAY.sig = TRUE & X Verilog.GRAY.sig = FALSE)"
-  },
-  "top": "GRAY"
+  "top": "GRAY",
+  "files": [
+    "design.sv"
+  ],
+  "targets": [
+    "liveness_a"
+  ]
 }

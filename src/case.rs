@@ -52,6 +52,25 @@ struct Frontend {
     profile: String,
 }
 
+/// Execution-only configuration. Paths are relative to the configuration file.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RunConfiguration {
+    top: String,
+    files: Vec<PathBuf>,
+    targets: Targets,
+    #[serde(default)]
+    parameters: BTreeMap<String, Value>,
+    #[serde(default)]
+    defines: Vec<String>,
+    #[serde(default)]
+    include_dirs: Vec<PathBuf>,
+    #[serde(default)]
+    initialization: Initialization,
+    /// Optional catalog grouping, not a verification premise.
+    suite: Option<String>,
+}
+
 #[derive(Clone, Debug, Deserialize)]
 #[serde(untagged)]
 pub enum Targets {
@@ -109,9 +128,49 @@ impl Initialization {
 impl Case {
     pub fn read(path: &Path) -> Result<Self, String> {
         let path = path.canonicalize().map_err(|e| e.to_string())?;
-        let descriptor: Descriptor =
+        let value: Value =
             serde_json::from_str(&std::fs::read_to_string(&path).map_err(|e| e.to_string())?)
                 .map_err(|e| format!("invalid case configuration: {e}"))?;
+        let parent = path.parent().ok_or("case path has no parent")?;
+        let local_paths = value.get("files").is_some();
+        let descriptor: Descriptor = if local_paths {
+            let config: RunConfiguration = serde_json::from_value(value)
+                .map_err(|e| format!("invalid case configuration: {e}"))?;
+            Descriptor {
+                schema_version: 1,
+                case_id: parent
+                    .file_name()
+                    .unwrap_or_default()
+                    .to_string_lossy()
+                    .into_owned(),
+                top: config.top,
+                configuration: Configuration {
+                    kind: "source_files".into(),
+                    parameters: config.parameters,
+                },
+                inputs: Inputs {
+                    files: config.files,
+                },
+                frontend: Frontend {
+                    defines: config.defines,
+                    include_dirs: config.include_dirs,
+                    options: Vec::new(),
+                    profile: "plain".into(),
+                },
+                targets: Some(config.targets),
+                target: None,
+                initialization: config.initialization,
+                assumptions: Vec::new(),
+                build: Value::Null,
+                metadata: config
+                    .suite
+                    .map(|s| ("suite".into(), Value::String(s)))
+                    .into_iter()
+                    .collect(),
+            }
+        } else {
+            serde_json::from_value(value).map_err(|e| format!("invalid case configuration: {e}"))?
+        };
         for key in descriptor.metadata.keys() {
             if !["semantic_key", "suite", "design", "notes", "baseline"].contains(&key.as_str()) {
                 return Err(format!("unsupported case field: {key}"));
@@ -138,10 +197,10 @@ impl Case {
         {
             return Err("case still has unmet required_harness entries".into());
         }
-        let parent = path.parent().ok_or("case path has no parent")?;
-        let root = if parent
-            .parent()
-            .is_some_and(|p| p.file_name().is_some_and(|n| n == "cases"))
+        let root = if !local_paths
+            && parent
+                .parent()
+                .is_some_and(|p| p.file_name().is_some_and(|n| n == "cases"))
         {
             parent
                 .parent()

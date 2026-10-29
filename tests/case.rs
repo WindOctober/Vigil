@@ -16,6 +16,67 @@ fn case() -> Case {
 }
 
 #[test]
+fn compact_case_compiles_local_sources_with_explicit_options_and_targets() {
+    let temp = tempfile::tempdir().unwrap();
+    let directory = temp.path().join("cases/LIV-000001");
+    std::fs::create_dir_all(directory.join("include")).unwrap();
+    std::fs::write(directory.join("include/step.svh"), "`define STEP 1\n").unwrap();
+    std::fs::write(
+        directory.join("design.sv"),
+        r#"
+`include "step.svh"
+module dut #(parameter int WIDTH = 1)(input logic clk);
+    logic [WIDTH-1:0] q = '0;
+    always_ff @(posedge clk) q <= q + `STEP;
+`ifdef ENABLE_TARGET
+    Recurrence: assert property (@(posedge clk) s_eventually q == '0);
+`endif
+endmodule
+"#,
+    )
+    .unwrap();
+    let mut config = json!({
+        "top": "dut", "files": ["design.sv"], "targets": ["Recurrence"],
+        "include_dirs": ["include"], "defines": ["ENABLE_TARGET"],
+        "parameters": {"WIDTH": 3}
+    });
+    let path = directory.join("case.json");
+    std::fs::write(&path, config.to_string()).unwrap();
+    let case = Case::read(&path).unwrap();
+    let design = vigil::frontend::lower(&case.request).unwrap();
+    assert_eq!(case.targets.select(&design.design).unwrap(), ["Recurrence"]);
+    assert_eq!(
+        case.initialization.resolve(&design.design).unwrap(),
+        InitialState::Auto
+    );
+    config["assumptions"] = json!(["q == 0"]);
+    std::fs::write(&path, config.to_string()).unwrap();
+    assert!(Case::read(&path).err().unwrap().contains("unknown field"));
+}
+
+#[test]
+fn neuralmc_case_local_assertions_compile_through_the_native_frontend() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("benchmark/Liveness/cases");
+    let mut failures = Vec::new();
+    for entry in std::fs::read_dir(root).unwrap() {
+        let path = entry.unwrap().path().join("case.json");
+        if !path.is_file() {
+            continue;
+        }
+        let config: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        if config["suite"] != "neuralmc" {
+            continue;
+        }
+        let case = Case::read(&path).unwrap();
+        let compiled = vigil::ffi::compile(&case.request).unwrap();
+        if !compiled.ok {
+            failures.push(format!("{}: {}", case.id, compiled.diagnostics.join("\n")));
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+#[test]
 fn case_certificate_is_checked_against_the_fixed_source_contract() {
     let dir = tempfile::tempdir().unwrap();
     let candidate = dir.path().join("candidate.sva");

@@ -1,57 +1,10 @@
 {
-  "assumptions": [],
-  "baseline": {
-    "source": "neuralmc/upstream/NeurIPS25/Experiments/Liveness/1_lcd.py",
-    "status": "published_benchmark_instance",
-    "tools": [
-      "NeuralMC",
-      "nuXmv"
-    ]
-  },
-  "build": {
-    "comparison_tools": [
-      "NeuralMC",
-      "nuXmv"
-    ],
-    "kind": "source_files",
-    "upstream_driver": "neuralmc/upstream/NeurIPS25/Experiments/Liveness/1_lcd.py"
-  },
-  "case_id": "LIV-000133",
-  "configuration": {
-    "family": "lcd",
-    "kind": "published_source_variant",
-    "parameters": {},
-    "property_id": 1,
-    "variant": 6
-  },
-  "design": "lcd_6",
-  "frontend": {
-    "defines": [],
-    "include_dirs": [],
-    "profile": "plain"
-  },
-  "inputs": {
-    "files": [
-      "neuralmc/upstream/Benchmarks/lcd_6.sv",
-      "neuralmc/normalized/property_templates.sv",
-      "cases/LIV-000133/bind.sv"
-    ]
-  },
-  "notes": [],
-  "schema_version": 1,
-  "semantic_key": "neuralmc:lcd_6_spc1",
   "suite": "neuralmc",
-  "target": {
-    "form": "source_ltl",
-    "label": "liveness_a",
-    "language": "LTL",
-    "natural_language": "FG enable -> (GF state = 2)",
-    "normalized_sva_file": "neuralmc/normalized/property_templates.sv",
-    "normalized_sva_module": "vigil_neuralmc_lcd_spc1",
-    "role": "assert",
-    "source_file": "neuralmc/upstream/NeurIPS25/Experiments/Liveness/1_lcd.py",
-    "source_line": 15,
-    "text": "LTLSPEC F G (Verilog.LCD.lcd_enable = TRUE) -> G F (Verilog.LCD.state[1] = TRUE & Verilog.LCD.state[0] = FALSE)"
-  },
-  "top": "LCD"
+  "top": "LCD",
+  "files": [
+    "design.sv"
+  ],
+  "targets": [
+    "liveness_a"
+  ]
 }

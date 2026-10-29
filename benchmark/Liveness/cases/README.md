@@ -1,8 +1,22 @@
 # Case Descriptors
 
-Each `LIV-NNNNNN/case.json` is the authoritative description of one design
-configuration and its assertion targets. The schema is defined in `schema.json`.
-Optional sibling files provide property bindings or source adapters.
+Each `LIV-NNNNNN/case.json` specifies compilation inputs and assertion targets.
+The schema is defined in `schema.json`. NeuralMC cases keep RTL and the target
+assertion together in a local `design.sv`, with an execution-only configuration:
+
+```json
+{
+  "suite": "neuralmc",
+  "top": "PWM_TOP",
+  "files": ["design.sv"],
+  "targets": ["liveness_a"]
+}
+```
+
+Paths in this format are relative to `case.json`. Optional `parameters`, `defines`,
+`include_dirs`, and `initialization` supply execution settings. Source provenance
+belongs beside the assertion and in the suite source lock, not in runtime options.
+Other imported suites retain the older catalog descriptors until migrated.
 
 Maintain descriptors directly. Preserve existing identifiers and assign unused
 identifiers to new cases. The inspection tool discovers descriptors, checks
@@ -30,7 +44,7 @@ falling back to `target.label`. Selection covers elaborated concurrent assertion
 not immediate assertions; ambiguous names are rejected. Environment assumptions
 belong to RTL compilation inputs, not generated abstraction certificates.
 
-The executable subset currently requires `source_files`, a `plain` frontend with
+For older descriptors, the executable subset requires `source_files`, a `plain` frontend with
 no extra options, and no unmet harness entries or assumption metadata. Other
 catalog profiles remain available to the catalog tools but are rejected by this
 loader rather than approximated.

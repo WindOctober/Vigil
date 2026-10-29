@@ -1,57 +1,10 @@
 {
-  "assumptions": [],
-  "baseline": {
-    "source": "neuralmc/upstream/NeurIPS25/Experiments/Liveness/1_seven_seg.py",
-    "status": "published_benchmark_instance",
-    "tools": [
-      "NeuralMC",
-      "nuXmv"
-    ]
-  },
-  "build": {
-    "comparison_tools": [
-      "NeuralMC",
-      "nuXmv"
-    ],
-    "kind": "source_files",
-    "upstream_driver": "neuralmc/upstream/NeurIPS25/Experiments/Liveness/1_seven_seg.py"
-  },
-  "case_id": "LIV-000171",
-  "configuration": {
-    "family": "seven_seg",
-    "kind": "published_source_variant",
-    "parameters": {},
-    "property_id": 1,
-    "variant": 4
-  },
-  "design": "seven_seg_4",
-  "frontend": {
-    "defines": [],
-    "include_dirs": [],
-    "profile": "plain"
-  },
-  "inputs": {
-    "files": [
-      "neuralmc/upstream/Benchmarks/seven_seg_4.sv",
-      "neuralmc/normalized/property_templates.sv",
-      "cases/LIV-000171/bind.sv"
-    ]
-  },
-  "notes": [],
-  "schema_version": 1,
-  "semantic_key": "neuralmc:seven_seg_4_spc1",
   "suite": "neuralmc",
-  "target": {
-    "form": "source_ltl",
-    "label": "liveness_a",
-    "language": "LTL",
-    "natural_language": "FG !rst -> (GF ds)",
-    "normalized_sva_file": "neuralmc/normalized/property_templates.sv",
-    "normalized_sva_module": "vigil_neuralmc_seven_seg_spc1",
-    "role": "assert",
-    "source_file": "neuralmc/upstream/NeurIPS25/Experiments/Liveness/1_seven_seg.py",
-    "source_line": 17,
-    "text": "LTLSPEC F G (Verilog.SEVEN.rst = FALSE) -> (G F (Verilog.SEVEN.digit_select = TRUE))"
-  },
-  "top": "SEVEN"
+  "top": "SEVEN",
+  "files": [
+    "design.sv"
+  ],
+  "targets": [
+    "liveness_a"
+  ]
 }

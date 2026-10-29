@@ -141,7 +141,7 @@ def source_path(filename: str) -> Path:
 
 
 def validate_case(case: dict, directory: Path) -> None:
-    schema = json.loads((CASES / "schema.json").read_text())
+    schema = json.loads((CASES / "schema.json").read_text())["$defs"]["catalog"]
     if not set(schema["required"]).issubset(case):
         raise ValueError(f"{directory.name}: missing descriptor fields")
     if set(case) - set(schema["properties"]):
@@ -187,6 +187,51 @@ def validate_case(case: dict, directory: Path) -> None:
             raise ValueError(f"{directory.name}: invalid include directory {filename}")
 
 
+def run_case(case: dict, directory: Path) -> dict:
+    """Adapt a compact, case-relative configuration for catalog inspection."""
+    schema = json.loads((CASES / "schema.json").read_text())["$defs"]["run"]
+    if not set(schema["required"]).issubset(case) or set(case) - set(schema["properties"]):
+        raise ValueError(f"{directory.name}: invalid execution configuration fields")
+    for name in ("top", "suite"):
+        if not isinstance(case.get(name), str) or not case[name]:
+            raise ValueError(f"{directory.name}: missing {name}")
+    targets = case["targets"]
+    if targets != "all" and (
+        not isinstance(targets, list) or not targets
+        or any(not isinstance(t, str) or not t for t in targets)
+        or len(set(targets)) != len(targets)
+    ):
+        raise ValueError(f"{directory.name}: invalid targets")
+    files = case["files"]
+    if not isinstance(files, list) or not files:
+        raise ValueError(f"{directory.name}: empty input list")
+
+    def resolve(filename: str, is_directory: bool = False) -> str:
+        path = (directory / filename).resolve()
+        if not path.is_relative_to(ROOT.resolve()) or not (
+            path.is_dir() if is_directory else path.is_file()
+        ):
+            raise ValueError(f"{directory.name}: missing or external input {filename}")
+        return path.relative_to(ROOT.resolve()).as_posix()
+
+    resolved = [resolve(name) for name in files]
+    for filename in resolved:
+        if Path(filename).suffix.lower() in {".aig", ".aag", ".smv", ".btor2"}:
+            raise ValueError(f"{directory.name}: lowered representation is not a source input")
+    return {
+        "case_id": directory.name, "semantic_key": directory.name,
+        "suite": case["suite"], "top": case["top"],
+        "targets": targets,
+        "target": {"label": targets if targets == "all" else ",".join(targets)},
+        "configuration": {"parameters": case.get("parameters", {})},
+        "inputs": {"files": resolved}, "build": {},
+        "frontend": {
+            "defines": case.get("defines", []),
+            "include_dirs": [resolve(p, True) for p in case.get("include_dirs", [])],
+        },
+    }
+
+
 def load_cases() -> list[dict]:
     cases = []
     keys = set()
@@ -196,7 +241,10 @@ def load_cases() -> list[dict]:
         if not re.fullmatch(r"LIV-[0-9]{6}", directory.name):
             raise ValueError(f"invalid case directory: {directory.name}")
         case = json.loads((directory / "case.json").read_text())
-        validate_case(case, directory)
+        if "files" in case:
+            case = run_case(case, directory)
+        else:
+            validate_case(case, directory)
         if case["semantic_key"] in keys:
             raise ValueError(f"duplicate semantic key: {case['semantic_key']}")
         keys.add(case["semantic_key"])
@@ -297,7 +345,7 @@ def main() -> None:
         parser.error("a selector or --list/--stats/--validate is required")
     case = select_case(cases, args.selector)
     if args.show:
-        print(json.dumps(case, indent=2, sort_keys=True))
+        print((CASES / case["case_id"] / "case.json").read_text(), end="")
         return
     validate_file_hashes()
     command = slang_command(case, elaborate=args.elaborate)

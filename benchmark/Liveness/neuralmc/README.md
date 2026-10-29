@@ -18,12 +18,18 @@ liveness tasks across 11 design families. The DUT files do not embed SVA. Their
 properties are external LTL strings in the experiment drivers and generated
 SMV files.
 
-Each task descriptor under `../cases/` records:
+Each case under `../cases/LIV-*/` contains a self-contained `design.sv`: the
+original RTL with its assertion inserted into the DUT module. `case.json` holds
+only the suite, top, local input files, and selected assertion labels. There are
+no shared property templates or bind files. Upstream snapshots remain unchanged;
+source and property provenance is recorded beside the assertion.
 
-- its source `.sv` design;
-- the source-level LTL from the experiment driver;
-- the corresponding standard SVA template module in `normalized/`;
-- the experiment driver that defines the published task combination.
+PWM cases reuse the upstream `SVSpec` verbatim. Other families retain the previous
+LTL-to-SVA translations, now inline with explicit sampling clocks. Their comments
+also record the upstream `SVSpec` (including `None` for I2C). These translations
+must not be presented as equivalent to all upstream backend configurations:
+several upstream SVA strings differ from the LTL formulas or are not valid Slang
+inputs. No reset, initial value, or clock-progress assumption is added here.
 
 Generated SMV/AIG artifacts and bundled solver binaries are not benchmark
 inputs and are not retained. The source lock identifies the upstream revision

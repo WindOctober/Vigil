@@ -1,57 +1,10 @@
 {
-  "assumptions": [],
-  "baseline": {
-    "source": "neuralmc/upstream/NeurIPS25/Experiments/Liveness/1_uart.py",
-    "status": "published_benchmark_instance",
-    "tools": [
-      "NeuralMC",
-      "nuXmv"
-    ]
-  },
-  "build": {
-    "comparison_tools": [
-      "NeuralMC",
-      "nuXmv"
-    ],
-    "kind": "source_files",
-    "upstream_driver": "neuralmc/upstream/NeurIPS25/Experiments/Liveness/1_uart.py"
-  },
-  "case_id": "LIV-000202",
-  "configuration": {
-    "family": "uart_transmit",
-    "kind": "published_source_variant",
-    "parameters": {},
-    "property_id": 1,
-    "variant": 2
-  },
-  "design": "uart_transmit_2",
-  "frontend": {
-    "defines": [],
-    "include_dirs": [],
-    "profile": "plain"
-  },
-  "inputs": {
-    "files": [
-      "neuralmc/upstream/Benchmarks/uart_transmit_2.sv",
-      "neuralmc/normalized/property_templates.sv",
-      "cases/LIV-000202/bind.sv"
-    ]
-  },
-  "notes": [],
-  "schema_version": 1,
-  "semantic_key": "neuralmc:uart_transmit_2_spc1",
   "suite": "neuralmc",
-  "target": {
-    "form": "source_ltl",
-    "label": "liveness_a",
-    "language": "LTL",
-    "natural_language": "FG !rst -> GF tx_state == 0",
-    "normalized_sva_file": "neuralmc/normalized/property_templates.sv",
-    "normalized_sva_module": "vigil_neuralmc_uart_transmit_spc1",
-    "role": "assert",
-    "source_file": "neuralmc/upstream/NeurIPS25/Experiments/Liveness/1_uart.py",
-    "source_line": 15,
-    "text": "LTLSPEC F G (Verilog.UART_T.rst = FALSE) -> G F (Verilog.UART_T.tx_state = FALSE)"
-  },
-  "top": "UART_T"
+  "top": "UART_T",
+  "files": [
+    "design.sv"
+  ],
+  "targets": [
+    "liveness_a"
+  ]
 }

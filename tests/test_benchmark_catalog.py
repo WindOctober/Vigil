@@ -1,7 +1,10 @@
 """Regression checks for the descriptor-based benchmark interface."""
 
 import importlib.util
+import ast
+import json
 from pathlib import Path
+import re
 import unittest
 from unittest.mock import patch
 
@@ -61,6 +64,43 @@ class BenchmarkCatalogTests(unittest.TestCase):
         with patch.object(Path, "read_bytes", return_value=b"modified"):
             with self.assertRaisesRegex(ValueError, "checksum mismatch"):
                 catalog.validate_file_hashes()
+
+    def test_neuralmc_local_sources_preserve_rtl_and_upstream_pwm_assertions(self):
+        for case in self.cases:
+            if case["suite"] != "neuralmc":
+                continue
+            directory = catalog.CASES / case["case_id"]
+            config = json.loads((directory / "case.json").read_text())
+            self.assertEqual(config["files"], ["design.sv"])
+            local = (directory / "design.sv").read_bytes().decode()
+            block = re.search(r"\n  // Vigil property: begin\n.*?  // Vigil property: end\n", local, re.S)
+            self.assertIsNotNone(block)
+            original = re.search(r"// RTL source: (.+)", block[0])[1]
+            self.assertEqual(
+                local[:block.start()] + local[block.end():],
+                catalog.source_path(original).read_bytes().decode(),
+            )
+            driver = re.search(r"// Property source: (.+)", block[0])[1]
+            if case["top"] == "PWM_TOP":
+                tree = ast.parse(catalog.source_path(driver).read_text())
+                svspec = next(ast.literal_eval(n.value) for n in tree.body
+                              if isinstance(n, ast.Assign)
+                              and any(isinstance(t, ast.Name) and t.id == "SVSpec" for t in n.targets))
+                self.assertIn(f"liveness_a: assert property {svspec};", block[0])
+            else:
+                self.assertIn("equivalence to upstream SVSpec is not established", block[0])
+            self.assertNotIn("assume property", block[0])
+            self.assertFalse((directory / "bind.sv").exists())
+
+    def test_compact_configuration_resolves_paths_from_its_own_directory(self):
+        case = catalog.select_case(self.cases, "LIV-000001")
+        command = catalog.slang_command(case, elaborate=True)
+        self.assertEqual(command[-1], "cases/LIV-000001/design.sv")
+        self.assertNotIn("property_templates.sv", " ".join(command))
+        raw = json.loads((catalog.CASES / "LIV-000001/case.json").read_text())
+        raw["files"] = ["../../../../../../outside.sv"]
+        with self.assertRaises(ValueError):
+            catalog.run_case(raw, catalog.CASES / "LIV-000001")
 
 
 if __name__ == "__main__":

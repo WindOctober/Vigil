@@ -1,8 +1,9 @@
 # Liveness Benchmarks
 
-Each `cases/LIV-*/case.json` specifies one design configuration and one assertion
-target, with its source files, frontend settings, assumptions, and baseline
-provenance. Descriptors are maintained directly; there are no generated indexes,
+Each `cases/LIV-*/case.json` specifies a design configuration and assertion targets.
+NeuralMC cases use compact execution settings and a local `design.sv` containing
+both RTL and the assertion; other suites retain imported catalog descriptors.
+Descriptors are maintained directly; there are no generated indexes,
 separate count files, or case-generation scripts.
 
 The collection includes NeuralMC, BedRock-RTL, AutoSVA, SymbiYosys, Caliptra ECC,
@@ -27,9 +28,9 @@ Neither mode executes the RTL or proves a property. Install Slang separately
 and place its executable on `PATH`, or set `SLANG_ROOT` to an installation
 containing `bin/slang`. Slang is not bundled with this repository.
 
-`LIV-000421` is a PPC arbiter implementation variant. `LIV-000422` and
-`LIV-000423` contain LFSR and Ibex recurrence properties with incomplete formal
-harnesses. Required environment settings are recorded in the descriptors and
+`LIV-000421` is a PPC arbiter implementation variant. `LIV-000422` provides the
+LFSR recurrence environment and an explicit reset-startup configuration.
+`LIV-000423` retains incomplete Ibex harness requirements; descriptor metadata
 must not be interpreted as implemented assumptions.
 
 ## Provenance
