@@ -31,9 +31,9 @@ This fragment illustrates syntax, not a complete certificate.
 | `vig_edge` | Property body is a pre-state/input guard. |
 | `vig_from`, `vig_to` | String literals naming edge endpoints. |
 | `vig_transitions` | Comma-separated concrete transition IDs, such as `"T0"` or `"T0,T1"`; omitted or `"*"` selects all, `"none"` selects none. |
-| `vig_rank` | Property body supplies a pure unsigned integral ranking expression, retaining its full bit width. |
-| `vig_region` | Required for a rank: comma-separated names of the candidate region nodes. |
 | `vig_require` | Property body must evaluate to constant one-bit `1` during loading. |
+| `vig_rank` | Property body supplies a pure unsigned integral ranking expression, retaining its full bit width. |
+| `vig_region` | Required for a rank: comma-separated node names forming one complete reachable goal-avoiding SCC. |
 
 Each property selects exactly one active role. Role flags are bare or `= 1`;
 optional flags also accept `= 0`. Names must be unique, endpoints must exist, and
@@ -41,15 +41,16 @@ at least one node must be initial. Unknown or duplicate attributes are errors.
 Cycles, parallel edges, and overlapping predicates are allowed; self-loops are
 never implicit.
 
-An abstract edge's transition selection identifies the concrete relations it may
-cover; it never removes an RTL transition. IDs are local to one elaborated design.
-The current concrete catalog contains one atomic-step relation, `T0`, retaining
-event detection, simultaneous updates, waiting, and branch conditions inside the
-relation. It is not split by individual `if` branches or processes.
+`--show-transitions` displays the concrete transition catalog and shared update
+formulas. The current implementation has one control location with one complete
+atomic-step self-loop, `T0`. It includes event detection, waiting, reset handling,
+and nested ITEs; it is not split by `if` branches or individual processes. IDs are
+local to the elaborated design, so regenerate the catalog after changing inputs.
 
-Loading checks reference syntax and rejects duplicate IDs and non-edge placement.
-Existence in the concrete catalog and successor coverage require verification;
-successfully loading a reference does not establish either.
+An abstract edge may reference the same concrete transition as other abstract
+edges. References select which transitions it can cover, not which RTL transitions
+are permitted to occur. Unknown IDs are rejected during verification, including on
+unreachable candidate edges. Omitting the attribute preserves all-transition coverage.
 
 ## Expressions and Verification
 
@@ -64,12 +65,11 @@ these bodies. The wrapper accepts no ports, parameters, or imports.
 RTL macros are not inherited; use elaborated parameters. Existing
 [RTL lowering restrictions](slang-lowering.md) still apply.
 
-Rank properties are unasserted numeric certificate declarations, not Boolean
-assumptions. Slang retains the full integral operand, including X/Z bits; loading
-does not establish that its value is known or decreasing. Region names must resolve
-without duplicates. Complete goal-avoiding SCC coverage and descent are separate
-liveness proof obligations. A rank cannot carry edge attributes or filter concrete
-transitions.
+Rank properties use the same expression grammar, but accept unsigned integral
+values wider than one bit. They are unasserted certificate declarations, not
+Boolean assumptions. Slang preserves the numeric operand; Vigil generates the
+descent obligations. Region bindings are checked during liveness verification;
+rank properties cannot filter concrete transitions. See [liveness](liveness.md).
 
 Model-local `function automatic` declarations may supply pure helpers. Functions
 take integral `input` arguments without defaults and return integral values through
@@ -84,17 +84,38 @@ explicit proof premises, not established facts. RTL supplies state updates; edge
 guards cannot discard concrete transitions. Loading does not prove initial or
 successor coverage, nor the progress obligations needed for liveness.
 
-See [lfsr.sva](../examples/lfsr.sva) for a runnable input example.
+See [native certificate search](liveness.md#native-certificate-search) for generation and checking.
 
-## RTL Environment
+## RTL Environment and Verification
 
-Environment premises come only from elaborated RTL compilation inputs. Certificates
-cannot declare assumptions or clock progress. Straight-line, action-free
-`always_comb assume (...)` observers provide settled-boundary constraints; simple
-clocked `assume property` or `restrict property` predicates constrain only matching
-events and use preponed values. Unsupported forms are rejected, not ignored.
+Compilation inputs contain the design, assertions, and environment assumptions.
+Case configuration supplies source files, top, parameters, and `targets` (a list
+or `"all"`). Generated certificates are run artifacts and cannot add assumptions.
 
-`assume property (@(posedge clk) s_nexttime 1'b1)` requires continued sampling
-after the first event; it does not require a first event. Initial assumptions are
-not extracted as persistent premises. The environment predicate is separate from
-the raw RTL relation; loading a contract does not prove coverage or liveness.
+Straight-line `always_comb assume (...)` observers constrain settled boundaries.
+Simple `assume property (@(posedge clk) predicate)` constrains only its sampling
+event, using preponed values. Initial assumptions execute at their source position.
+Unsupported temporal assumptions, actions, or mixed imperative assumption blocks
+are rejected rather than ignored.
+
+A source `assume property (@(posedge clk) s_nexttime 1'b1)` requires a successor
+after every observed clock event. It supplies continued sampling for liveness;
+with no first event, no target assertion attempt exists. Clock declarations,
+names, and ordinary input restrictions do not imply this progress premise.
+
+`--verify-abstraction` checks a nonempty [initial domain](initialization.md),
+initial coverage, and collective successor coverage for every node and concrete
+transition. Edge guards never remove concrete behavior. A SAT witness is local
+and need not be initial-state reachable. UNKNOWN cannot establish coverage.
+See [liveness](liveness.md) for SCC and ranking obligations.
+
+```sh
+cargo run --locked -- --case benchmark/Liveness/cases/LIV-000422/case.json
+```
+
+The agent writes native `candidate.sva` files and can request host-side diagnostics.
+The host independently rechecks the final bytes and writes reports under
+`--output-dir`. Use `--case CASE.json --certificate MODEL.sva` to recheck a
+certificate against a fixed configured target without an agent. Direct frontend
+inspection still accepts `SOURCE.sv MODEL.sva`; environment premises must already
+be part of the compilation inputs.
