@@ -195,6 +195,11 @@ def run_case(case: dict, directory: Path) -> dict:
     for name in ("top", "suite"):
         if not isinstance(case.get(name), str) or not case[name]:
             raise ValueError(f"{directory.name}: missing {name}")
+    clocks = case["clocks"]
+    if (not isinstance(clocks, list) or not clocks
+            or any(not isinstance(c, str) or not c.strip() for c in clocks)
+            or len(set(clocks)) != len(clocks)):
+        raise ValueError(f"{directory.name}: invalid clocks")
     targets = case["targets"]
     if targets != "all" and (
         not isinstance(targets, list) or not targets
@@ -222,6 +227,7 @@ def run_case(case: dict, directory: Path) -> dict:
         "case_id": directory.name, "semantic_key": directory.name,
         "suite": case["suite"], "top": case["top"],
         "targets": targets,
+        "clocks": clocks,
         "target": {"label": targets if targets == "all" else ",".join(targets)},
         "configuration": {"parameters": case.get("parameters", {})},
         "inputs": {"files": resolved}, "build": {},

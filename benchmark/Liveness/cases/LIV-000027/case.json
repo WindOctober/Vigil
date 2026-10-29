@@ -1,5 +1,6 @@
 {
   "suite": "neuralmc",
+  "clocks": ["clk"],
   "top": "BLINK",
   "files": [
     "design.sv"

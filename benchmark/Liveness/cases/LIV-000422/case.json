@@ -18,6 +18,7 @@
     }
   },
   "design": "prim_lfsr",
+  "clocks": ["clk_i"],
   "initialization": {
     "kind": "reset",
     "signal": "rst_ni",
