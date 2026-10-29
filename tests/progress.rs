@@ -1,3 +1,5 @@
+mod common;
+
 use vigil::ffi::CompileRequest;
 use vigil::frontend::LoweredModel;
 use vigil::liveness::{ProgressReport, Verdict, prepare, verify_progress};
@@ -105,7 +107,7 @@ fn load_lfsr(model: &str) -> LoweredModel {
 
 fn lfsr_with(extra: &str) -> LoweredModel {
     // Negative tests retain the authoritative contract and graph, replacing only ranks.
-    let prefix = include_str!("../examples/lfsr.sva")
+    let prefix = common::lfsr_model()
         .split("    (* vig_rank")
         .next()
         .unwrap();
@@ -117,7 +119,7 @@ fn lfsr() -> LoweredModel {
 }
 
 fn lfsr_ranked() -> LoweredModel {
-    load_lfsr(include_str!("../examples/lfsr.sva"))
+    load_lfsr(common::lfsr_model())
 }
 
 #[test]

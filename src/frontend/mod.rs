@@ -64,6 +64,8 @@ pub fn lower(request: &CompileRequest) -> Result<LoweredDesign> {
 pub struct LoweredModel {
     pub design: LoweredDesign,
     pub graph: crate::abstraction::Graph,
+    /// Snapshot before model-only helper declarations and expressions are added.
+    pub(crate) rtl_design: Design,
 }
 
 /// Bind annotated SVA state predicates to the same elaborated RTL and VIR arena.
@@ -75,10 +77,12 @@ pub fn lower_with_model(
 ) -> Result<LoweredModel> {
     let session = bridge::open_model_session(request, source, path)?;
     let mut lowerer = lower_session(request, session)?;
+    let rtl_design = lowerer.design.clone();
     let graph = lowerer.abstraction()?;
     Ok(LoweredModel {
         design: lowerer.finish(),
         graph,
+        rtl_design,
     })
 }
 

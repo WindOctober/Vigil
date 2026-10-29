@@ -47,6 +47,77 @@ fn stderr(output: &Output) -> String {
     String::from_utf8_lossy(&output.stderr).into_owned()
 }
 
+fn stdout(output: &Output) -> String {
+    String::from_utf8_lossy(&output.stdout).into_owned()
+}
+
+#[test]
+fn native_portfolio_checks_consistency_without_exporting_smt() {
+    let inputs = Inputs::new(
+        "module top(input logic clk, enable, output logic q); always_ff @(posedge clk) if (enable) q <= ~q; endmodule",
+    );
+    let output = inputs.command().arg("--check-transition").output().unwrap();
+    assert!(output.status.success(), "{}", stderr(&output));
+    assert!(stdout(&output).contains("Transition consistency: Sat"));
+    assert!(stdout(&output).contains("not a property proof"));
+    for name in ["bitwuzla:", "cvc5:", "z3:"] {
+        assert!(stderr(&output).contains(name));
+    }
+}
+
+#[test]
+fn abstraction_verification_reports_coverage_and_rejects_an_incomplete_graph() {
+    let inputs = Inputs::new(
+        "module top(input logic clk, enable, output logic q); always_ff @(posedge clk) if (enable) q <= ~q; endmodule",
+    );
+    let output = inputs
+        .command()
+        .arg("--verify-abstraction")
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{}", stderr(&output));
+    assert!(stdout(&output).contains("Abstraction over-approximation: Proven"));
+    assert!(stdout(&output).contains("liveness not checked"));
+    assert!(stdout(&output).contains("[T0] AnyState successor coverage"));
+    fs::write(
+        &inputs.model,
+        include_str!("fixtures/abstraction.sva").replace(
+            "property AnyStep;\n        1'b1;",
+            "property AnyStep;\n        1'b0;",
+        ),
+    )
+    .unwrap();
+    let output = inputs
+        .command()
+        .arg("--verify-abstraction")
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(2));
+    assert!(stdout(&output).contains("CoverageFailed"));
+    assert!(stdout(&output).contains("Before q"));
+    assert!(stdout(&output).contains("After q"));
+}
+
+#[test]
+fn concrete_catalog_exposes_the_full_step_and_shared_updates_without_solving() {
+    let inputs = Inputs::new(
+        "module top(input logic clk, enable, output logic q); always_ff @(posedge clk) if (enable) q <= ~q; endmodule",
+    );
+    let output = inputs.command().arg("--show-transitions").output().unwrap();
+    assert!(output.status.success(), "{}", stderr(&output));
+    let text = stdout(&output);
+    assert!(text.contains("T0: S0 -> S0; relation="));
+    assert!(
+        !text.contains("T1: S0"),
+        "if branches must not create concrete edges"
+    );
+    assert!(text.contains("q: before="));
+    assert!(text.contains("Input clk:"));
+    assert!(text.contains("ite("));
+    assert!(!text.contains("Transition consistency:"));
+    assert!(!text.contains("(check-sat)"));
+}
+
 #[test]
 fn invalid_systemverilog_is_rejected_by_the_ffi() {
     let inputs = Inputs::new("module broken (\n");

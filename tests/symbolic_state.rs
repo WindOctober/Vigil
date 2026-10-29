@@ -217,7 +217,7 @@ fn array_initializers_follow_declaration_order_and_static_locals_have_storage() 
 }
 
 #[test]
-fn real_lfsr_storage_is_symbolic_for_induction_and_unknown_before_reset() {
+fn real_lfsr_storage_is_symbolic_for_induction_and_uninitialized_before_reset() {
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     for width in [8, 32] {
         let lowered = lower(&CompileRequest {

@@ -1,3 +1,5 @@
+mod common;
+
 use vigil::ffi::CompileRequest;
 use vigil::frontend::{LoweredModel, lower_with_model};
 use vigil::solver::{Backend, Config, Portfolio, Status};
@@ -234,7 +236,7 @@ fn lfsr_coverage_is_conditional_on_the_supplied_initial_relation_on_all_backends
         defines: vec!["FORMAL_LFSR_RETURN".into()],
         parameters: vec!["LfsrDw=8".into()],
     };
-    let source = include_str!("../examples/lfsr.sva");
+    let source = common::lfsr_model();
     let loaded = lower_with_model(&request, source, "lfsr.sva").unwrap();
     // These are explicit test boundaries, not inferred RTL power-up or reset states.
     for backend in Backend::ALL {

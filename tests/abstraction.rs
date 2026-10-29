@@ -1,6 +1,7 @@
 use std::path::PathBuf;
 use vigil::ffi::CompileRequest;
 use vigil::frontend::{LoweredModel, lower_with_model};
+mod common;
 use vigil::vir::{
     BinaryOp, EdgeKind, ExprKind, TemporalExprKind, TimingControlKind, UnaryTemporalOp, VirType,
 };
@@ -263,7 +264,12 @@ fn real_lfsr_contract_preserves_target_clock_and_strong_eventuality() {
             top_modules: vec!["prim_lfsr".into()],
             parameters: vec![format!("LfsrDw={width}")],
         };
-        let result = lower_with_model(&request, include_str!("../examples/lfsr.sva"), "lfsr.sva");
+        let result = common::lower(
+            &request,
+            common::lfsr_model(),
+            "lfsr.sva",
+            Some(&common::lfsr_environment()),
+        );
         if width != 8 {
             assert!(
                 result
@@ -310,8 +316,7 @@ fn real_lfsr_contract_preserves_target_clock_and_strong_eventuality() {
                 .all(|condition| condition.source.is_some())
         );
         assert_eq!(contract.requirements[0].name, "Configuration");
-        let missing_target =
-            include_str!("../examples/lfsr.sva").replace("ReturnToOne_A", "Missing_A");
+        let missing_target = common::lfsr_model().replace("ReturnToOne_A", "Missing_A");
         assert!(
             lower_with_model(&request, &missing_target, "lfsr.sva")
                 .unwrap_err()
@@ -321,14 +326,10 @@ fn real_lfsr_contract_preserves_target_clock_and_strong_eventuality() {
         let mut wrong_polynomial = request;
         wrong_polynomial.parameters.push("CustomCoeffs=128".into());
         assert!(
-            lower_with_model(
-                &wrong_polynomial,
-                include_str!("../examples/lfsr.sva"),
-                "lfsr.sva"
-            )
-            .unwrap_err()
-            .to_string()
-            .contains("configuration requirement failed")
+            lower_with_model(&wrong_polynomial, common::lfsr_model(), "lfsr.sva")
+                .unwrap_err()
+                .to_string()
+                .contains("configuration requirement failed")
         );
     }
 }
