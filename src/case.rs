@@ -21,6 +21,7 @@ struct Descriptor {
     target: Option<Value>,
     #[serde(default)]
     initialization: Initialization,
+    clocks: Vec<String>,
     #[serde(default)]
     assumptions: Vec<Value>,
     #[serde(default)]
@@ -67,6 +68,7 @@ struct RunConfiguration {
     include_dirs: Vec<PathBuf>,
     #[serde(default)]
     initialization: Initialization,
+    clocks: Vec<String>,
     /// Optional catalog grouping, not a verification premise.
     suite: Option<String>,
 }
@@ -83,6 +85,7 @@ pub struct Case {
     pub request: CompileRequest,
     pub targets: Targets,
     pub initialization: Initialization,
+    pub clocks: Vec<String>,
 }
 
 /// Trusted startup configuration, separate from agent-authored certificates.
@@ -160,6 +163,7 @@ impl Case {
                 targets: Some(config.targets),
                 target: None,
                 initialization: config.initialization,
+                clocks: config.clocks,
                 assumptions: Vec::new(),
                 build: Value::Null,
                 metadata: config
@@ -260,6 +264,12 @@ impl Case {
             })
             .ok_or("case requires targets: a nonempty list or all")?;
         targets.validate()?;
+        if descriptor.clocks.is_empty()
+            || descriptor.clocks.iter().any(|s| s.trim().is_empty())
+            || descriptor.clocks.iter().collect::<BTreeSet<_>>().len() != descriptor.clocks.len()
+        {
+            return Err("clocks must be a nonempty list of distinct input names".into());
+        }
         Ok(Self {
             id: descriptor.case_id,
             request: CompileRequest {
@@ -271,6 +281,7 @@ impl Case {
             },
             targets,
             initialization: descriptor.initialization,
+            clocks: descriptor.clocks,
         })
     }
 }

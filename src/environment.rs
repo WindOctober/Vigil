@@ -206,7 +206,7 @@ pub fn step_constraints(
     contract: &Contract,
     system: &mut TransitionSystem,
 ) -> Result<Term, String> {
-    let mut result = system.formula.boolean(true);
+    let (_, mut result) = system.clock_constraints();
     for assumption in &contract.sampled {
         let (signal, edge) = clock(design, assumption.timing)?;
         let input = system

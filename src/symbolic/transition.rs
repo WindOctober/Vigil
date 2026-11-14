@@ -7,12 +7,14 @@ use super::logic::{Logic, shape};
 use super::{Result, SymbolicError};
 use crate::vir::*;
 
+mod clocking;
 mod edges;
 mod execution;
 mod expressions;
 mod functions;
 mod initialization;
 mod source_initialization;
+pub use clocking::{ClockModel, ClockPhase, ClockingInfo};
 pub use edges::{TransitionEdge, TransitionId, event_condition};
 pub use initialization::{
     InitialOptions, InitialPredicate, Initialization, InitializationSource, Uninitialized,
@@ -23,7 +25,9 @@ pub struct Input {
     pub signal: SignalId,
     /// Input value at the preceding settled boundary (for event detection).
     pub before: Logic,
-    /// Input value sampled for this step; combinational equations use this value.
+    /// Input value used for execution and at the target boundary. This is not
+    /// the SVA sample. For non-clock inputs, the synchronous scheduler holds it
+    /// equal to `before` during execution and permits changes during preparation.
     pub sampled: Logic,
 }
 
@@ -66,12 +70,14 @@ pub struct TransitionSystem {
     /// re-evaluated and the step's sampled inputs held fixed.
     pub post_expressions: BTreeMap<ExprId, Logic>,
     pub relation: Term,
-    /// Optional stable-data protocol, separate from the RTL relation and applied
-    /// only through an explicit low-level initialization protocol.
+    /// Stable-data protocol for raw clock/reset events. Applied by the running
+    /// synchronous scheduler and optionally by explicit startup sequences.
     pub input_protocol: Term,
     /// Declaration defaults / constant initializers only, before reset or events.
     /// Exported separately and never assumed by the transition relation.
     pub declaration_initial: Term,
+    /// Running clock protocol and scheduler state, separate from raw RTL events.
+    pub clock_model: Option<ClockModel>,
     source_language: Term,
     source_symbolic: Term,
     initial_processes: usize,
@@ -557,6 +563,7 @@ impl<'a> Builder<'a> {
             relation,
             input_protocol,
             declaration_initial: initial,
+            clock_model: None,
             source_language: source_language.0,
             source_symbolic: source_symbolic.0,
             initial_processes: self.initials.len(),

@@ -72,6 +72,18 @@ pub struct ModuleInstance {
     pub source: Option<SourceSpan>,
 }
 
+impl Design {
+    /// Only root-instance input ports are independent environment inputs.
+    pub fn top_input_signals(&self) -> impl Iterator<Item = SignalId> + '_ {
+        self.instances()
+            .iter()
+            .filter(|i| self.scope(i.scope).parent == Some(ScopeId::ROOT))
+            .flat_map(|i| &i.ports)
+            .filter(|p| p.direction == PortDirection::Input)
+            .map(|p| p.internal)
+    }
+}
+
 /// A borrowed structural walk of one instance, including selected generate scopes.
 /// Child instances and functions are yielded as members but their bodies are not entered.
 pub struct InstanceMembers<'a> {

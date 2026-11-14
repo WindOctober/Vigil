@@ -36,7 +36,7 @@ endmodule
     )
     .unwrap();
     let mut config = json!({
-        "top": "dut", "files": ["design.sv"], "targets": ["Recurrence"],
+        "top": "dut", "files": ["design.sv"], "targets": ["Recurrence"], "clocks": ["clk"],
         "include_dirs": ["include"], "defines": ["ENABLE_TARGET"],
         "parameters": {"WIDTH": 3}
     });
@@ -49,6 +49,26 @@ endmodule
         case.initialization.resolve(&design.design).unwrap(),
         InitialState::Auto
     );
+    let original = config.clone();
+    for clocks in [json!([]), json!(["clk", "clk"]), json!([""]), json!("clk")] {
+        config["clocks"] = clocks;
+        std::fs::write(&path, config.to_string()).unwrap();
+        assert!(Case::read(&path).is_err());
+    }
+    config = original.clone();
+    config.as_object_mut().unwrap().remove("clocks");
+    std::fs::write(&path, config.to_string()).unwrap();
+    assert!(
+        Case::read(&path)
+            .err()
+            .unwrap()
+            .contains("missing field `clocks`")
+    );
+    config = original.clone();
+    config["clocking"] = json!("automatic");
+    std::fs::write(&path, config.to_string()).unwrap();
+    assert!(Case::read(&path).err().unwrap().contains("unknown field"));
+    config = original;
     config["assumptions"] = json!(["q == 0"]);
     std::fs::write(&path, config.to_string()).unwrap();
     assert!(Case::read(&path).err().unwrap().contains("unknown field"));
@@ -134,7 +154,7 @@ fn all_targets_reports_unsupported_properties_instead_of_silently_proving_a_subs
         "configuration": {"kind":"source_files", "parameters":{}},
         "frontend": {"profile":"plain", "options":[], "defines":[], "include_dirs":[]},
         "inputs": {"files":[concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/task_targets.sv")]},
-        "targets":"all"
+        "targets":"all", "clocks":["clk"]
     });
     let config_path = dir.join("case.json");
     std::fs::write(&config_path, config.to_string()).unwrap();

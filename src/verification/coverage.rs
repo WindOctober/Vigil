@@ -106,6 +106,7 @@ pub fn verify_coverage(
     let contract = graph.contract();
     let environment =
         crate::environment::step_constraints(design, contract, system).map_err(Error)?;
+    let (clock_domain, _) = system.clock_constraints();
     let f = &mut system.formula;
     let pre = truths(f, &system.pre_expressions);
     let post = truths(f, &system.post_expressions);
@@ -125,6 +126,7 @@ pub fn verify_coverage(
             .map(|c| post[&c.expression].clone()),
     );
     let initial = f.and(initial, a_pre.clone());
+    let initial = f.and(initial, clock_domain);
     let mut initial_cover = f.boolean(false);
     for (_, node) in graph.initial_nodes() {
         initial_cover = f.or(initial_cover, pre[&node.predicate].clone());

@@ -239,6 +239,10 @@ impl TransitionSystem {
             let condition = self.formula.is_true(value);
             predicate = self.formula.and(predicate, condition);
         }
+        if let Some(model) = &self.clock_model {
+            let boundary = model.initial_constraint(&mut self.formula, &self.inputs);
+            predicate = self.formula.and(predicate, boundary);
+        }
         Ok(InitialPredicate {
             predicate,
             information,
