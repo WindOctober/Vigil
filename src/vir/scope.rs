@@ -1,12 +1,13 @@
 use super::{
-    ContinuousAssignId, FunctionId, InstanceId, ModuleId, ProcessId, PropertyId, ScopeId, SignalId,
-    SourceSpan, VariableId,
+    ContinuousAssignId, FunctionId, InstanceId, ModuleId, PackageId, ProcessId, PropertyId,
+    ScopeId, SignalId, SourceSpan, VariableId,
 };
 
 /// Direct lexical members. Storage remains in Design's typed arenas.
 /// Insertion order is structural, not a procedural execution order.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ScopeMember {
+    Package(PackageId),
     Module(ModuleId),
     Instance(InstanceId),
     Function(FunctionId),
@@ -22,6 +23,7 @@ pub enum ScopeMember {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ScopeKind {
     Root,
+    Package,
     ModuleInstance,
     Function,
     Block,

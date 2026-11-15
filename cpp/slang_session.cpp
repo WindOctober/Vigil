@@ -242,8 +242,16 @@ rust::Vec<uint32_t> SlangSession::roots() {
   // dropped.
   for (auto *unit : impl->compilation->getRoot().compilationUnits) {
     for (auto &member : unit->members()) {
+      if (member.kind == SymbolKind::Package) {
+        roots.push_back(impl->symbols.add(&member));
+        continue;
+      }
+      // Imports affect Slang lookup only; all value/call references below
+      // already identify the original declaration, not a copied import.
       if (member.kind != SymbolKind::Definition &&
-          member.kind != SymbolKind::EmptyMember)
+          member.kind != SymbolKind::EmptyMember &&
+          member.kind != SymbolKind::ExplicitImport &&
+          member.kind != SymbolKind::WildcardImport)
         throw std::runtime_error("unsupported compilation-unit member " +
                                  std::string(toString(member.kind)) + " " +
                                  std::string(member.name));
@@ -338,6 +346,21 @@ AstSymbol SlangSession::symbol(uint32_t id) {
   if (auto parent = s.getParentScope())
     r.owner = p.symbols.add(&parent->asSymbol());
   switch (s.kind) {
+  case SymbolKind::Package: {
+    auto &package = s.as<PackageSymbol>();
+    r.automatic = package.defaultLifetime == VariableLifetime::Automatic;
+    p.members(package, r.members);
+    break;
+  }
+  case SymbolKind::TypeAlias:
+    r.ty = p.types.add(&s.as<TypeAliasType>().targetType.getType());
+    break;
+  case SymbolKind::TypeParameter: {
+    auto &parameter = s.as<TypeParameterSymbol>();
+    r.ty = p.types.add(&parameter.targetType.getType());
+    r.is_local = parameter.isLocalParam();
+    break;
+  }
   case SymbolKind::Instance: {
     auto &i = s.as<InstanceSymbol>();
     if (i.getDefinition().definitionKind != DefinitionKind::Module)

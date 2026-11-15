@@ -1,10 +1,10 @@
 use super::{
     AssignmentKind, ContinuousAssign, ContinuousAssignId, Expr, ExprId, ExprKind, FormalArgument,
     Function, FunctionId, InstanceId, InstanceMembers, ModuleDefinition, ModuleId, ModuleInstance,
-    ModulePort, Parameter, ParameterValue, Process, ProcessId, Property, PropertyId, Scope,
-    ScopeId, ScopeKind, ScopeMember, Signal, SignalId, SignalStorage, Statement, StatementId,
-    TemporalExpr, TemporalId, TimingControl, TimingId, Variable, VariableId, VariableLifetime,
-    VirType,
+    ModulePort, Package, PackageId, Parameter, ParameterValue, Process, ProcessId, Property,
+    PropertyId, Scope, ScopeId, ScopeKind, ScopeMember, Signal, SignalId, SignalStorage, Statement,
+    StatementId, TemporalExpr, TemporalId, TimingControl, TimingId, TypeAlias, Variable,
+    VariableId, VariableLifetime, VirType,
 };
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -12,6 +12,7 @@ pub struct Design {
     pub name: String,
     scopes: Vec<Scope>,
     modules: Vec<ModuleDefinition>,
+    packages: Vec<Package>,
     instances: Vec<ModuleInstance>,
     functions: Vec<Function>,
     model_functions: Vec<FunctionId>,
@@ -40,6 +41,7 @@ impl Design {
                 members: Vec::new(),
             }],
             modules: Vec::new(),
+            packages: Vec::new(),
             instances: Vec::new(),
             functions: Vec::new(),
             model_functions: Vec::new(),
@@ -180,7 +182,7 @@ impl Design {
     ) -> ScopeId {
         assert!(
             matches!(kind, ScopeKind::Block | ScopeKind::Generate),
-            "module and function scopes must be created with their owning declarations"
+            "module, package and function scopes must be created with their owning declarations"
         );
         let id = self.allocate_scope(parent, kind, name);
         self.scopes[parent.0 as usize]
@@ -220,6 +222,49 @@ impl Design {
             .members
             .push(ScopeMember::Module(id));
         id
+    }
+
+    pub fn add_package(
+        &mut self,
+        name: impl Into<String>,
+        default_lifetime: VariableLifetime,
+        source: Option<super::SourceSpan>,
+    ) -> PackageId {
+        let name = name.into();
+        let scope = self.allocate_scope(ScopeId::ROOT, ScopeKind::Package, name.clone());
+        self.scopes[scope.0 as usize].source = source;
+        let id = PackageId(u32::try_from(self.packages.len()).expect("package arena exceeds u32"));
+        self.packages.push(Package {
+            id,
+            name,
+            scope,
+            default_lifetime,
+            source,
+            parameters: Vec::new(),
+            type_aliases: Vec::new(),
+        });
+        self.scopes[ScopeId::ROOT.0 as usize]
+            .members
+            .push(ScopeMember::Package(id));
+        id
+    }
+
+    pub fn package(&self, id: PackageId) -> &Package {
+        &self.packages[id.0 as usize]
+    }
+
+    pub fn packages(&self) -> &[Package] {
+        &self.packages
+    }
+
+    pub fn set_package_declarations(
+        &mut self,
+        id: PackageId,
+        parameters: Vec<Parameter>,
+        type_aliases: Vec<TypeAlias>,
+    ) {
+        self.packages[id.0 as usize].parameters = parameters;
+        self.packages[id.0 as usize].type_aliases = type_aliases;
     }
 
     /// Allocate a distinct elaborated body for each instance, even for one definition.

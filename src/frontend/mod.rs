@@ -119,7 +119,7 @@ fn lower_session(
         types: HashMap::new(),
     };
     let roots = lowerer.session.pin_mut().roots()?;
-    if roots.is_empty() {
+    if status.top_instance_count == 0 {
         return Err(FrontendError("no elaborated top instances".into()));
     }
     for root in roots {
@@ -131,6 +131,7 @@ fn lower_session(
 
 #[derive(Clone, Copy)]
 enum Binding {
+    Package(PackageId),
     Signal(SignalId),
     Variable(VariableId),
     Function(FunctionId),

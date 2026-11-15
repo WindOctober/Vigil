@@ -11,6 +11,17 @@ impl Lowerer {
             return Ok(());
         }
         match s.kind.as_str() {
+            "Package" => {
+                let package = self
+                    .design
+                    .add_package(&s.name, lifetime(s.automatic), source);
+                let body_scope = self.design.package(package).scope;
+                self.scopes.insert(raw, body_scope);
+                self.bindings.insert(raw, Binding::Package(package));
+                for &member in &s.members {
+                    self.declare(member, body_scope, false)?;
+                }
+            }
             "Instance" => {
                 let definition = self.session.pin_mut().symbol(s.definition)?;
                 let module = self.design.add_module(definition.name);
@@ -79,7 +90,11 @@ impl Lowerer {
             "Variable" | "Net" => {
                 let ty = self.ty(s.ty)?;
                 if s.automatic {
-                    return Err(self.unsupported("module lifetime", "automatic", &s.source));
+                    return Err(self.unsupported(
+                        "global storage lifetime",
+                        "automatic",
+                        &s.source,
+                    ));
                 }
                 let storage = if s.kind == "Net" {
                     SignalStorage::Net(net_kind(&s.net_kind)?)
@@ -105,8 +120,8 @@ impl Lowerer {
                     self.declare(block, scope, true)?;
                 }
             }
-            "Port" | "ContinuousAssign" | "TypeAlias" | "Genvar" | "EmptyMember"
-            | "ClockingBlock" => {}
+            "Port" | "ContinuousAssign" | "TypeAlias" | "TypeParameter" | "ExplicitImport"
+            | "WildcardImport" | "Genvar" | "EmptyMember" | "ClockingBlock" => {}
             kind => return Err(self.unsupported("symbol", kind, &s.source)),
         }
         self.declarations.push((raw, s, scope));
@@ -118,6 +133,43 @@ impl Lowerer {
         for (raw, s, scope) in declarations {
             let source = self.source(&s.source);
             match s.kind.as_str() {
+                "Package" => {
+                    let Binding::Package(package) = self.binding(raw)? else {
+                        unreachable!()
+                    };
+                    let mut parameters = Vec::new();
+                    let mut aliases = Vec::new();
+                    for member in s.members {
+                        let info = self.session.pin_mut().symbol(member)?;
+                        let source = self.source(&info.source);
+                        match info.kind.as_str() {
+                            "Parameter" | "TypeParameter" => {
+                                let value = if info.kind == "Parameter" {
+                                    let Binding::Constant(value) = self.binding(member)? else {
+                                        unreachable!()
+                                    };
+                                    ParameterValue::Value(value)
+                                } else {
+                                    ParameterValue::Type(self.ty(info.ty)?)
+                                };
+                                parameters.push(Parameter {
+                                    name: info.name,
+                                    value,
+                                    is_local: info.is_local,
+                                    source,
+                                });
+                            }
+                            "TypeAlias" => aliases.push(TypeAlias {
+                                name: info.name,
+                                ty: self.ty(info.ty)?,
+                                source,
+                            }),
+                            _ => {}
+                        }
+                    }
+                    self.design
+                        .set_package_declarations(package, parameters, aliases);
+                }
                 "Variable" if s.initializer != 0 => {
                     if let Binding::Signal(id) = self.binding(raw)? {
                         let init =
@@ -219,13 +271,18 @@ impl Lowerer {
                     let mut parameters = Vec::new();
                     for member in s.members {
                         let info = self.session.pin_mut().symbol(member)?;
-                        if info.kind == "Parameter" {
-                            let Binding::Constant(value) = self.binding(member)? else {
-                                unreachable!()
+                        if info.kind == "Parameter" || info.kind == "TypeParameter" {
+                            let value = if info.kind == "Parameter" {
+                                let Binding::Constant(value) = self.binding(member)? else {
+                                    unreachable!()
+                                };
+                                ParameterValue::Value(value)
+                            } else {
+                                ParameterValue::Type(self.ty(info.ty)?)
                             };
                             parameters.push(Parameter {
                                 name: info.name,
-                                value: ParameterValue::Value(value),
+                                value,
                                 is_local: info.is_local,
                                 source: self.source(&info.source),
                             });
