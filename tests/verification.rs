@@ -16,6 +16,7 @@ fn load(members: &str) -> LoweredModel {
 fn load_environment(members: &str, environment: &str) -> LoweredModel {
     common::lower(
         &CompileRequest {
+            allow_hierarchical_const: false,
             source_files: vec![format!(
                 "{}/tests/fixtures/abstraction_coverage.sv",
                 env!("CARGO_MANIFEST_DIR")
@@ -230,6 +231,7 @@ fn lfsr(model: &str) -> LoweredModel {
     let environment = common::lfsr_environment();
     common::lower(
         &CompileRequest {
+            allow_hierarchical_const: false,
             source_files: vec![format!(
                 "{root}/benchmark/Liveness/opentitan-fpv/local/prim_lfsr.sv"
             )],

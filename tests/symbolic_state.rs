@@ -221,6 +221,7 @@ fn real_lfsr_storage_is_symbolic_for_induction_and_uninitialized_before_reset() 
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     for width in [8, 32] {
         let lowered = lower(&CompileRequest {
+            allow_hierarchical_const: false,
             source_files: vec![
                 root.join("benchmark/Liveness/opentitan-fpv/local/prim_lfsr.sv")
                     .display()

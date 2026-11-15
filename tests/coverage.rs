@@ -23,6 +23,7 @@ fn solver() -> Portfolio {
 fn load(members: &str, defines: &[&str]) -> LoweredModel {
     lower_with_model(
         &CompileRequest {
+            allow_hierarchical_const: false,
             source_files: vec![format!(
                 "{}/tests/fixtures/coverage.sv",
                 env!("CARGO_MANIFEST_DIR")
@@ -226,6 +227,7 @@ fn solver_failure_is_inconclusive() {
 fn lfsr_coverage_is_conditional_on_the_supplied_initial_relation_on_all_backends() {
     let root = env!("CARGO_MANIFEST_DIR");
     let request = CompileRequest {
+        allow_hierarchical_const: false,
         source_files: vec![format!(
             "{root}/benchmark/Liveness/opentitan-fpv/local/prim_lfsr.sv"
         )],

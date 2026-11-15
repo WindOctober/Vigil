@@ -5,6 +5,7 @@ use vigil::verification::{InitialState, Verdict, verify};
 
 fn request() -> CompileRequest {
     CompileRequest {
+        allow_hierarchical_const: false,
         source_files: vec![format!(
             "{}/tests/fixtures/abstraction_coverage.sv",
             env!("CARGO_MANIFEST_DIR")

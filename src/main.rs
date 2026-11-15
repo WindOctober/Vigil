@@ -50,6 +50,10 @@ struct Cli {
     #[arg(short = 'G', long = "parameter", value_name = "NAME=VALUE")]
     parameters: Vec<String>,
 
+    /// Allow hierarchical references in elaboration-time constant expressions.
+    #[arg(long, conflicts_with = "case")]
+    allow_hierarchical_const: bool,
+
     /// Check transition consistency with the native three-solver portfolio (not a property proof).
     #[arg(long)]
     check_transition: bool,
@@ -115,6 +119,7 @@ fn run(cli: Cli) -> Result<ExitCode, String> {
         })
         .collect::<Result<Vec<_>, _>>()?;
     let request = CompileRequest {
+        allow_hierarchical_const: cli.allow_hierarchical_const,
         source_files: vec![source.to_string_lossy().into_owned()],
         include_dirs,
         defines: cli.defines,

@@ -16,6 +16,7 @@ struct Setup<'a> {
 
 fn request(top: &str) -> CompileRequest {
     CompileRequest {
+        allow_hierarchical_const: false,
         source_files: vec![format!(
             "{}/tests/fixtures/initialization.sv",
             env!("CARGO_MANIFEST_DIR")

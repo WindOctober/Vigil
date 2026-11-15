@@ -79,6 +79,10 @@
           "uniqueItems": true,
           "items": { "type": "string", "minLength": 1 }
         },
+        "allow_hierarchical_const": {
+          "type": "boolean",
+          "default": false
+        },
         "initialization": {
           "oneOf": [
             {

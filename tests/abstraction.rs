@@ -8,6 +8,7 @@ use vigil::vir::{
 
 fn request() -> CompileRequest {
     CompileRequest {
+        allow_hierarchical_const: false,
         source_files: vec![
             PathBuf::from(env!("CARGO_MANIFEST_DIR"))
                 .join("tests/fixtures/abstraction_design.sv")
@@ -250,6 +251,7 @@ fn real_lfsr_contract_preserves_target_clock_and_strong_eventuality() {
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     for width in [8, 32] {
         let request = CompileRequest {
+            allow_hierarchical_const: false,
             source_files: vec![
                 root.join("benchmark/Liveness/opentitan-fpv/local/prim_lfsr.sv")
                     .display()

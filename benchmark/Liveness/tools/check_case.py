@@ -196,6 +196,8 @@ def run_case(case: dict, directory: Path) -> dict:
         if not isinstance(case.get(name), str) or not case[name]:
             raise ValueError(f"{directory.name}: missing {name}")
     clocks = case["clocks"]
+    if type(case.get("allow_hierarchical_const", False)) is not bool:
+        raise ValueError(f"{directory.name}: invalid allow_hierarchical_const")
     if (not isinstance(clocks, list) or not clocks
             or any(not isinstance(c, str) or not c.strip() for c in clocks)
             or len(set(clocks)) != len(clocks)):
@@ -234,6 +236,7 @@ def run_case(case: dict, directory: Path) -> dict:
         "frontend": {
             "defines": case.get("defines", []),
             "include_dirs": [resolve(p, True) for p in case.get("include_dirs", [])],
+            "options": ["--allow-hierarchical-const"] if case.get("allow_hierarchical_const", False) else [],
         },
     }
 

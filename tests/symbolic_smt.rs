@@ -37,6 +37,7 @@ fn known_eq(f: &mut Formula, a: Logic, value: u64) -> Term {
 
 fn request(top: &str) -> CompileRequest {
     CompileRequest {
+        allow_hierarchical_const: false,
         source_files: vec![format!(
             "{}/tests/fixtures/{top}.sv",
             env!("CARGO_MANIFEST_DIR")
@@ -51,6 +52,7 @@ fn request(top: &str) -> CompileRequest {
 fn lfsr(width: u32) -> CompileRequest {
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     CompileRequest {
+        allow_hierarchical_const: false,
         source_files: vec![
             root.join("benchmark/Liveness/opentitan-fpv/local/prim_lfsr.sv")
                 .display()

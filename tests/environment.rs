@@ -7,6 +7,7 @@ use vigil::symbolic::transition::TransitionSystem;
 fn load(top: &str, attributes: &str, members: &str) -> Result<LoweredModel, FrontendError> {
     lower_with_model(
         &CompileRequest {
+            allow_hierarchical_const: false,
             source_files: vec![format!(
                 "{}/tests/fixtures/source_environment.sv",
                 env!("CARGO_MANIFEST_DIR")

@@ -30,6 +30,7 @@ fn load_lfsr(model: &str) -> LoweredModel {
     let root = env!("CARGO_MANIFEST_DIR");
     common::lower(
         &CompileRequest {
+            allow_hierarchical_const: false,
             source_files: vec![format!(
                 "{root}/benchmark/Liveness/opentitan-fpv/local/prim_lfsr.sv"
             )],
@@ -204,6 +205,7 @@ fn try_fixture_task(
     );
     common::lower(
         &CompileRequest {
+            allow_hierarchical_const: false,
             source_files: vec![format!(
                 "{}/tests/fixtures/liveness.sv",
                 env!("CARGO_MANIFEST_DIR")
@@ -279,6 +281,7 @@ fn unsigned_wraparound_and_unknown_rank_values_are_checked_not_assumed_away() {
 #[test]
 fn a_rank_cannot_prove_a_cycle_by_binding_only_one_of_its_nodes() {
     let request = CompileRequest {
+        allow_hierarchical_const: false,
         source_files: vec![format!(
             "{}/tests/fixtures/liveness.sv",
             env!("CARGO_MANIFEST_DIR")
@@ -462,6 +465,7 @@ fn solver_nonanswers_never_prove_liveness() {
 #[test]
 fn bad_suffix_reachability_may_pass_through_a_goal_node() {
     let loaded = lower_with_model(&CompileRequest {
+        allow_hierarchical_const: false,
         source_files: vec![format!("{}/tests/fixtures/liveness.sv", env!("CARGO_MANIFEST_DIR"))],
         top_modules: vec!["eventual_bad_suffix".into()], include_dirs: vec![], defines: vec![], parameters: vec![],
     }, r#"(* vig_target="Goal_A" *) module Model;

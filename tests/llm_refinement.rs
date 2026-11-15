@@ -9,6 +9,7 @@ use vigil::verification::InitialState;
 fn request() -> CompileRequest {
     common::source_request(
         &CompileRequest {
+            allow_hierarchical_const: false,
             source_files: vec![format!(
                 "{}/tests/fixtures/liveness.sv",
                 env!("CARGO_MANIFEST_DIR")

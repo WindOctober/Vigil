@@ -2,6 +2,8 @@
 pub(crate) mod bridge {
     #[derive(Clone)]
     struct CompileRequest {
+        /// Slang compatibility for hierarchical references in constant expressions.
+        allow_hierarchical_const: bool,
         source_files: Vec<String>,
         include_dirs: Vec<String>,
         defines: Vec<String>,

@@ -17,6 +17,7 @@ fn load(source: &str) -> (tempfile::TempDir, CompileRequest, LoweredModel) {
     let path = dir.path().join("design.sv");
     std::fs::write(&path, source).unwrap();
     let request = CompileRequest {
+        allow_hierarchical_const: false,
         source_files: vec![path.display().to_string()],
         top_modules: vec!["test".into()],
         include_dirs: vec![],

@@ -67,6 +67,8 @@ struct RunConfiguration {
     #[serde(default)]
     include_dirs: Vec<PathBuf>,
     #[serde(default)]
+    allow_hierarchical_const: bool,
+    #[serde(default)]
     initialization: Initialization,
     clocks: Vec<String>,
     /// Optional catalog grouping, not a verification premise.
@@ -157,7 +159,11 @@ impl Case {
                 frontend: Frontend {
                     defines: config.defines,
                     include_dirs: config.include_dirs,
-                    options: Vec::new(),
+                    options: if config.allow_hierarchical_const {
+                        vec!["--allow-hierarchical-const".into()]
+                    } else {
+                        Vec::new()
+                    },
                     profile: "plain".into(),
                 },
                 targets: Some(config.targets),
@@ -183,7 +189,11 @@ impl Case {
         if descriptor.schema_version != 1
             || descriptor.configuration.kind != "source_files"
             || descriptor.frontend.profile != "plain"
-            || !descriptor.frontend.options.is_empty()
+            || descriptor
+                .frontend
+                .options
+                .iter()
+                .any(|o| o != "--allow-hierarchical-const")
             || descriptor.inputs.files.is_empty()
             || descriptor.top.is_empty()
         {
@@ -273,6 +283,11 @@ impl Case {
         Ok(Self {
             id: descriptor.case_id,
             request: CompileRequest {
+                allow_hierarchical_const: descriptor
+                    .frontend
+                    .options
+                    .iter()
+                    .any(|o| o == "--allow-hierarchical-const"),
                 source_files,
                 include_dirs,
                 parameters,

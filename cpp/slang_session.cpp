@@ -139,6 +139,8 @@ SlangSession::SlangSession(const CompileRequest &request, rust::Str modelSource,
   driver.diagEngine.addClient(
       std::make_shared<CapturedDiagnostics>(impl->diagnostics));
   std::vector<std::string> args{"vigil-slang-ffi", "--std", "1800-2023"};
+  if (request.allow_hierarchical_const)
+    args.emplace_back("--allow-hierarchical-const");
   auto checked = [](const rust::String &value, const char *field) {
     std::string result(value.data(), value.size());
     if (result.find('\0') != std::string::npos)
