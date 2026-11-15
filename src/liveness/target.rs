@@ -41,6 +41,9 @@ pub(super) fn extract(design: &Design, graph: &Graph) -> Result<Target> {
     let ExprKind::Signal(clock) = design.expression(clock).kind else {
         return Err(Error("liveness target clock must be a direct input".into()));
     };
+    let clock = design
+        .resolve_input_alias(clock)
+        .ok_or_else(|| Error("liveness clock is not a transparent input-port connection".into()))?;
     let (disable, expression) = match design.temporal(expression).kind {
         TemporalExprKind::DisableIff {
             condition,

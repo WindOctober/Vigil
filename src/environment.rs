@@ -93,7 +93,31 @@ fn clock(design: &Design, timing: TimingId) -> Result<(SignalId, EdgeKind), Stri
     let ExprKind::Signal(signal) = design.expression(expression).kind else {
         return Err("source assumption clock must be a direct signal".into());
     };
+    let signal = design
+        .resolve_input_alias(signal)
+        .ok_or("source assumption clock is not a transparent input-port connection")?;
     Ok((signal, edge))
+}
+
+/// Remove only a provably inactive literal/parameter disable from an assumption.
+/// A cancellable strong-next premise must not become unconditional clock progress.
+fn without_inactive_disable(design: &Design, temporal: TemporalId) -> TemporalId {
+    if let TemporalExprKind::DisableIff {
+        condition,
+        expression,
+    } = design.temporal(temporal).kind
+        && let ExprKind::Constant(value) = &design.expression(condition).kind
+        && value
+            .value
+            .iter()
+            .chain(&value.x_mask)
+            .chain(&value.z_mask)
+            .all(|word| *word == 0)
+    {
+        expression
+    } else {
+        temporal
+    }
 }
 
 pub(crate) fn extract(design: &Design, target: Option<PropertyId>) -> Result<Contract, String> {
@@ -129,6 +153,7 @@ pub(crate) fn extract(design: &Design, target: Option<PropertyId>) -> Result<Con
             ));
         };
         clock(design, timing)?;
+        let expression = without_inactive_disable(design, expression);
         match design.temporal(expression).kind {
             TemporalExprKind::Simple {
                 expression,
