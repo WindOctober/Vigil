@@ -75,7 +75,7 @@ pub(crate) mod bridge {
         return_variable: u32,
         members: Vec<u32>,
         arguments: Vec<u32>,
-        ports: Vec<u32>,
+        ports: Vec<AstPort>,
         direction: String,
         net_kind: String,
         automatic: bool,
@@ -84,6 +84,11 @@ pub(crate) mod bridge {
         inactive: bool,
         assertion: bool,
         timing: u32,
+    }
+    struct AstPort {
+        symbol: u32,
+        value: u32,
+        target: u32,
     }
     struct AstExpr {
         kind: String,

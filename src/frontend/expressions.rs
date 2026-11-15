@@ -29,6 +29,19 @@ impl Lowerer {
             return self.constant(n.constant, ty, source);
         }
         let kind = match n.kind.as_str() {
+            "EmptyArgument" => {
+                let ExprContext::PortOutput(signal) = context else {
+                    return Err(self.unsupported("port value", "unbound placeholder", &n.source));
+                };
+                if self.design.signal(signal).ty != ty {
+                    return Err(self.unsupported(
+                        "port value",
+                        "placeholder type mismatch",
+                        &n.source,
+                    ));
+                }
+                ExprKind::Signal(signal)
+            }
             "NamedValue" => match self.binding(n.symbol)? {
                 Binding::Signal(id) => ExprKind::Signal(id),
                 Binding::Variable(id) => ExprKind::Variable(id),

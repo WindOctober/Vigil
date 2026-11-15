@@ -131,9 +131,15 @@ fn unsupported(message: impl Into<String>) -> SymbolicError {
 
 impl<'a> Builder<'a> {
     fn new(design: &'a Design) -> Result<Self> {
-        if design.instances().len() != 1 {
+        if design
+            .instances()
+            .iter()
+            .filter(|i| design.scope(i.scope).parent == Some(ScopeId::ROOT))
+            .count()
+            != 1
+        {
             return Err(unsupported(
-                "transition construction requires one elaborated instance",
+                "transition construction requires one elaborated top instance",
             ));
         }
         let mut b = Self {
@@ -151,37 +157,38 @@ impl<'a> Builder<'a> {
             function_stack: BTreeSet::new(),
             initials: Vec::new(),
         };
-        for port in &design.instances()[0].ports {
-            if port.connection.is_some() {
-                return Err(unsupported(
-                    "connected instance ports are not supported by transition construction",
-                ));
-            }
-            match port.direction {
-                PortDirection::Input => {
-                    let signal = design.signal(port.internal);
-                    let (w, s, f) = shape(&signal.ty)?;
-                    b.inputs.insert(
-                        signal.id,
-                        Input {
-                            signal: signal.id,
-                            before: b.formula.logic_input(
-                                &format!("input_{}_old", signal.id.0),
-                                w,
-                                s,
-                                f,
-                            ),
-                            sampled: b.formula.logic_input(
-                                &format!("input_{}_sampled", signal.id.0),
-                                w,
-                                s,
-                                f,
-                            ),
-                        },
-                    );
+        for instance in design.instances() {
+            let top = design.scope(instance.scope).parent == Some(ScopeId::ROOT);
+            for port in &instance.ports {
+                if !top && port.direction == PortDirection::Input && port.connection.is_none() {
+                    return Err(unsupported("unconnected nested input port"));
                 }
-                PortDirection::Output => {}
-                _ => return Err(unsupported("inout/ref ports require resolution semantics")),
+                match port.direction {
+                    PortDirection::Input if top => {
+                        let signal = design.signal(port.internal);
+                        let (w, s, f) = shape(&signal.ty)?;
+                        b.inputs.insert(
+                            signal.id,
+                            Input {
+                                signal: signal.id,
+                                before: b.formula.logic_input(
+                                    &format!("input_{}_old", signal.id.0),
+                                    w,
+                                    s,
+                                    f,
+                                ),
+                                sampled: b.formula.logic_input(
+                                    &format!("input_{}_sampled", signal.id.0),
+                                    w,
+                                    s,
+                                    f,
+                                ),
+                            },
+                        );
+                    }
+                    PortDirection::Input | PortDirection::Output => {}
+                    _ => return Err(unsupported("inout/ref ports require resolution semantics")),
+                }
             }
         }
         for driver in design.continuous_assignments() {
@@ -386,6 +393,9 @@ impl<'a> Builder<'a> {
                 let ExprKind::Signal(id) = self.design.expression(*expression).kind else {
                     return Err(unsupported("event source must be a direct input"));
                 };
+                let id = self.design.resolve_input_alias(id).ok_or_else(|| {
+                    unsupported("converted or derived port clocks require an event scheduler")
+                })?;
                 self.event_inputs.insert(id);
                 let input = self
                     .inputs

@@ -234,7 +234,7 @@ impl Lowerer {
                     self.design.set_instance_parameters(instance, parameters);
                     let mut ports = Vec::new();
                     for port in s.ports {
-                        let info = self.session.pin_mut().symbol(port)?;
+                        let info = self.session.pin_mut().symbol(port.symbol)?;
                         let Binding::Signal(internal) = self.binding(info.body)? else {
                             return Err(self.unsupported(
                                 "port",
@@ -254,12 +254,63 @@ impl Lowerer {
                                 ));
                             }
                         };
+                        let source = self.source(&info.source);
+                        let connection = if port.value == 0 {
+                            None
+                        } else {
+                            let (target, value, connection, driver_scope) = match direction {
+                                PortDirection::Input => {
+                                    let value = self.expression(
+                                        port.value,
+                                        scope,
+                                        ExprContext::Procedural,
+                                    )?;
+                                    (
+                                        LValue::Signal(internal),
+                                        value,
+                                        PortConnection::Input(value),
+                                        self.design.instance(instance).scope,
+                                    )
+                                }
+                                PortDirection::Output => {
+                                    let target =
+                                        self.lvalue(port.target, scope, ExprContext::Procedural)?;
+                                    let value = self.expression(
+                                        port.value,
+                                        scope,
+                                        ExprContext::PortOutput(internal),
+                                    )?;
+                                    (target.clone(), value, PortConnection::Output(target), scope)
+                                }
+                                _ => {
+                                    return Err(self.unsupported(
+                                        "port connection",
+                                        "bidirectional",
+                                        &info.source,
+                                    ));
+                                }
+                            };
+                            let ty = self.design.expression(value).ty.clone();
+                            let assignment = self.design.add_expr(Expr {
+                                kind: ExprKind::Assignment(AssignmentExpr {
+                                    target,
+                                    value,
+                                    kind: AssignmentKind::Blocking,
+                                    op: None,
+                                    timing: None,
+                                }),
+                                ty,
+                                source,
+                            });
+                            self.driver(driver_scope, assignment, 0, source)?;
+                            Some(connection)
+                        };
                         ports.push(ModulePort {
                             name: info.name,
                             direction,
                             internal,
-                            connection: None,
-                            source: self.source(&info.source),
+                            connection,
+                            source,
                         });
                     }
                     self.design.set_instance_ports(instance, ports);

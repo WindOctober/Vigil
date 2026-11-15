@@ -31,6 +31,8 @@ type Result<T> = std::result::Result<T, FrontendError>;
 #[derive(Clone, Copy)]
 enum ExprContext {
     Procedural,
+    /// Slang's output connection RHS uses an EmptyArgument for the port value.
+    PortOutput(SignalId),
     Property(TimingId),
     AssertionAction(TimingId),
     /// IEEE 16.9.3: no clock flow into disable conditions or clock expressions.
@@ -41,7 +43,7 @@ impl ExprContext {
     fn inherited_clock(self) -> Option<TimingId> {
         match self {
             Self::Property(clock) | Self::AssertionAction(clock) => Some(clock),
-            Self::Procedural | Self::ExplicitClockOnly => None,
+            Self::Procedural | Self::PortOutput(_) | Self::ExplicitClockOnly => None,
         }
     }
 }

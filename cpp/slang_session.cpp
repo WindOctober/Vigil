@@ -345,11 +345,33 @@ AstSymbol SlangSession::symbol(uint32_t id) {
     r.definition = p.symbols.add(&i.getDefinition());
     r.body = p.symbols.add(&i.body);
     p.members(i.body, r.members);
-    for (auto *port : i.body.getPortList())
-      r.ports.push_back(p.symbols.add(port));
-    if (i.getParentScope()->asSymbol().kind != SymbolKind::Root)
-      throw std::runtime_error(
-          "nested instance port connections are not supported yet");
+    for (auto *symbol : i.body.getPortList()) {
+      if (symbol->kind != SymbolKind::Port)
+        throw std::runtime_error("only simple signal ports are supported");
+      auto &port = symbol->as<PortSymbol>();
+      AstPort connection{};
+      connection.symbol = p.symbols.add(symbol);
+      if (i.getParentScope()->asSymbol().kind != SymbolKind::Root) {
+        if (port.direction != ArgumentDirection::In &&
+            port.direction != ArgumentDirection::Out)
+          throw std::runtime_error("inout/ref port connections require resolution semantics");
+        auto *bound = i.getPortConnection(port);
+        auto *actual = bound ? bound->getExpression() : nullptr;
+        if (actual && port.direction == ArgumentDirection::Out) {
+          auto *assignment = actual->as_if<AssignmentExpression>();
+          if (!assignment || !assignment->isLValueArg() || assignment->op ||
+              assignment->timingControl)
+            throw std::runtime_error("unsupported output port connection");
+          connection.target = p.expressions.add(&assignment->left());
+          connection.value = p.expressions.add(&assignment->right());
+        } else {
+          connection.value = p.expressions.add(actual);
+          if (!actual && port.direction == ArgumentDirection::In)
+            throw std::runtime_error("unconnected nested input ports are not supported yet");
+        }
+      }
+      r.ports.push_back(connection);
+    }
     break;
   }
   case SymbolKind::Definition:
@@ -479,6 +501,10 @@ AstExpr SlangSession::expression(uint32_t id) {
   }
   case ExpressionKind::NamedValue:
     r.symbol = p.symbols.add(&e.as<NamedValueExpression>().symbol);
+    break;
+  case ExpressionKind::HierarchicalValue:
+    r.kind = "NamedValue";
+    r.symbol = p.symbols.add(&e.as<HierarchicalValueExpression>().symbol);
     break;
   case ExpressionKind::UnaryOp: {
     auto &n = e.as<UnaryExpression>();
