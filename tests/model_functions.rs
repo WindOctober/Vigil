@@ -64,7 +64,15 @@ fn helper_case_preserves_priority_four_state_matching_and_default() {
     )
     .unwrap();
     let expr = value_expression(&loaded);
-    let system = TransitionSystem::with_expressions(&loaded.design.design, &[expr]).unwrap();
+    let system = TransitionSystem::with_options(
+        &loaded.design.design,
+        &[expr],
+        vigil::symbolic::transition::TransitionOptions {
+            input_domain: vigil::symbolic::transition::InputDomain::FourState,
+            ..Default::default()
+        },
+    )
+    .unwrap();
     let input = system
         .inputs
         .iter()
@@ -140,7 +148,15 @@ fn nested_calls_use_fresh_arguments_and_procedural_if_takes_else_on_unknown() {
     )
     .unwrap();
     let expr = value_expression(&loaded);
-    let system = TransitionSystem::with_expressions(&loaded.design.design, &[expr]).unwrap();
+    let system = TransitionSystem::with_options(
+        &loaded.design.design,
+        &[expr],
+        vigil::symbolic::transition::TransitionOptions {
+            input_domain: vigil::symbolic::transition::InputDomain::FourState,
+            ..Default::default()
+        },
+    )
+    .unwrap();
     let input = system
         .inputs
         .iter()

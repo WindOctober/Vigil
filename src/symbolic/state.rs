@@ -102,7 +102,7 @@ impl<'design> State<'design> {
     }
 }
 
-fn qualified_name(design: &Design, mut scope: ScopeId, name: &str) -> String {
+pub(crate) fn qualified_name(design: &Design, mut scope: ScopeId, name: &str) -> String {
     let mut segments = vec![name];
     loop {
         let current = design.scope(scope);

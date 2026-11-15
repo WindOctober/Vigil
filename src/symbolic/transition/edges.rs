@@ -48,6 +48,8 @@ impl TransitionSystem {
             "Concrete transition catalog: one control location S0; atomic settled-input steps\n",
         );
         let mut roots = vec![self.input_protocol.clone()];
+        writeln!(out, "Undriven nets: {:?}", self.net_semantics).unwrap();
+        writeln!(out, "External input domain: {:?}", self.input_domain).unwrap();
         writeln!(
             out,
             "Running-phase clock schedule: {:?}",

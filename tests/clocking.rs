@@ -79,7 +79,15 @@ fn synchronous_edges_hold_inputs_while_preparation_preserves_async_reset() {
     endmodule"#,
     );
     let design = &loaded.design.design;
-    let mut s = TransitionSystem::from_design(design).unwrap();
+    let mut s = TransitionSystem::with_options(
+        design,
+        &[],
+        vigil::symbolic::transition::TransitionOptions {
+            input_domain: vigil::symbolic::transition::InputDomain::FourState,
+            ..Default::default()
+        },
+    )
+    .unwrap();
     let raw = s.relation.clone();
     s.schedule_clocks(design, &["clk".into()]).unwrap();
     assert!(

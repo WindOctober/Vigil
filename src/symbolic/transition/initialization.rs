@@ -291,7 +291,10 @@ impl TransitionSystem {
         self.inputs
             .iter()
             .map(|i| {
-                let (w, s, f) = shape(&design.signal(i.signal).ty)?;
+                let (w, s, _) = shape(&design.signal(i.signal).ty)?;
+                // Formal undriven inputs have known-bit rails even when the RTL
+                // net type is four-state. Preserve that domain through startup.
+                let f = matches!(i.before.special().node(), Node::Input(_));
                 Ok((
                     i.signal,
                     fresh.logic_input(&format!("init_input_{index}_{}", i.signal.0), w, s, f),

@@ -3,7 +3,7 @@ use crate::ffi::CompileRequest;
 use crate::frontend::{self, LoweredModel};
 use crate::liveness;
 use crate::solver::Portfolio;
-use crate::symbolic::transition::TransitionSystem;
+use crate::symbolic::transition::{TransitionOptions, TransitionSystem};
 use crate::verification::InitialState;
 use serde_json::{Value, json};
 use std::path::Path;
@@ -11,6 +11,7 @@ use std::path::Path;
 pub const MAX_CERTIFICATE_BYTES: usize = 1024 * 1024;
 
 pub struct Problem {
+    options: TransitionOptions,
     request: CompileRequest,
     baseline: LoweredModel,
     initial: InitialState,
@@ -22,6 +23,15 @@ impl Problem {
         request: CompileRequest,
         target: String,
         initial: InitialState,
+    ) -> Result<Self, String> {
+        Self::with_options(request, target, initial, TransitionOptions::default())
+    }
+
+    pub fn with_options(
+        request: CompileRequest,
+        target: String,
+        initial: InitialState,
+        options: TransitionOptions,
     ) -> Result<Self, String> {
         if target.is_empty()
             || !target
@@ -41,9 +51,10 @@ impl Problem {
         let baseline = frontend::lower_with_model(&request, &scaffold, "host-obligation.sva")
             .map_err(|e| e.to_string())?;
         // Refuse unsupported targets before spending an agent invocation.
-        crate::liveness::prepare(&baseline.design.design, &baseline.graph)
+        crate::liveness::prepare_with_options(&baseline.design.design, &baseline.graph, options)
             .map_err(|e| e.to_string())?;
         Ok(Self {
+            options,
             request,
             baseline,
             initial,
@@ -72,8 +83,14 @@ impl Problem {
 
     pub fn check(&self, source: &str, solver: &Portfolio) -> Value {
         let checked = self.lower(source).and_then(|loaded| {
-            liveness::verify(&loaded.design.design, &loaded.graph, self.initial, solver)
-                .map_err(|e| e.to_string())
+            liveness::verify_with_options(
+                &loaded.design.design,
+                &loaded.graph,
+                self.initial,
+                self.options,
+                solver,
+            )
+            .map_err(|e| e.to_string())
         });
         match checked {
             Ok(report) => super::feedback::feedback(&report),
@@ -86,9 +103,10 @@ impl Problem {
 
     pub fn write_context(&self, directory: &Path) -> Result<(), String> {
         std::fs::create_dir(directory).map_err(|e| e.to_string())?;
-        let system = TransitionSystem::with_expressions(
+        let system = TransitionSystem::with_options(
             &self.baseline.design.design,
             &self.baseline.graph.state_expressions(),
+            self.options,
         )
         .map_err(|e| e.to_string())?;
         let target = self

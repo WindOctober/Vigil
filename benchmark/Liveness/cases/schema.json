@@ -83,6 +83,14 @@
           "type": "boolean",
           "default": false
         },
+        "undriven_nets": {
+          "enum": ["ieee", "symbolic"],
+          "default": "ieee"
+        },
+        "input_domain": {
+          "enum": ["two_state", "four_state"],
+          "default": "two_state"
+        },
         "initialization": {
           "oneOf": [
             {
@@ -143,6 +151,14 @@
         "baseline"
       ],
       "properties": {
+        "undriven_nets": {
+          "enum": ["ieee", "symbolic"],
+          "default": "ieee"
+        },
+        "input_domain": {
+          "enum": ["two_state", "four_state"],
+          "default": "two_state"
+        },
         "clocks": {
           "type": "array",
           "minItems": 1,

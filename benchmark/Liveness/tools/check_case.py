@@ -196,6 +196,10 @@ def run_case(case: dict, directory: Path) -> dict:
         if not isinstance(case.get(name), str) or not case[name]:
             raise ValueError(f"{directory.name}: missing {name}")
     clocks = case["clocks"]
+    if case.get("undriven_nets", "ieee") not in ("ieee", "symbolic"):
+        raise ValueError(f"{directory.name}: invalid undriven_nets")
+    if case.get("input_domain", "two_state") not in ("two_state", "four_state"):
+        raise ValueError(f"{directory.name}: invalid input_domain")
     if type(case.get("allow_hierarchical_const", False)) is not bool:
         raise ValueError(f"{directory.name}: invalid allow_hierarchical_const")
     if (not isinstance(clocks, list) or not clocks

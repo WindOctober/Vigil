@@ -50,6 +50,18 @@ boundary assumptions under an explicit unspecified-storage policy. See
 
 ## Values and Expressions
 
+`input_domain` defaults to `two_state`: external inputs carry arbitrary known bits.
+`four_state` permits X/Z where the port type allows them; internal storage and
+expression types are unchanged. Startup frames preserve the same input domain.
+
+`undriven_nets` defaults to `ieee`, interpreting completely undriven ordinary
+wire/tri/uwire nets as Z. The explicit `symbolic` mode instead supplies arbitrary
+known bits per step, subject to applicable clock and environment constraints.
+It does not imply temporal stability or replace actual drivers. Both settings
+are trusted case configuration, not certificate assumptions, and are reported
+with verification results. The CLI accepts `--input-domain` and `--undriven-nets`
+for direct source input; case runs use the corresponding JSON fields.
+
 Each N-bit value has N-bit `payload` and `special` formulas. Their per-bit encoding
 is `(special, payload)`: `00 = 0`, `01 = 1`, `10 = X`, `11 = Z`. Solver guards remain
 ordinary Booleans. Operators preserve unknown intermediate results even for

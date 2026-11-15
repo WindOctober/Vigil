@@ -7,10 +7,15 @@ use serde::Deserialize;
 use serde_json::Value;
 
 use crate::ffi::CompileRequest;
+use crate::symbolic::transition::{InputDomain, TransitionOptions, UndrivenNets};
 use crate::vir::{Design, PropertyKind};
 
 #[derive(Deserialize)]
 struct Descriptor {
+    #[serde(default)]
+    input_domain: InputDomain,
+    #[serde(default)]
+    undriven_nets: UndrivenNets,
     schema_version: u32,
     case_id: String,
     top: String,
@@ -57,6 +62,10 @@ struct Frontend {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct RunConfiguration {
+    #[serde(default)]
+    input_domain: InputDomain,
+    #[serde(default)]
+    undriven_nets: UndrivenNets,
     top: String,
     files: Vec<PathBuf>,
     targets: Targets,
@@ -83,6 +92,8 @@ pub enum Targets {
 }
 
 pub struct Case {
+    pub input_domain: InputDomain,
+    pub undriven_nets: UndrivenNets,
     pub id: String,
     pub request: CompileRequest,
     pub targets: Targets,
@@ -131,6 +142,12 @@ impl Initialization {
 }
 
 impl Case {
+    pub fn transition_options(&self) -> TransitionOptions {
+        TransitionOptions {
+            input_domain: self.input_domain,
+            undriven_nets: self.undriven_nets,
+        }
+    }
     pub fn read(path: &Path) -> Result<Self, String> {
         let path = path.canonicalize().map_err(|e| e.to_string())?;
         let value: Value =
@@ -142,6 +159,8 @@ impl Case {
             let config: RunConfiguration = serde_json::from_value(value)
                 .map_err(|e| format!("invalid case configuration: {e}"))?;
             Descriptor {
+                input_domain: config.input_domain,
+                undriven_nets: config.undriven_nets,
                 schema_version: 1,
                 case_id: parent
                     .file_name()
@@ -281,6 +300,8 @@ impl Case {
             return Err("clocks must be a nonempty list of distinct input names".into());
         }
         Ok(Self {
+            input_domain: descriptor.input_domain,
+            undriven_nets: descriptor.undriven_nets,
             id: descriptor.case_id,
             request: CompileRequest {
                 allow_hierarchical_const: descriptor

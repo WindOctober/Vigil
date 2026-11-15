@@ -267,7 +267,15 @@ fn port_conversions_preserve_four_state_bits_and_apply_two_state_coercion() {
     let q = expr(&mut d, q);
     let untouched = expr(&mut d, untouched);
     let observed = expr(&mut d, observed);
-    let mut system = TransitionSystem::with_expressions(&d, &[q, untouched, observed]).unwrap();
+    let mut system = TransitionSystem::with_options(
+        &d,
+        &[q, untouched, observed],
+        vigil::symbolic::transition::TransitionOptions {
+            input_domain: vigil::symbolic::transition::InputDomain::FourState,
+            ..Default::default()
+        },
+    )
+    .unwrap();
     let data = system
         .inputs
         .iter()

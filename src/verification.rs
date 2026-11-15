@@ -7,7 +7,8 @@ pub use coverage::{
 use crate::abstraction::Graph;
 use crate::solver::{Error, Portfolio, Result};
 use crate::symbolic::transition::{
-    InitialOptions, Initialization, TransitionSystem, Uninitialized,
+    InitialOptions, Initialization, InputDomain, NetSemantics, TransitionOptions, TransitionSystem,
+    Uninitialized,
 };
 use crate::vir::{Design, SignalId};
 
@@ -56,6 +57,8 @@ impl InitialState {
 
 #[derive(Clone, Debug)]
 pub struct Report {
+    pub input_domain: InputDomain,
+    pub net_semantics: NetSemantics,
     pub verdict: Verdict,
     pub initial_state: InitialState,
     pub initialization: Option<Initialization>,
@@ -72,14 +75,33 @@ pub fn verify(
     initial_state: InitialState,
     solver: &Portfolio,
 ) -> Result<Report> {
-    let mut system = TransitionSystem::with_expressions(design, &graph.state_expressions())
-        .map_err(|e| Error(format!("transition construction: {e}")))?;
+    verify_with_options(
+        design,
+        graph,
+        initial_state,
+        TransitionOptions::default(),
+        solver,
+    )
+}
+
+pub fn verify_with_options(
+    design: &Design,
+    graph: &Graph,
+    initial_state: InitialState,
+    transition_options: TransitionOptions,
+    solver: &Portfolio,
+) -> Result<Report> {
+    let mut system =
+        TransitionSystem::with_options(design, &graph.state_expressions(), transition_options)
+            .map_err(|e| Error(format!("transition construction: {e}")))?;
     let options = initial_state.options(graph);
     let initial = system
         .initial_state(design, &options)
         .map_err(|e| Error(format!("initial-state construction: {e}")))?;
     let coverage = verify_coverage(design, graph, &mut system, initial.predicate, solver)?;
     Ok(Report {
+        input_domain: system.input_domain,
+        net_semantics: system.net_semantics,
         verdict: coverage.verdict,
         initial_state,
         initialization: Some(initial.information),

@@ -2,10 +2,13 @@
 mod progress;
 mod scc;
 mod target;
-pub use progress::{ProgressCheck, ProgressReport, Verdict, prepare, verify_progress};
+pub use progress::{
+    ProgressCheck, ProgressReport, Verdict, prepare, prepare_with_options, verify_progress,
+};
 
 use crate::abstraction::Graph;
 use crate::solver::{Error, Portfolio, Result};
+use crate::symbolic::transition::TransitionOptions;
 use crate::verification::{self, InitialState};
 use crate::vir::Design;
 
@@ -27,7 +30,23 @@ pub fn verify(
     initial_state: InitialState,
     solver: &Portfolio,
 ) -> Result<Report> {
-    let mut system = prepare(design, graph)?;
+    verify_with_options(
+        design,
+        graph,
+        initial_state,
+        TransitionOptions::default(),
+        solver,
+    )
+}
+
+pub fn verify_with_options(
+    design: &Design,
+    graph: &Graph,
+    initial_state: InitialState,
+    transition_options: TransitionOptions,
+    solver: &Portfolio,
+) -> Result<Report> {
+    let mut system = prepare_with_options(design, graph, transition_options)?;
     let options = initial_state.options(graph);
     let initial = system
         .initial_state(design, &options)
@@ -36,6 +55,8 @@ pub fn verify(
     Ok(Report {
         verdict: result.verdict,
         coverage: verification::Report {
+            input_domain: system.input_domain,
+            net_semantics: system.net_semantics,
             verdict: result.coverage.verdict,
             initial_state,
             initialization: Some(initial.information),

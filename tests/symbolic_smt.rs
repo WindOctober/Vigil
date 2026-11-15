@@ -251,7 +251,15 @@ fn unsupported_execution_never_publishes_a_transition_system() {
 #[test]
 fn multibit_conditions_local_substitution_casts_and_dynamic_selection() {
     let design = lower(&request("symbolic_expressions")).unwrap().design;
-    let mut s = TransitionSystem::from_design(&design).unwrap();
+    let mut s = TransitionSystem::with_options(
+        &design,
+        &[],
+        vigil::symbolic::transition::TransitionOptions {
+            input_domain: vigil::symbolic::transition::InputDomain::FourState,
+            ..Default::default()
+        },
+    )
+    .unwrap();
     let q_if = s
         .updates
         .iter()
@@ -374,7 +382,15 @@ fn model_expressions_distinguish_source_execution_and_target_frames() {
 #[test]
 fn all_four_state_edges_and_explicit_input_protocol() {
     let design = lower(&request("symbolic_step")).unwrap().design;
-    let mut s = TransitionSystem::from_design(&design).unwrap();
+    let mut s = TransitionSystem::with_options(
+        &design,
+        &[],
+        vigil::symbolic::transition::TransitionOptions {
+            input_domain: vigil::symbolic::transition::InputDomain::FourState,
+            ..Default::default()
+        },
+    )
+    .unwrap();
     let (clk0, clk1) = input(&s, signal(&design, "clk"));
     let (rst0, rst1) = input(&s, signal(&design, "rst_n"));
     let (en0, en1) = input(&s, signal(&design, "enable"));

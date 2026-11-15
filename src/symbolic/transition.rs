@@ -13,6 +13,10 @@ mod execution;
 mod expressions;
 mod functions;
 mod initialization;
+mod nets;
+mod options;
+pub use nets::{NetSemantics, UndrivenNets};
+pub use options::{InputDomain, TransitionOptions};
 mod source_initialization;
 pub use clocking::{ClockModel, ClockPhase, ClockingInfo};
 pub use edges::{TransitionEdge, TransitionId, event_condition};
@@ -51,6 +55,8 @@ pub struct ProcessEvent {
 
 #[derive(Clone, Debug)]
 pub struct TransitionSystem {
+    pub input_domain: InputDomain,
+    pub net_semantics: NetSemantics,
     pub formula: Formula,
     pub inputs: Vec<Input>,
     pub updates: Vec<Update>,
@@ -90,7 +96,23 @@ impl TransitionSystem {
     }
 
     pub fn with_expressions(design: &Design, expressions: &[ExprId]) -> Result<Self> {
-        Builder::new(design)?.finish(expressions)
+        Self::with_options(design, expressions, TransitionOptions::default())
+    }
+
+    pub fn with_options(
+        design: &Design,
+        expressions: &[ExprId],
+        options: TransitionOptions,
+    ) -> Result<Self> {
+        Builder::new(design, options)?.finish(expressions)
+    }
+
+    pub fn with_net_mode(
+        design: &Design,
+        expressions: &[ExprId],
+        mode: UndrivenNets,
+    ) -> Result<Self> {
+        Self::with_options(design, expressions, mode.into())
     }
 }
 
@@ -110,6 +132,9 @@ struct Environment {
 }
 
 struct Builder<'a> {
+    input_domain: InputDomain,
+    net_semantics: NetSemantics,
+    net_constants: BTreeMap<SignalId, Logic>,
     design: &'a Design,
     formula: Formula,
     inputs: BTreeMap<SignalId, Input>,
@@ -130,7 +155,7 @@ fn unsupported(message: impl Into<String>) -> SymbolicError {
 }
 
 impl<'a> Builder<'a> {
-    fn new(design: &'a Design) -> Result<Self> {
+    fn new(design: &'a Design, options: TransitionOptions) -> Result<Self> {
         if design
             .instances()
             .iter()
@@ -143,6 +168,12 @@ impl<'a> Builder<'a> {
             ));
         }
         let mut b = Self {
+            input_domain: options.input_domain,
+            net_semantics: NetSemantics {
+                mode: options.undriven_nets,
+                symbolic_signals: Vec::new(),
+            },
+            net_constants: BTreeMap::new(),
             design,
             formula: Formula::default(),
             inputs: BTreeMap::new(),
@@ -167,6 +198,7 @@ impl<'a> Builder<'a> {
                     PortDirection::Input if top => {
                         let signal = design.signal(port.internal);
                         let (w, s, f) = shape(&signal.ty)?;
+                        let f = f && options.input_domain == InputDomain::FourState;
                         b.inputs.insert(
                             signal.id,
                             Input {
@@ -272,10 +304,8 @@ impl<'a> Builder<'a> {
                 continue;
             }
             if matches!(signal.storage, SignalStorage::Net(_)) {
-                return Err(unsupported(format!(
-                    "undriven or resolved net {}",
-                    signal.name
-                )));
+                b.undriven_net(signal, options.undriven_nets)?;
+                continue;
             }
             b.before.insert(
                 signal.id,
@@ -320,6 +350,9 @@ impl<'a> Builder<'a> {
     }
 
     fn signal(&mut self, id: SignalId, env: &Environment) -> Result<Logic> {
+        if let Some(value) = self.net_constants.get(&id) {
+            return Ok(value.clone());
+        }
         if let Some(v) = env.signals.get(&id) {
             return Ok(v.clone());
         }
@@ -561,6 +594,8 @@ impl<'a> Builder<'a> {
             self.source_initial(Uninitialized::SymbolicBits, &declaration_values)?;
         let source_assumptions = source_language.1;
         Ok(TransitionSystem {
+            input_domain: self.input_domain,
+            net_semantics: self.net_semantics,
             formula: self.formula,
             inputs: self.inputs.into_values().collect(),
             updates,

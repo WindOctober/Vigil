@@ -30,8 +30,15 @@ fn load(top: &str, attributes: &str, members: &str) -> Result<LoweredModel, Fron
 fn sampled_premises_use_old_values_only_on_matching_four_state_edges() {
     let loaded = load("sampled_environment", "", "").unwrap();
     let design = &loaded.design.design;
-    let mut system =
-        TransitionSystem::with_expressions(design, &loaded.graph.state_expressions()).unwrap();
+    let mut system = TransitionSystem::with_options(
+        design,
+        &loaded.graph.state_expressions(),
+        vigil::symbolic::transition::TransitionOptions {
+            input_domain: vigil::symbolic::transition::InputDomain::FourState,
+            ..Default::default()
+        },
+    )
+    .unwrap();
     let premise = step_constraints(design, loaded.graph.contract(), &mut system).unwrap();
     let clock = system
         .inputs

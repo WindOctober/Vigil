@@ -21,6 +21,8 @@ pub fn feedback(report: &liveness::Report) -> Value {
     json!({
         "verdict": format!("{:?}", report.verdict),
         "conditional_on": {
+            "input_domain": report.coverage.input_domain,
+            "net_semantics": report.coverage.net_semantics,
             "initial_boundary":format!("{:?}",report.coverage.initial_state),
             "initialization": report.coverage.initialization.as_ref().map(|init| json!({
                 "source": format!("{:?}", init.source),

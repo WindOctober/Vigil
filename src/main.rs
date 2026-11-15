@@ -54,6 +54,14 @@ struct Cli {
     #[arg(long, conflicts_with = "case")]
     allow_hierarchical_const: bool,
 
+    /// Interpret ordinary undriven nets as IEEE Z or per-step symbolic known bits.
+    #[arg(long, value_enum, default_value = "ieee", conflicts_with = "case")]
+    undriven_nets: vigil::symbolic::transition::UndrivenNets,
+
+    /// External input domain; internal RTL types and initialization are unchanged.
+    #[arg(long, value_enum, default_value = "two-state", conflicts_with = "case")]
+    input_domain: vigil::symbolic::transition::InputDomain,
+
     /// Check transition consistency with the native three-solver portfolio (not a property proof).
     #[arg(long)]
     check_transition: bool,
@@ -98,6 +106,10 @@ fn run(cli: Cli) -> Result<ExitCode, String> {
     if cli.case.is_some() {
         return run_case(&cli);
     }
+    let options = vigil::symbolic::transition::TransitionOptions {
+        input_domain: cli.input_domain,
+        undriven_nets: cli.undriven_nets,
+    };
     let source = input_path(cli.source.as_ref().ok_or("missing source")?, "sv")?;
     let model = input_path(cli.model.as_ref().ok_or("missing model")?, "sva")?;
     let model_text = std::fs::read_to_string(&model)
@@ -139,9 +151,10 @@ fn run(cli: Cli) -> Result<ExitCode, String> {
     }
     if cli.check_transition || cli.show_transitions {
         let expressions = result.graph.state_expressions();
-        let system = vigil::symbolic::transition::TransitionSystem::with_expressions(
+        let system = vigil::symbolic::transition::TransitionSystem::with_options(
             &result.design.design,
             &expressions,
+            options,
         )
         .map_err(|error| format!("transition construction failed: {error}"))?;
         if cli.show_transitions {
@@ -192,10 +205,11 @@ fn run(cli: Cli) -> Result<ExitCode, String> {
         );
     }
     if cli.verify_liveness {
-        let report = vigil::liveness::verify(
+        let report = vigil::liveness::verify_with_options(
             &result.design.design,
             &result.graph,
             vigil::verification::InitialState::Auto,
+            options,
             &make_solver()?,
         )
         .map_err(|e| e.to_string())?;
@@ -217,10 +231,11 @@ fn run(cli: Cli) -> Result<ExitCode, String> {
         let mut config = Config::new(std::env::current_exe().map_err(|e| e.to_string())?);
         config.timeout = std::time::Duration::from_millis(cli.solver_timeout_ms);
         let solver = Portfolio::new(config).map_err(|e| e.to_string())?;
-        let report = vigil::verification::verify(
+        let report = vigil::verification::verify_with_options(
             &result.design.design,
             &result.graph,
             vigil::verification::InitialState::Auto,
+            options,
             &solver,
         )
         .map_err(|e| e.to_string())?;
@@ -282,6 +297,8 @@ fn run(cli: Cli) -> Result<ExitCode, String> {
 }
 
 fn print_initialization(report: &vigil::verification::Report) {
+    eprintln!("Undriven nets: {:?}", report.net_semantics);
+    eprintln!("External input domain: {:?}", report.input_domain);
     if let Some(initialization) = &report.initialization {
         eprintln!("Initial-state source: {:?}", initialization.source);
         eprintln!(
@@ -306,6 +323,7 @@ fn run_case(cli: &Cli) -> Result<ExitCode, String> {
         session,
     };
     let case = vigil::case::Case::read(cli.case.as_ref().unwrap())?;
+    let options = case.transition_options();
     let design = vigil::frontend::lower(&case.request).map_err(|e| e.to_string())?;
     let targets = case.targets.select(&design.design)?;
     let initial_state = case.initialization.resolve(&design.design)?;
@@ -317,7 +335,8 @@ fn run_case(cli: &Cli) -> Result<ExitCode, String> {
     config.timeout = std::time::Duration::from_millis(cli.solver_timeout_ms);
     let solver = vigil::solver::Portfolio::new(config).map_err(|e| e.to_string())?;
     if let Some(path) = &cli.certificate {
-        let problem = Problem::new(case.request, targets[0].clone(), initial_state)?;
+        let problem =
+            Problem::with_options(case.request, targets[0].clone(), initial_state, options)?;
         let result = problem.check(&read_candidate(path)?, &solver);
         println!(
             "{}",
@@ -341,16 +360,17 @@ fn run_case(cli: &Cli) -> Result<ExitCode, String> {
     let mut all_proven = true;
     for (index, target) in targets.iter().enumerate() {
         let outcome =
-            Problem::new(case.request.clone(), target.clone(), initial_state).and_then(|problem| {
-                session::run(
-                    &problem,
-                    &agent_config,
-                    &solver,
-                    &executable,
-                    &run_dir.join(format!("assertion-{index}")),
-                    cli.max_checks as usize,
-                )
-            });
+            Problem::with_options(case.request.clone(), target.clone(), initial_state, options)
+                .and_then(|problem| {
+                    session::run(
+                        &problem,
+                        &agent_config,
+                        &solver,
+                        &executable,
+                        &run_dir.join(format!("assertion-{index}")),
+                        cli.max_checks as usize,
+                    )
+                });
         let result = match outcome {
             Ok(report) => report,
             Err(error) => serde_json::json!({"verdict":"NotProven", "error":error}),

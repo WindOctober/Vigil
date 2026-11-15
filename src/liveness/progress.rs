@@ -8,7 +8,7 @@ use crate::abstraction::Graph;
 use crate::solver::{Answer, Error, ModelValue, Portfolio, Query, Result, Status};
 use crate::symbolic::formula::{Formula, Sort, Term};
 use crate::symbolic::logic::Logic;
-use crate::symbolic::transition::TransitionSystem;
+use crate::symbolic::transition::{TransitionOptions, TransitionSystem};
 use crate::verification::{self, Frame, SignalValue};
 use crate::vir::Design;
 
@@ -45,12 +45,20 @@ pub struct ProgressReport {
 /// Build the symbolic frames needed by coverage and progress checks.
 /// Supply the paired design and graph from one frontend lowering result.
 pub fn prepare(design: &Design, graph: &Graph) -> Result<TransitionSystem> {
+    prepare_with_options(design, graph, TransitionOptions::default())
+}
+
+pub fn prepare_with_options(
+    design: &Design,
+    graph: &Graph,
+    options: TransitionOptions,
+) -> Result<TransitionSystem> {
     let target = target::extract(design, graph)?;
     let mut requested = graph.state_expressions();
     requested.push(target.goal);
     requested.extend(target.disable);
     requested.extend(graph.ranks().iter().map(|r| r.expression));
-    TransitionSystem::with_expressions(design, &requested)
+    TransitionSystem::with_options(design, &requested, options)
         .map_err(|e| Error(format!("liveness symbolic construction: {e}")))
 }
 
