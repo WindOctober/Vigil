@@ -114,6 +114,7 @@ pub(crate) mod bridge {
     }
     struct AstStatement {
         leading_clock: u32,
+        default_disable: u32,
         kind: String,
         op: String,
         check: String,

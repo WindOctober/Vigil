@@ -91,6 +91,8 @@ struct SlangSession::Impl {
   std::unordered_map<const ConcurrentAssertionStatement *,
                      const TimingControl *>
       assertionClocks;
+  std::unordered_map<const ConcurrentAssertionStatement *, const Expression *>
+      assertionDisables;
   bool ok = false;
   Handles<Symbol> symbols;
   Handles<Type> types;
@@ -118,9 +120,6 @@ struct SlangSession::Impl {
     return result;
   }
   void members(const Scope &scope, rust::Vec<uint32_t> &output) {
-    if (compilation->getDefaultDisable(scope))
-      throw std::runtime_error(
-          "default disable iff is not supported by lowering yet");
     for (auto &member : scope.members())
       output.push_back(symbols.add(&member));
   }
@@ -328,8 +327,11 @@ AstSymbol SlangSession::symbol(uint32_t id) {
   if (p.analysis) {
     for (auto *assertion : p.analysis->getAnalyzedAssertions(s)) {
       if (auto *statement = std::get_if<const ConcurrentAssertionStatement *>(
-              &assertion->astNode))
+              &assertion->astNode)) {
         p.assertionClocks[*statement] = assertion->getSemanticLeadingClock();
+        if (auto *scope = assertion->containingSymbol->getParentScope())
+          p.assertionDisables[*statement] = p.compilation->getDefaultDisable(*scope);
+      }
     }
   }
   r.source = p.source(SourceRange(s.location, s.location));
@@ -352,6 +354,14 @@ AstSymbol SlangSession::symbol(uint32_t id) {
   }
   case SymbolKind::Definition:
     break;
+  case SymbolKind::ClockingBlock: {
+    // Empty clocking blocks supply assertion context only. Clocking variables
+    // and their sampling / driving skews require separate lowering support.
+    auto &block = s.as<ClockingBlockSymbol>();
+    if (!block.members().empty())
+      throw std::runtime_error("clocking block members are not supported yet");
+    break;
+  }
   case SymbolKind::GenerateBlock: {
     auto &b = s.as<GenerateBlockSymbol>();
     r.inactive = b.isUninstantiated;
@@ -694,6 +704,8 @@ AstStatement SlangSession::statement(uint32_t id) {
     auto &a = s.as<ConcurrentAssertionStatement>();
     if (auto it = p.assertionClocks.find(&a); it != p.assertionClocks.end())
       r.leading_clock = p.timings.add(it->second);
+    if (auto it = p.assertionDisables.find(&a); it != p.assertionDisables.end())
+      r.default_disable = p.expressions.add(it->second);
     r.op = tag(a.assertionKind);
     r.temporal = p.temporals.add(&a.propertySpec);
     r.body = p.statements.add(a.ifTrue);

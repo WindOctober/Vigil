@@ -1,6 +1,64 @@
 use super::*;
 
 impl Lowerer {
+    /// Resolve assertion defaults once, keeping an explicit clock/disable tree
+    /// for downstream consumers. Explicit disable clauses override the default.
+    pub(super) fn assertion_temporal(
+        &mut self,
+        statement: &bridge::AstStatement,
+        scope: ScopeId,
+        category: TemporalCategory,
+    ) -> Result<TemporalId> {
+        let raw = self.session.pin_mut().temporal(statement.temporal)?;
+        let root = if raw.kind == "Clocking" {
+            self.temporal(statement.temporal, scope, None, category)?
+        } else {
+            if statement.leading_clock == 0 {
+                return Err(FrontendError("unresolved assertion clock".into()));
+            }
+            let timing = self.timing(statement.leading_clock, scope)?;
+            let expression = self.temporal(statement.temporal, scope, Some(timing), category)?;
+            let source = self.source(&statement.source);
+            self.design.add_temporal(TemporalExpr {
+                kind: TemporalExprKind::Clocking { timing, expression },
+                category,
+                source,
+            })
+        };
+        let TemporalExprKind::Clocking { timing, expression } = self.design.temporal(root).kind
+        else {
+            unreachable!("assertion clock normalized above")
+        };
+        if statement.default_disable == 0
+            || matches!(
+                self.design.temporal(expression).kind,
+                TemporalExprKind::DisableIff { .. }
+            )
+        {
+            return Ok(root);
+        }
+        let condition = self.expression(
+            statement.default_disable,
+            scope,
+            ExprContext::ExplicitClockOnly,
+        )?;
+        let source = self.design.expression(condition).source;
+        let expression = self.design.add_temporal(TemporalExpr {
+            kind: TemporalExprKind::DisableIff {
+                condition,
+                expression,
+            },
+            category,
+            source,
+        });
+        let source = self.design.temporal(root).source;
+        Ok(self.design.add_temporal(TemporalExpr {
+            kind: TemporalExprKind::Clocking { timing, expression },
+            category,
+            source,
+        }))
+    }
+
     pub(super) fn temporal(
         &mut self,
         raw: u32,

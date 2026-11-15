@@ -123,8 +123,7 @@ impl Lowerer {
                 }
             }
             "ConcurrentAssertion" if n.op == "Expect" => {
-                let expression =
-                    self.temporal(n.temporal, scope, None, TemporalCategory::Property)?;
+                let expression = self.assertion_temporal(&n, scope, TemporalCategory::Property)?;
                 let action_context = self.assertion_action_context(n.leading_clock, scope)?;
                 Statement::Expect {
                     expression,
@@ -208,7 +207,7 @@ impl Lowerer {
         } else {
             TemporalCategory::Property
         };
-        let expression = self.temporal(n.temporal, scope, None, category)?;
+        let expression = self.assertion_temporal(&n, scope, category)?;
         let action_context = self.assertion_action_context(n.leading_clock, scope)?;
         let actions = self.actions(n.body, n.other, scope, action_context)?;
         let source = self.source(&n.source);

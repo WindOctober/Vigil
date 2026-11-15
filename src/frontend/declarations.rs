@@ -105,7 +105,8 @@ impl Lowerer {
                     self.declare(block, scope, true)?;
                 }
             }
-            "Port" | "ContinuousAssign" | "TypeAlias" | "Genvar" | "EmptyMember" => {}
+            "Port" | "ContinuousAssign" | "TypeAlias" | "Genvar" | "EmptyMember"
+            | "ClockingBlock" => {}
             kind => return Err(self.unsupported("symbol", kind, &s.source)),
         }
         self.declarations.push((raw, s, scope));

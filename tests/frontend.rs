@@ -249,7 +249,6 @@ fn lowering_rejects_unsupported_active_nodes_without_returning_a_partial_design(
         ("lowering_random", "$random"),
         ("lowering_promoted", "compound assignment"),
         ("lowering_procedural", "procedural concurrent assertion"),
-        ("lowering_default", "default disable iff"),
         ("lowering_task", "ordinary user functions"),
     ] {
         let mut request = fixture("lowering_boundaries");
