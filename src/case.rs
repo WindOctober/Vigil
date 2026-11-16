@@ -26,7 +26,7 @@ struct Descriptor {
     target: Option<Value>,
     #[serde(default)]
     initialization: Initialization,
-    clocks: Vec<String>,
+    clocks: Vec<crate::symbolic::transition::ClockSpec>,
     #[serde(default)]
     assumptions: Vec<Value>,
     #[serde(default)]
@@ -79,7 +79,7 @@ struct RunConfiguration {
     allow_hierarchical_const: bool,
     #[serde(default)]
     initialization: Initialization,
-    clocks: Vec<String>,
+    clocks: Vec<crate::symbolic::transition::ClockSpec>,
     /// Optional catalog grouping, not a verification premise.
     suite: Option<String>,
 }
@@ -98,7 +98,7 @@ pub struct Case {
     pub request: CompileRequest,
     pub targets: Targets,
     pub initialization: Initialization,
-    pub clocks: Vec<String>,
+    pub clocks: Vec<crate::symbolic::transition::ClockSpec>,
 }
 
 /// Trusted startup configuration, separate from agent-authored certificates.
@@ -294,10 +294,19 @@ impl Case {
             .ok_or("case requires targets: a nonempty list or all")?;
         targets.validate()?;
         if descriptor.clocks.is_empty()
-            || descriptor.clocks.iter().any(|s| s.trim().is_empty())
-            || descriptor.clocks.iter().collect::<BTreeSet<_>>().len() != descriptor.clocks.len()
+            || descriptor.clocks.iter().any(|s| s.name().trim().is_empty())
+            || descriptor
+                .clocks
+                .iter()
+                .map(|s| s.name())
+                .collect::<BTreeSet<_>>()
+                .len()
+                != descriptor.clocks.len()
         {
             return Err("clocks must be a nonempty list of distinct input names".into());
+        }
+        for clock in &descriptor.clocks {
+            clock.resolve().map_err(|e| e.to_string())?;
         }
         Ok(Self {
             input_domain: descriptor.input_domain,

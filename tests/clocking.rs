@@ -3,7 +3,7 @@ use vigil::frontend::{LoweredModel, lower_with_model};
 use vigil::solver::{Backend, Config, Portfolio, Query, Status};
 use vigil::symbolic::formula::{BoolTerm, Formula};
 use vigil::symbolic::logic::Logic;
-use vigil::symbolic::transition::{ClockingInfo, InitialOptions, TransitionSystem};
+use vigil::symbolic::transition::{InitialOptions, TransitionSystem};
 use vigil::vir::Design;
 
 const MODEL: &str = r#"(* vig_target="Goal" *) module Certificate;
@@ -17,9 +17,9 @@ fn load(source: &str) -> (tempfile::TempDir, CompileRequest, LoweredModel) {
     let path = dir.path().join("design.sv");
     std::fs::write(&path, source).unwrap();
     let request = CompileRequest {
-        allow_hierarchical_const: false,
         source_files: vec![path.display().to_string()],
         top_modules: vec!["test".into()],
+        allow_hierarchical_const: false,
         include_dirs: vec![],
         defines: vec![],
         parameters: vec![],
@@ -90,9 +90,7 @@ fn synchronous_edges_hold_inputs_while_preparation_preserves_async_reset() {
     .unwrap();
     let raw = s.relation.clone();
     s.schedule_clocks(design, &["clk".into()]).unwrap();
-    assert!(
-        matches!(s.clocking_info(design), Some(ClockingInfo::Single { clock, .. }) if clock == "clk")
-    );
+    assert!(s.clocking_info(design).unwrap().clocks[0].signal == "clk");
     let schedule =
         vigil::environment::step_constraints(design, loaded.graph.contract(), &mut s).unwrap();
     let (c0, c1) = input(&s, design, "clk");
@@ -194,7 +192,7 @@ fn synchronous_edges_hold_inputs_while_preparation_preserves_async_reset() {
 }
 
 #[test]
-fn composed_prepare_and_execute_steps_force_a_full_clock_cycle() {
+fn four_global_steps_complete_a_single_clock_cycle() {
     let (_, _, loaded) = load(
         r#"module test(input logic clk);
         bit [1:0] q = 0;
@@ -220,10 +218,14 @@ fn composed_prepare_and_execute_steps_force_a_full_clock_cycle() {
         for name in ["q", "falling"] {
             base.push(f.same_value(update(&pair[0], d, name).1, update(&pair[1], d, name).0));
         }
-        base.push(f.eq(
-            pair[0].clock_model.as_ref().unwrap().phase.next.clone(),
-            pair[1].clock_model.as_ref().unwrap().phase.current.clone(),
-        ));
+        base.push(
+            f.eq(
+                pair[0].clock_model.as_ref().unwrap().clocks[0].next.clone(),
+                pair[1].clock_model.as_ref().unwrap().clocks[0]
+                    .current
+                    .clone(),
+            ),
+        );
     }
     base.push(equal(f, update(&steps[0], d, "q").0, 0));
     base.push(equal(f, update(&steps[0], d, "falling").0, 0));
@@ -243,11 +245,26 @@ fn composed_prepare_and_execute_steps_force_a_full_clock_cycle() {
         premises.push(f.not(correct));
         status(&premises, Status::Unsat);
     }
-    // Both scheduler starting phases are covered above. Two consecutive
-    // preparation steps are impossible: the environment cannot stop the clock.
+    // With advancement forced by the single time base, consecutive equal
+    // phases are impossible; another clock cannot advance in its place.
     let mut stalled = base;
-    stalled.push(f.not(steps[0].clock_model.as_ref().unwrap().phase.current.clone()));
-    stalled.push(f.not(steps[1].clock_model.as_ref().unwrap().phase.current.clone()));
+    let zero = f.bits(2, 0);
+    stalled.push(
+        f.eq(
+            steps[0].clock_model.as_ref().unwrap().clocks[0]
+                .current
+                .clone(),
+            zero.clone(),
+        ),
+    );
+    stalled.push(
+        f.eq(
+            steps[1].clock_model.as_ref().unwrap().clocks[0]
+                .current
+                .clone(),
+            zero,
+        ),
+    );
     status(&stalled, Status::Unsat);
 }
 
@@ -281,13 +298,12 @@ fn reset_prefix_uses_raw_events_and_only_the_released_boundary_gets_scheduled() 
     let special = s.formula.bits(1, 1);
     let unknown_clock = s.formula.eq(clock.special(), special);
     status(&[initial.predicate.clone(), unknown_clock], Status::Unsat);
-    status(
-        &[
-            initial.predicate.clone(),
-            s.clock_model.as_ref().unwrap().phase.current.clone(),
-        ],
-        Status::Unsat,
+    let edge_phase = s.formula.bits(2, 1);
+    let starts_at_edge = s.formula.eq(
+        s.clock_model.as_ref().unwrap().clocks[0].current.clone(),
+        edge_phase,
     );
+    status(&[initial.predicate.clone(), starts_at_edge], Status::Sat);
     for phase in [0, 1] {
         let mut premises = vec![
             initial.predicate.clone(),
@@ -303,43 +319,6 @@ fn reset_prefix_uses_raw_events_and_only_the_released_boundary_gets_scheduled() 
 }
 
 #[test]
-fn independent_clocks_are_not_silently_locked_together() {
-    let (_, _, loaded) = load(
-        r#"module test(input bit clk, other);
-        bit [1:0] q;
-        bit aux;
-        always_ff @(posedge clk) q <= q + 1'b1;
-        always_ff @(posedge other) aux <= ~aux;
-        Goal: assert property (@(posedge clk) s_eventually (q == 0));
-        ClockProgress: assume property (@(posedge clk) s_nexttime 1'b1);
-    endmodule"#,
-    );
-    let d = &loaded.design.design;
-    let mut s = TransitionSystem::from_design(d).unwrap();
-    let error = s
-        .schedule_clocks(d, &["clk".into(), "other".into()])
-        .unwrap_err();
-    assert!(error.to_string().contains("multiple clocks"));
-    let (c0, c1) = input(&s, d, "clk");
-    let (o0, o1) = input(&s, d, "other");
-    let (_, schedule) = s.clock_constraints();
-    // One clock may stay unchanged while the other rises; simultaneous edges also remain legal.
-    for new_other in [0, 1] {
-        status(
-            &[
-                s.relation.clone(),
-                schedule.clone(),
-                equal(&mut s.formula, c0.clone(), 0),
-                equal(&mut s.formula, c1.clone(), 1),
-                equal(&mut s.formula, o0.clone(), 0),
-                equal(&mut s.formula, o1.clone(), new_other),
-            ],
-            Status::Sat,
-        );
-    }
-}
-
-#[test]
 fn clock_names_bind_to_real_inputs_without_discovery_or_fallback() {
     let (_, _, loaded) = load(
         r#"module test(input logic tick, input logic [1:0] data);
@@ -351,8 +330,8 @@ fn clock_names_bind_to_real_inputs_without_discovery_or_fallback() {
     let d = &loaded.design.design;
     for (names, message) in [
         (vec![], "specify the clock"),
-        (vec!["clk".into()], "clock input not found"),
-        (vec!["q".into()], "clock input not found"),
+        (vec!["clk".into()], "input not found"),
+        (vec!["q".into()], "input not found"),
         (vec!["data".into()], "scalar external input"),
     ] {
         let mut s = TransitionSystem::from_design(d).unwrap();

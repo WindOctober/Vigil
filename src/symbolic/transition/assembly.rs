@@ -71,6 +71,7 @@ impl Builder<'_> {
             net_semantics: self.net_semantics,
             input_domain: self.input_domain,
             inputs: self.inputs.into_values().collect(),
+            event_inputs: self.event_inputs,
             updates,
             histories: self.histories,
             events,

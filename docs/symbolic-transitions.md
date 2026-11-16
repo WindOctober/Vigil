@@ -37,7 +37,8 @@ input changes. It is separate from `relation`; the CLI does not assume this
 additional restriction. Multiple event inputs may
 change together. Composing steps requires equating one step's post-state and
 sampled inputs with the next step's pre-state and previous inputs, respectively.
-Clock periods, phase relationships, and fairness require additional constraints.
+Running schedules use `ClockModel` as described below; raw startup sequences retain
+the explicit input-boundary protocol.
 
 This is a hardware-state projection, not a delta-cycle simulator. Static assertions
 and diagnostic-only initial assertions are observers. Supported RTL assumptions
@@ -48,6 +49,36 @@ storage defaults and constant declaration initializers, not a reset-reachable st
 `initial_state` composes source initialization, an optional low-level input protocol, and
 boundary assumptions under an explicit unspecified-storage policy. See
 [initialization](initialization.md). Initial constraints never restrict `T0` itself.
+
+## Clock Schedule
+
+`schedule_clocks(design, specs)` resolves explicit scalar external clock inputs.
+A spec is either a signal name or a configuration containing `signal`, `period`,
+`low_ticks`, optional `advance_group` / `initial_phase`, `progress`, and `inputs`.
+The default waveform has period 4 and low_ticks 2; custom periods currently retain
+that low_ticks default unless it is specified explicitly.
+
+Each clock carries current/next phase and a Boolean advance. An advancing phase
+increments modulo period; otherwise it holds. Phases below low_ticks are low,
+and the remaining phases are high. Level changes select the original RTL events;
+a phase advance need not be a clock edge. Every global step advances at least one
+time base. Ungrouped clocks advance independently; clocks with the same group
+share one advance while retaining their own periods and initial phases.
+
+Data is stable at its assigned clocks' edges. Unassigned inputs are conservatively
+stable at every configured edge. Other steps permit changes subject to the source
+environment. Asynchronous event handling retains raw data-stability constraints
+without freezing unrelated clocks. This is an explicit synchronous environment
+contract, not a complete SystemVerilog event-region simulator.
+
+A sole time base advances every step. Multiple time bases may starve individually;
+`progress: true` declares infinite advancement for its group, not advancement on
+every step. Without initial_phase, all legal phases matching the initial clock
+level remain possible. Startup executes explicit clock/reset input boundaries
+without phase scheduling; only its final boundary is connected to running phases.
+
+The low-level caller conjoins `clock_constraints()` with the RTL relation.
+Configured liveness adapters and sampled ranking are separate integration layers.
 
 ## Values and Expressions
 

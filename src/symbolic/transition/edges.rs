@@ -52,23 +52,30 @@ impl TransitionSystem {
         writeln!(out, "External input domain: {:?}", self.input_domain).unwrap();
         writeln!(
             out,
-            "Running-phase clock schedule: {:?}",
+            "Joint phase clock schedule: {:?}",
             self.clocking_info(design)
         )
         .unwrap();
         if let Some(model) = &self.clock_model {
-            writeln!(out, "Synchronous protocol: preparation holds {0} and permits input changes; execution toggles {0} and holds every other input. Preparation and execution strictly alternate. Both initial clock levels are allowed; initialization starts in preparation. Asynchronous events preserve other data inputs. Startup prefixes use raw events.", design.signal(model.signal).name).unwrap();
-            let phase = &model.phase;
-            writeln!(
-                out,
-                "Scheduler execution phase: current={}, next={}",
-                phase.current, phase.next
-            )
-            .unwrap();
-            roots.extend([phase.current.clone().into(), phase.next.clone().into()]);
+            let (domain, schedule) = model.constraints(&mut self.formula.clone(), &self.inputs);
+            writeln!(out, "Clock domain: {domain}; running schedule: {schedule}").unwrap();
+            roots.extend([domain.into(), schedule.into()]);
+            for clock in &model.clocks {
+                writeln!(
+                    out,
+                    "Clock {}: phase={}, next={}, advance={}",
+                    clock.config.signal, clock.current, clock.next, clock.advance
+                )
+                .unwrap();
+                roots.extend([
+                    clock.current.clone(),
+                    clock.next.clone(),
+                    clock.advance.clone().into(),
+                ]);
+            }
         }
         writeln!(out, "Encoding (special,payload): 00=0, 01=1, 10=X, 11=Z").unwrap();
-        writeln!(out, "Input protocol: {}", self.input_protocol).unwrap();
+        writeln!(out, "Raw startup input protocol: {}", self.input_protocol).unwrap();
         for input in &self.inputs {
             writeln!(
                 out,

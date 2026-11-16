@@ -28,7 +28,7 @@ mod options;
 pub use options::{InputDomain, TransitionOptions};
 mod packed_writes;
 mod source_initialization;
-pub use clocking::{ClockModel, ClockPhase, ClockingInfo};
+pub use clocking::{ClockConfig, ClockModel, ClockSpec, ClockState, ClockingInfo};
 pub use edges::{TransitionEdge, TransitionId, event_condition};
 pub use initialization::{
     InitialOptions, InitialPredicate, Initialization, InitializationSource, Uninitialized,
@@ -69,6 +69,7 @@ pub struct TransitionSystem {
     pub net_semantics: NetSemantics,
     pub input_domain: InputDomain,
     pub inputs: Vec<Input>,
+    pub(crate) event_inputs: BTreeSet<SignalId>,
     pub updates: Vec<Update>,
     /// Auxiliary sampled history; not hardware signals or agent-chosen state.
     pub histories: Vec<HistoryUpdate>,

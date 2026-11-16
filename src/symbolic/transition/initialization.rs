@@ -219,6 +219,11 @@ impl TransitionSystem {
 
     /// Compose raw RTL steps, then identify the final frame with the proof boundary.
     /// Intermediate values remain existential witnesses, not running assumptions.
+    ///
+    /// NOTE: Startup intentionally uses explicit input boundaries, not the running
+    /// phase scheduler. Clock-level changes determine RTL events directly; reset
+    /// protocols need not specify finer phase ticks. Running phases are bound only
+    /// at the final startup boundary.
     fn execute_startup_protocol(
         &mut self,
         design: &Design,
