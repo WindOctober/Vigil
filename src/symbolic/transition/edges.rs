@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 use std::fmt::{Display, Formatter, Write};
 
-use super::{Formula, Input, Logic, Term, TransitionSystem};
+use super::{BoolTerm, Formula, Input, Logic, TransitionSystem};
 use crate::vir::{Design, EdgeKind, ProcessId, SignalId};
 
 /// Local to the concrete transition catalog of one elaborated design.
@@ -34,7 +34,7 @@ impl std::str::FromStr for TransitionId {
 #[derive(Clone, Debug)]
 pub struct TransitionEdge {
     pub id: TransitionId,
-    pub relation: Term,
+    pub relation: BoolTerm,
     /// Every stored signal has a post-state expression, including unchanged storage.
     pub updates: BTreeMap<SignalId, Logic>,
     /// Scheduling provenance; these processes need not all fire on a given step.
@@ -47,7 +47,7 @@ impl TransitionSystem {
         let mut out = String::from(
             "Concrete transition catalog: one control location S0; atomic settled-input steps\n",
         );
-        let mut roots = vec![self.input_protocol.clone()];
+        let mut roots = vec![self.input_protocol.clone().into()];
         writeln!(out, "Undriven nets: {:?}", self.net_semantics).unwrap();
         writeln!(out, "External input domain: {:?}", self.input_domain).unwrap();
         writeln!(
@@ -65,7 +65,7 @@ impl TransitionSystem {
                 phase.current, phase.next
             )
             .unwrap();
-            roots.extend([phase.current.clone(), phase.next.clone()]);
+            roots.extend([phase.current.clone().into(), phase.next.clone().into()]);
         }
         writeln!(out, "Encoding (special,payload): 00=0, 01=1, 10=X, 11=Z").unwrap();
         writeln!(out, "Input protocol: {}", self.input_protocol).unwrap();
@@ -89,7 +89,7 @@ impl TransitionSystem {
         }
         for edge in &self.transitions {
             writeln!(out, "{}: S0 -> S0; relation={}", edge.id, edge.relation).unwrap();
-            roots.push(edge.relation.clone());
+            roots.push(edge.relation.clone().into());
             for event in self
                 .events
                 .iter()
@@ -101,7 +101,7 @@ impl TransitionSystem {
                     event.process.0, event.timing.0, event.guard
                 )
                 .unwrap();
-                roots.push(event.guard.clone());
+                roots.push(event.guard.clone().into());
             }
             for update in &self.updates {
                 let value = edge.updates[&update.signal].clone();
@@ -133,7 +133,7 @@ impl TransitionSystem {
 }
 
 /// IEEE four-state edge detection, matching the transition builder's event rules.
-pub fn event_condition(f: &mut Formula, input: &Input, edge: EdgeKind) -> super::Result<Term> {
+pub fn event_condition(f: &mut Formula, input: &Input, edge: EdgeKind) -> super::Result<BoolTerm> {
     if input.before.width() != 1 || input.sampled.width() != 1 {
         return Err(super::unsupported("event clock must be scalar"));
     }

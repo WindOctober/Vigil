@@ -17,6 +17,84 @@ pub enum Sort {
 #[derive(Clone, Eq, Hash, PartialEq)]
 pub struct Term(ArcIntern<Expression>);
 
+/// A Boolean formula over the shared expression DAG, not an SV four-state value.
+///
+/// Construction is restricted to Boolean operations or a checked conversion.
+/// A one-bit vector is not implicitly a Boolean:
+///
+/// ```compile_fail
+/// use vigil::symbolic::formula::{BoolTerm, Formula};
+/// let mut f = Formula::default();
+/// let condition = BoolTerm(f.bits(1, 1));
+/// ```
+///
+/// Boolean consumers reject untyped expressions at compile time:
+///
+/// ```compile_fail
+/// use vigil::symbolic::formula::Formula;
+/// let mut f = Formula::default();
+/// let bits = f.bits(1, 1);
+/// let condition = f.boolean(true);
+/// f.and(condition, bits);
+/// ```
+///
+/// ```compile_fail
+/// use vigil::{solver::Query, symbolic::formula::Formula};
+/// let mut f = Formula::default();
+/// Query::new(&[f.bits(1, 1)], &[]);
+/// ```
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+pub struct BoolTerm(Term);
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct ExpectedBool(pub Sort);
+
+impl Display for ExpectedBool {
+    fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
+        write!(f, "expected Bool, found {:?}", self.0)
+    }
+}
+
+impl std::error::Error for ExpectedBool {}
+
+impl TryFrom<Term> for BoolTerm {
+    type Error = ExpectedBool;
+
+    fn try_from(term: Term) -> Result<Self, Self::Error> {
+        if term.sort() == Sort::Bool {
+            Ok(Self(term))
+        } else {
+            Err(ExpectedBool(term.sort()))
+        }
+    }
+}
+
+impl From<BoolTerm> for Term {
+    fn from(value: BoolTerm) -> Self {
+        value.0
+    }
+}
+
+impl std::ops::Deref for BoolTerm {
+    type Target = Term;
+
+    fn deref(&self) -> &Term {
+        &self.0
+    }
+}
+
+impl AsRef<Term> for BoolTerm {
+    fn as_ref(&self) -> &Term {
+        &self.0
+    }
+}
+
+impl Display for BoolTerm {
+    fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
+        Display::fmt(&self.0, f)
+    }
+}
+
 #[derive(Eq, Hash, PartialEq)]
 struct Expression {
     sort: Sort,
@@ -134,16 +212,21 @@ pub(crate) fn reachable(roots: &[Term]) -> Vec<&Term> {
 impl Formula {
     /// Simultaneous, sort-preserving substitution. Replacements are not recursively
     /// substituted; untouched inputs retain their original namespaces.
-    pub(crate) fn substitute(
+    pub(crate) fn substitute<T>(
         &mut self,
-        roots: &[Term],
+        roots: &[T],
         replacements: &HashMap<Term, Term>,
-    ) -> Vec<Term> {
+    ) -> Vec<T>
+    where
+        T: Clone + Into<Term> + TryFrom<Term>,
+        <T as TryFrom<Term>>::Error: std::fmt::Debug,
+    {
+        let roots: Vec<Term> = roots.iter().cloned().map(Into::into).collect();
         for (old, new) in replacements {
             assert_eq!(old.sort(), new.sort());
         }
         let mut mapped: HashMap<Term, Term> = HashMap::new();
-        for term in reachable(roots) {
+        for term in reachable(&roots) {
             let value = if let Some(value) = replacements.get(term) {
                 value.clone()
             } else if let Node::App(op, args) = term.node() {
@@ -157,7 +240,10 @@ impl Formula {
             };
             mapped.insert(term.clone(), value);
         }
-        roots.iter().map(|r| mapped[r].clone()).collect()
+        roots
+            .iter()
+            .map(|r| T::try_from(mapped[r].clone()).expect("substitution preserves root sort"))
+            .collect()
     }
 
     /// Reachable shared definitions in topological order, for inspection only.
@@ -191,8 +277,8 @@ impl Formula {
         }))
     }
 
-    pub fn boolean(&mut self, value: bool) -> Term {
-        self.intern(Sort::Bool, Node::Bool(value))
+    pub fn boolean(&mut self, value: bool) -> BoolTerm {
+        BoolTerm(self.intern(Sort::Bool, Node::Bool(value)))
     }
 
     pub fn bits(&mut self, width: u32, value: u64) -> Term {
@@ -228,30 +314,27 @@ impl Formula {
         self.intern(Sort::Bits(width), Node::Input(name))
     }
 
-    pub fn bool_input(&mut self, name: String) -> Term {
+    pub fn bool_input(&mut self, name: String) -> BoolTerm {
         assert!(!name.is_empty() && name.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_'));
-        self.intern(Sort::Bool, Node::Input(name))
+        BoolTerm(self.intern(Sort::Bool, Node::Input(name)))
     }
 
-    pub fn not(&mut self, a: Term) -> Term {
-        assert_eq!(a.sort(), Sort::Bool);
+    pub fn not(&mut self, a: BoolTerm) -> BoolTerm {
         if let Node::Bool(value) = *a.node() {
             return self.boolean(!value);
         }
-        self.app(Sort::Bool, "not", vec![a])
+        self.bool_app("not", vec![a.into()])
     }
 
-    pub fn and(&mut self, a: Term, b: Term) -> Term {
+    pub fn and(&mut self, a: BoolTerm, b: BoolTerm) -> BoolTerm {
         self.bool_binary("and", a, b)
     }
 
-    pub fn or(&mut self, a: Term, b: Term) -> Term {
+    pub fn or(&mut self, a: BoolTerm, b: BoolTerm) -> BoolTerm {
         self.bool_binary("or", a, b)
     }
 
-    fn bool_binary(&mut self, op: &str, a: Term, b: Term) -> Term {
-        assert_eq!(a.sort(), Sort::Bool);
-        assert_eq!(b.sort(), Sort::Bool);
+    fn bool_binary(&mut self, op: &str, a: BoolTerm, b: BoolTerm) -> BoolTerm {
         if a == b {
             return a;
         }
@@ -264,10 +347,11 @@ impl Formula {
                 };
             }
         }
-        self.app(Sort::Bool, op, vec![a, b])
+        self.bool_app(op, vec![a.into(), b.into()])
     }
 
-    pub fn eq(&mut self, a: Term, b: Term) -> Term {
+    pub fn eq<T: Into<Term>>(&mut self, a: T, b: T) -> BoolTerm {
+        let (a, b) = (a.into(), b.into());
         assert_eq!(a.sort(), b.sort());
         if a == b {
             return self.boolean(true);
@@ -277,19 +361,39 @@ impl Formula {
             (Node::Bool(x), Node::Bool(y)) => return self.boolean(x == y),
             _ => {}
         }
-        self.app(Sort::Bool, "=", vec![a, b])
+        self.bool_app("=", vec![a, b])
     }
 
-    pub fn ite(&mut self, guard: Term, yes: Term, no: Term) -> Term {
-        assert_eq!(guard.sort(), Sort::Bool);
+    pub fn ite<T>(&mut self, guard: BoolTerm, yes: T, no: T) -> T
+    where
+        T: Into<Term> + TryFrom<Term>,
+        <T as TryFrom<Term>>::Error: std::fmt::Debug,
+    {
+        let (yes, no) = (yes.into(), no.into());
         assert_eq!(yes.sort(), no.sort());
         if yes == no {
-            return yes;
+            return T::try_from(yes).expect("ite preserves branch sort");
         }
         if let Node::Bool(value) = *guard.node() {
-            return if value { yes } else { no };
+            return T::try_from(if value { yes } else { no }).expect("ite preserves branch sort");
         }
-        self.app(yes.sort(), "ite", vec![guard, yes, no])
+        T::try_from(self.app(yes.sort(), "ite", vec![guard.into(), yes, no]))
+            .expect("ite preserves branch sort")
+    }
+
+    fn bool_app(&mut self, op: &str, args: Vec<Term>) -> BoolTerm {
+        BoolTerm(self.app(Sort::Bool, op, args))
+    }
+
+    /// Ordered comparison of equal-width bit-vectors.
+    pub(crate) fn bv_compare(&mut self, op: &str, a: Term, b: Term) -> BoolTerm {
+        assert!(matches!(
+            op,
+            "bvult" | "bvule" | "bvugt" | "bvuge" | "bvslt" | "bvsle" | "bvsgt" | "bvsge"
+        ));
+        assert!(matches!(a.sort(), Sort::Bits(_)));
+        assert_eq!(a.sort(), b.sort());
+        self.bool_app(op, vec![a, b])
     }
 
     pub(crate) fn app(&mut self, sort: Sort, op: &str, args: Vec<Term>) -> Term {
@@ -325,6 +429,7 @@ impl Formula {
     }
 
     pub fn bv_not(&mut self, a: Term) -> Term {
+        assert!(matches!(a.sort(), Sort::Bits(_)));
         if let Node::Bits(bits) = a.node() {
             return self.binary_literal(
                 bits.bytes()

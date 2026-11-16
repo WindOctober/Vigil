@@ -1,5 +1,5 @@
 use super::{Error, Result, native::ffi};
-use crate::symbolic::formula::{Node, Sort, Term};
+use crate::symbolic::formula::{BoolTerm, Node, Sort, Term};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
@@ -29,12 +29,13 @@ pub(crate) struct WireQuery {
 }
 
 impl Query {
-    pub fn new(assertions: &[Term], observations: &[Term]) -> Result<Self> {
+    pub fn new(assertions: &[BoolTerm], observations: &[Term]) -> Result<Self> {
         let mut remap = HashMap::new();
         let mut nodes = Vec::new();
         let mut symbols = HashMap::new();
         let mut pending: Vec<_> = assertions
             .iter()
+            .map(AsRef::as_ref)
             .chain(observations)
             .rev()
             .map(|term| (term, false))
@@ -80,16 +81,16 @@ impl Query {
             remap.insert(term, nodes.len());
             nodes.push((sort, node));
         }
-        let ids = |terms: &[Term]| -> Result<Vec<u32>> {
-            terms
-                .iter()
-                .map(|t| u32::try_from(remap[t]).map_err(|_| Error("query too large".into())))
-                .collect()
+        let id = |t: &Term| -> Result<u32> {
+            u32::try_from(remap[t]).map_err(|_| Error("query too large".into()))
         };
         let wire = WireQuery {
             nodes,
-            assertions: ids(assertions)?,
-            observations: ids(observations)?,
+            assertions: assertions
+                .iter()
+                .map(|t| id(t.as_ref()))
+                .collect::<Result<_>>()?,
+            observations: observations.iter().map(id).collect::<Result<_>>()?,
         };
         wire.validate()?;
         Ok(Self { wire })

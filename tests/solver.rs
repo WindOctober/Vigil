@@ -1,7 +1,7 @@
 use std::time::{Duration, Instant};
 
 use vigil::solver::{Backend, Config, ModelValue, Portfolio, Query, Status};
-use vigil::symbolic::formula::Formula;
+use vigil::symbolic::formula::{BoolTerm, Formula};
 
 fn config() -> Config {
     Config::new(env!("CARGO_BIN_EXE_vigil"))
@@ -16,7 +16,7 @@ fn every_native_backend_returns_exact_wide_models() {
     let special = f.ones(129);
     let p = f.eq(value.clone(), payload);
     let s = f.eq(mask.clone(), special);
-    let query = Query::new(&[p.clone(), s], &[value.clone(), mask, p.clone()]).unwrap();
+    let query = Query::new(&[p.clone(), s], &[value.clone(), mask, p.clone().into()]).unwrap();
     for backend in Backend::ALL {
         let mut config = config();
         config.backends = vec![backend];
@@ -44,8 +44,10 @@ fn nonboolean_assertions_and_malformed_worker_requests_are_rejected() {
     use std::io::Write;
     use std::process::{Command, Stdio};
     let mut f = Formula::default();
-    let bits = f.bits(4, 0);
-    assert!(Query::new(&[bits], &[]).is_err());
+    for width in [1, 4, 129] {
+        let bits = f.bits(width, 1);
+        assert!(BoolTerm::try_from(bits).is_err());
+    }
     let mut worker = Command::new(env!("CARGO_BIN_EXE_vigil"))
         .args(["--solver-worker", "z3"])
         .stdin(Stdio::piped())

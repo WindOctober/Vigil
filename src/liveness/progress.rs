@@ -6,7 +6,7 @@ use super::{scc, target};
 
 use crate::abstraction::Graph;
 use crate::solver::{Answer, Error, ModelValue, Portfolio, Query, Result, Status};
-use crate::symbolic::formula::{Formula, Sort, Term};
+use crate::symbolic::formula::{BoolTerm, Formula};
 use crate::symbolic::logic::Logic;
 use crate::symbolic::transition::{TransitionOptions, TransitionSystem};
 use crate::verification::{self, Frame, SignalValue};
@@ -70,7 +70,7 @@ pub fn verify_progress(
     design: &Design,
     graph: &Graph,
     system: &mut TransitionSystem,
-    initial: Term,
+    initial: BoolTerm,
     solver: &Portfolio,
 ) -> Result<ProgressReport> {
     let target = target::extract(design, graph)?;
@@ -251,8 +251,8 @@ pub fn verify_progress(
         let internal = f.and(internal, not_goal_after.clone());
         let known_before = f.is_known(before.clone());
         let known_after = f.is_known(after.clone());
-        let decreases = f.app(Sort::Bool, "bvult", vec![after.payload(), before.payload()]);
-        let nonincreasing = f.app(Sort::Bool, "bvule", vec![after.payload(), before.payload()]);
+        let decreases = f.bv_compare("bvult", after.payload(), before.payload());
+        let nonincreasing = f.bv_compare("bvule", after.payload(), before.payload());
         // Any infinite bad abstract path eventually stays in one finite SCC.
         // Check ALL concrete internal steps, not just an agent-selected edge.
         // Exits and successful states are exempt; internal target ticks decrease
@@ -307,7 +307,7 @@ pub fn verify_progress(
     Ok(report)
 }
 
-fn known_false(f: &mut Formula, value: Logic) -> Term {
+fn known_false(f: &mut Formula, value: Logic) -> BoolTerm {
     let known = f.is_known(value.clone());
     let truth = f.is_true(value);
     let false_value = f.not(truth);
@@ -320,7 +320,7 @@ fn check(
     solver: &Portfolio,
     name: String,
     classification: bool,
-    assertions: &[Term],
+    assertions: &[BoolTerm],
     post: bool,
 ) -> Result<ProgressCheck> {
     let mut observations = Vec::new();

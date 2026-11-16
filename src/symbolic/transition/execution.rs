@@ -6,59 +6,9 @@ impl Builder<'_> {
         id: StatementId,
         writes: &mut BTreeSet<SignalId>,
     ) -> Result<()> {
-        match self.design.statement(id) {
-            Statement::Empty | Statement::VariableDecl(_) => {}
-            Statement::ImmediateAssertion { .. } => {}
-            Statement::Block {
-                kind: StatementBlockKind::Sequential,
-                statements,
-                ..
-            } => {
-                for id in statements {
-                    self.collect_writes(*id, writes)?;
-                }
-            }
-            Statement::Timed { statement, .. } => self.collect_writes(*statement, writes)?,
-            Statement::If {
-                then_branch,
-                else_branch,
-                ..
-            } => {
-                self.collect_writes(*then_branch, writes)?;
-                if let Some(id) = else_branch {
-                    self.collect_writes(*id, writes)?;
-                }
-            }
-            Statement::Case { items, default, .. } => {
-                for item in items {
-                    self.collect_writes(item.body, writes)?;
-                }
-                if let Some(id) = default {
-                    self.collect_writes(*id, writes)?;
-                }
-            }
-            Statement::Expression(id) => {
-                let ExprKind::Assignment(a) = &self.design.expression(*id).kind else {
-                    return Err(unsupported(
-                        "only assignments are executable expression statements",
-                    ));
-                };
-                match a.target {
-                    LValue::Signal(id) => {
-                        writes.insert(id);
-                    }
-                    LValue::Variable(_) => {}
-                    _ => {
-                        return Err(unsupported(
-                            "procedural writes require whole packed storage",
-                        ));
-                    }
-                }
-            }
-            other => {
-                return Err(unsupported(format!(
-                    "unsupported executable statement {other:?}"
-                )));
+        for root in self.statement_effects(id)?.writes {
+            if let crate::symbolic::state::StorageId::Signal(id) = root {
+                writes.insert(id);
             }
         }
         Ok(())
@@ -115,8 +65,8 @@ impl Builder<'_> {
     pub(super) fn execute(
         &mut self,
         id: StatementId,
-        env: &mut Environment,
-        clocked: bool,
+        state: &mut SymState,
+        context: ExecutionContext,
     ) -> Result<()> {
         match self.design.statement(id) {
             Statement::Empty => {}
@@ -125,7 +75,7 @@ impl Builder<'_> {
                 timing: ImmediateAssertionTiming::Simple,
                 condition,
                 actions,
-            } if env.initializing => match kind {
+            } if context == ExecutionContext::Initial => match kind {
                 ImmediateAssertionKind::Assume
                     if actions
                         .pass
@@ -133,8 +83,8 @@ impl Builder<'_> {
                         .chain(&actions.fail)
                         .all(|id| matches!(self.design.statement(*id), Statement::Empty)) =>
                 {
-                    let value = self.expression(*condition, env)?;
-                    env.constraints.push(self.formula.is_true(value));
+                    let value = self.pure_expr(*condition, state, context)?;
+                    state.constraints.push(self.formula.is_true(value));
                 }
                 ImmediateAssertionKind::Assert => {
                     self.observer_expression(*condition)?;
@@ -150,7 +100,7 @@ impl Builder<'_> {
                 ..
             } => {
                 for &id in statements {
-                    self.execute(id, env, clocked)?;
+                    self.execute(id, state, context)?;
                 }
             }
             Statement::VariableDecl(id) => {
@@ -161,7 +111,7 @@ impl Builder<'_> {
                     ));
                 }
                 let value = if let Some(expr) = variable.initializer {
-                    self.expression(expr, env)?
+                    self.eval_expr(expr, state, context)?
                 } else {
                     let (w, s, f) = shape(&variable.ty)?;
                     if f {
@@ -170,90 +120,13 @@ impl Builder<'_> {
                         self.formula.logic_known(w, 0, s)
                     }
                 };
-                env.locals.insert(*id, value);
+                state.locals.insert(*id, value);
             }
             Statement::Expression(id) => {
-                let ExprKind::Assignment(a) = &self.design.expression(*id).kind else {
-                    return Err(unsupported("non-assignment execution"));
-                };
-                if a.timing.is_some() {
-                    return Err(unsupported("intra-assignment timing"));
-                }
-                if env.initializing && a.kind != AssignmentKind::Blocking {
-                    return Err(unsupported(
-                        "initial process nonblocking assignment requires time-zero scheduling",
-                    ));
-                }
-                let mut value = self.expression(a.value, env)?;
-                if let Some(op) = a.op {
-                    let previous = match a.target {
-                        LValue::Signal(id) => self.signal(id, env)?,
-                        LValue::Variable(id) => env
-                            .locals
-                            .get(&id)
-                            .ok_or_else(|| unsupported("compound assignment to unbound local"))?
-                            .clone(),
-                        _ => return Err(unsupported("compound selected assignment")),
-                    };
-                    let op = match op {
-                        CompoundAssignmentOp::Add => BinaryOp::Add,
-                        CompoundAssignmentOp::Subtract => BinaryOp::Subtract,
-                        CompoundAssignmentOp::Multiply => BinaryOp::Multiply,
-                        CompoundAssignmentOp::Divide => BinaryOp::Divide,
-                        CompoundAssignmentOp::Modulo => BinaryOp::Modulo,
-                        CompoundAssignmentOp::BitAnd => BinaryOp::BitAnd,
-                        CompoundAssignmentOp::BitOr => BinaryOp::BitOr,
-                        CompoundAssignmentOp::BitXor => BinaryOp::BitXor,
-                        CompoundAssignmentOp::LogicalShiftLeft => BinaryOp::LogicalShiftLeft,
-                        CompoundAssignmentOp::LogicalShiftRight => BinaryOp::LogicalShiftRight,
-                        CompoundAssignmentOp::ArithmeticShiftLeft => BinaryOp::ArithmeticShiftLeft,
-                        CompoundAssignmentOp::ArithmeticShiftRight => {
-                            BinaryOp::ArithmeticShiftRight
-                        }
-                    };
-                    value = self.formula.binary_logic(op, previous, value)?;
-                }
-                match a.target {
-                    LValue::Signal(id) => {
-                        let signal = self.design.signal(id);
-                        if !matches!(
-                            signal.storage,
-                            SignalStorage::Variable {
-                                is_const: false,
-                                ..
-                            }
-                        ) {
-                            return Err(unsupported("procedural write to a net or const variable"));
-                        }
-                        let value = self.formula.cast_logic(value, &signal.ty)?;
-                        match (clocked, a.kind) {
-                            (true, AssignmentKind::Nonblocking) => {
-                                env.pending.insert(id, value);
-                            }
-                            (false, AssignmentKind::Blocking) => {
-                                env.signals.insert(id, value);
-                            }
-                            _ => {
-                                return Err(unsupported(
-                                    "clocked signal writes must be NBA; combinational writes must be blocking",
-                                ));
-                            }
-                        }
-                    }
-                    LValue::Variable(id) => {
-                        let variable = self.design.variable(id);
-                        if a.kind != AssignmentKind::Blocking
-                            || variable.lifetime != VariableLifetime::Automatic
-                            || variable.is_const
-                        {
-                            return Err(unsupported(
-                                "only blocking automatic-local writes are supported",
-                            ));
-                        }
-                        let value = self.formula.cast_logic(value, &variable.ty)?;
-                        env.locals.insert(id, value);
-                    }
-                    _ => return Err(unsupported("selected procedural target")),
+                if let ExprKind::Assignment(a) = &self.design.expression(*id).kind {
+                    self.assignment(a, state, context, true)?;
+                } else {
+                    self.eval_expr(*id, state, context)?;
                 }
             }
             Statement::If {
@@ -262,15 +135,15 @@ impl Builder<'_> {
                 then_branch,
                 else_branch,
             } => {
-                let condition = self.expression(*condition, env)?;
+                let condition = self.eval_expr(*condition, state, context)?;
                 let guard = self.formula.is_true(condition);
-                let mut yes = env.clone();
-                let mut no = env.clone();
-                self.execute(*then_branch, &mut yes, clocked)?;
+                let mut yes = state.clone();
+                let mut no = state.clone();
+                self.execute(*then_branch, &mut yes, context)?;
                 if let Some(id) = else_branch {
-                    self.execute(*id, &mut no, clocked)?;
+                    self.execute(*id, &mut no, context)?;
                 }
-                *env = self.merge(guard, yes, no)?;
+                *state = self.merge(guard, yes, no)?;
             }
             Statement::Case {
                 condition: CaseCondition::Normal,
@@ -279,35 +152,44 @@ impl Builder<'_> {
                 items,
                 default,
             } => {
-                let value = self.expression(*subject, env)?;
-                let mut result = env.clone();
-                if let Some(id) = default {
-                    self.execute(*id, &mut result, clocked)?;
-                }
-                // Reverse assembly retains first-match priority without path enumeration.
-                for item in items.iter().rev() {
-                    let mut guard = self.formula.boolean(false);
-                    for id in &item.matches {
-                        let pattern = self.expression(*id, env)?;
+                let value = self.eval_expr(*subject, state, context)?;
+                let mut remaining = state.clone();
+                let mut arms = Vec::new();
+                for item in items {
+                    let mut matched = self.formula.boolean(false);
+                    for &pattern in &item.matches {
+                        let mut evaluated = remaining.clone();
+                        let pattern = self.eval_expr(pattern, &mut evaluated, context)?;
                         let eq = self.formula.same_value(value.clone(), pattern);
-                        guard = self.formula.or(guard, eq);
+                        // Once this item matched, later labels in the item are skipped.
+                        remaining = self.merge(matched.clone(), remaining, evaluated)?;
+                        matched = self.formula.or(matched, eq);
                     }
-                    let mut arm = env.clone();
-                    self.execute(item.body, &mut arm, clocked)?;
-                    result = self.merge(guard, arm, result)?;
+                    let mut arm = remaining.clone();
+                    self.execute(item.body, &mut arm, context)?;
+                    arms.push((matched, arm));
                 }
-                *env = result;
+                if let Some(id) = default {
+                    self.execute(*id, &mut remaining, context)?;
+                }
+                // Tests run forward; selection is assembled backward for first-match priority.
+                for (guard, arm) in arms.into_iter().rev() {
+                    remaining = self.merge(guard, arm, remaining)?;
+                }
+                *state = remaining;
             }
             other => return Err(unsupported(format!("unsupported step statement {other:?}"))),
         }
         Ok(())
     }
 
-    fn merge(&mut self, guard: Term, yes: Environment, no: Environment) -> Result<Environment> {
-        let mut out = Environment {
-            initializing: yes.initializing,
-            ..Environment::default()
-        };
+    pub(super) fn merge(
+        &mut self,
+        guard: BoolTerm,
+        yes: SymState,
+        no: SymState,
+    ) -> Result<SymState> {
+        let mut out = SymState::default();
         let not_guard = self.formula.not(guard.clone());
         for condition in &yes.constraints {
             out.constraints
@@ -324,18 +206,19 @@ impl Builder<'_> {
             .copied()
             .collect::<BTreeSet<_>>()
         {
-            let a = yes
-                .signals
-                .get(&id)
-                .ok_or_else(|| unsupported("incomplete combinational assignment (latch)"))?;
-            let b = no
-                .signals
-                .get(&id)
-                .ok_or_else(|| unsupported("incomplete combinational assignment (latch)"))?;
+            let (width, signed, _) = shape(&self.design.signal(id).ty)?;
+            let missing = self.formula.logic_x(width, signed);
+            let a = yes.signals.get(&id).unwrap_or(&missing);
+            let b = no.signals.get(&id).unwrap_or(&missing);
             out.signals.insert(
                 id,
                 self.formula.logic_ite(guard.clone(), a.clone(), b.clone()),
             );
+            let missing = self.formula.bits(width, 0);
+            let a = yes.assigned.get(&id).unwrap_or(&missing);
+            let b = no.assigned.get(&id).unwrap_or(&missing);
+            out.assigned
+                .insert(id, self.formula.ite(guard.clone(), a.clone(), b.clone()));
         }
         for id in yes
             .locals
@@ -364,18 +247,23 @@ impl Builder<'_> {
             .copied()
             .collect::<BTreeSet<_>>()
         {
-            let a = yes
-                .pending
-                .get(&id)
-                .cloned()
-                .unwrap_or(self.before[&id].clone());
-            let b = no
-                .pending
-                .get(&id)
-                .cloned()
-                .unwrap_or(self.before[&id].clone());
-            out.pending
-                .insert(id, self.formula.logic_ite(guard.clone(), a, b));
+            // Preserve a common scheduled prefix once; only branch-specific
+            // writes gain a guard. Absence never writes the old value back.
+            let a = yes.pending.get(&id).map(Vec::as_slice).unwrap_or(&[]);
+            let b = no.pending.get(&id).map(Vec::as_slice).unwrap_or(&[]);
+            let shared = a.iter().zip(b).take_while(|(a, b)| a == b).count();
+            let mut writes = a[..shared].to_vec();
+            for (branch, condition) in [
+                (&a[shared..], guard.clone()),
+                (&b[shared..], not_guard.clone()),
+            ] {
+                for write in branch {
+                    let mut write = write.clone();
+                    write.guard = self.formula.and(condition.clone(), write.guard);
+                    writes.push(write);
+                }
+            }
+            out.pending.insert(id, writes);
         }
         Ok(out)
     }

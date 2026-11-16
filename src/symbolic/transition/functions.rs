@@ -8,7 +8,8 @@ impl Builder<'_> {
         &mut self,
         id: FunctionId,
         args: &[CallArgument],
-        caller: &Environment,
+        caller: &mut SymState,
+        context: ExecutionContext,
     ) -> Result<Logic> {
         if !self.design.is_model_function(id) {
             return Err(unsupported(
@@ -24,8 +25,16 @@ impl Builder<'_> {
             ));
         }
         // Evaluate actuals in the caller before entering the callee. Each invocation
-        // owns a fresh environment; state is available only through explicit inputs.
-        let mut env = Environment::default();
+        // owns a fresh symbolic state; caller values are available only through explicit inputs.
+        let actuals = args
+            .iter()
+            .filter_map(|arg| match arg {
+                CallArgument::Input(id) => Some(*id),
+                _ => None,
+            })
+            .collect::<Vec<_>>();
+        self.unordered_operands(&actuals)?;
+        let mut state = SymState::default();
         for (formal, actual) in function.arguments.iter().zip(args) {
             let CallArgument::Input(expr) = actual else {
                 return Err(unsupported("writable function argument"));
@@ -33,11 +42,11 @@ impl Builder<'_> {
             if formal.direction != ArgumentDirection::Input {
                 return Err(unsupported("writable function formal"));
             }
-            let value = self.expression(*expr, caller)?;
+            let value = self.eval_expr(*expr, caller, context)?;
             let value = self
                 .formula
                 .cast_logic(value, &self.design.variable(formal.variable).ty)?;
-            env.locals.insert(formal.variable, value);
+            state.locals.insert(formal.variable, value);
         }
         if !self.function_stack.insert(id) || self.function_stack.len() > 32 {
             return Err(unsupported(
@@ -47,14 +56,19 @@ impl Builder<'_> {
         let body = function
             .body
             .ok_or_else(|| unsupported("function body is unavailable"))?;
-        let value = self.function_return(body, &env);
+        let value = self.function_return(body, &state, context);
         self.function_stack.remove(&id);
         self.formula.cast_logic(value?, &function.return_type)
     }
 
-    fn function_return(&mut self, id: StatementId, env: &Environment) -> Result<Logic> {
+    fn function_return(
+        &mut self,
+        id: StatementId,
+        state: &SymState,
+        context: ExecutionContext,
+    ) -> Result<Logic> {
         match self.design.statement(id) {
-            Statement::Return(Some(expression)) => self.expression(*expression, env),
+            Statement::Return(Some(expression)) => self.pure_expr(*expression, state, context),
             Statement::Block {
                 kind: StatementBlockKind::Sequential,
                 statements,
@@ -70,7 +84,7 @@ impl Builder<'_> {
                         "pure helper blocks require one complete return tree",
                     ));
                 }
-                self.function_return(bodies[0], env)
+                self.function_return(bodies[0], state, context)
             }
             Statement::If {
                 check: UniquePriorityCheck::None,
@@ -78,10 +92,10 @@ impl Builder<'_> {
                 then_branch,
                 else_branch: Some(other),
             } => {
-                let condition = self.expression(*condition, env)?;
+                let condition = self.pure_expr(*condition, state, context)?;
                 let guard = self.formula.is_true(condition);
-                let yes = self.function_return(*then_branch, env)?;
-                let no = self.function_return(*other, env)?;
+                let yes = self.function_return(*then_branch, state, context)?;
+                let no = self.function_return(*other, state, context)?;
                 // Procedural if takes the else branch on X/Z, unlike ?: merging.
                 Ok(self.formula.logic_ite(guard, yes, no))
             }
@@ -92,8 +106,8 @@ impl Builder<'_> {
                 items,
                 default: Some(default),
             } => {
-                let value = self.expression(*subject, env)?;
-                let mut result = self.function_return(*default, env)?;
+                let value = self.pure_expr(*subject, state, context)?;
+                let mut result = self.function_return(*default, state, context)?;
                 // Compile small constant cases to a balanced decision DAG rather
                 // than a long equality chain. This is an encoding optimization,
                 // not enumeration of executions or a restriction on rank types.
@@ -119,7 +133,7 @@ impl Builder<'_> {
                         let mut seen = BTreeSet::new();
                         for (index, body) in entries {
                             if seen.insert(index) {
-                                table[index] = self.function_return(body, env)?;
+                                table[index] = self.function_return(body, state, context)?;
                             }
                         }
                         let selected = self.case_tree(value.payload(), &table);
@@ -130,11 +144,11 @@ impl Builder<'_> {
                 for item in items.iter().rev() {
                     let mut guard = self.formula.boolean(false);
                     for pattern in &item.matches {
-                        let pattern = self.expression(*pattern, env)?;
+                        let pattern = self.pure_expr(*pattern, state, context)?;
                         let equal = self.formula.same_value(value.clone(), pattern);
                         guard = self.formula.or(guard, equal);
                     }
-                    let branch = self.function_return(item.body, env)?;
+                    let branch = self.function_return(item.body, state, context)?;
                     result = self.formula.logic_ite(guard, branch, result);
                 }
                 Ok(result)

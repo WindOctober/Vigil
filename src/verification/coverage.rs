@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 
 use crate::abstraction::{Graph, NodeId, TransitionSelection};
 use crate::solver::{Answer, Error, ModelValue, Portfolio, Query, Result, Status};
-use crate::symbolic::formula::{Formula, Term};
+use crate::symbolic::formula::{BoolTerm, Formula};
 use crate::symbolic::logic::Logic;
 use crate::symbolic::transition::{TransitionId, TransitionSystem};
 use crate::vir::{Design, ExprId, SignalId};
@@ -88,7 +88,7 @@ pub fn verify_coverage(
     design: &Design,
     graph: &Graph,
     system: &mut TransitionSystem,
-    initial: Term,
+    initial: BoolTerm,
     solver: &Portfolio,
 ) -> Result<CoverageReport> {
     for edge in graph.edges() {
@@ -243,14 +243,14 @@ pub fn verify_coverage(
     })
 }
 
-fn truths(f: &mut Formula, expressions: &BTreeMap<ExprId, Logic>) -> BTreeMap<ExprId, Term> {
+fn truths(f: &mut Formula, expressions: &BTreeMap<ExprId, Logic>) -> BTreeMap<ExprId, BoolTerm> {
     expressions
         .iter()
         .map(|(&id, value)| (id, f.is_true(value.clone())))
         .collect()
 }
 
-fn conjunction(f: &mut Formula, terms: impl IntoIterator<Item = Term>) -> Term {
+fn conjunction(f: &mut Formula, terms: impl IntoIterator<Item = BoolTerm>) -> BoolTerm {
     let mut result = f.boolean(true);
     for term in terms {
         result = f.and(result, term);

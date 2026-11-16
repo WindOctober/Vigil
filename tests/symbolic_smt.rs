@@ -3,12 +3,12 @@ use std::path::PathBuf;
 use vigil::ffi::CompileRequest;
 use vigil::frontend::lower;
 use vigil::solver::{Backend, Config, Portfolio, Query, Status};
-use vigil::symbolic::formula::{Formula, Term};
+use vigil::symbolic::formula::{BoolTerm, Formula};
 use vigil::symbolic::logic::Logic;
 use vigil::symbolic::transition::TransitionSystem;
 use vigil::vir::*;
 
-fn prove(f: &Formula, premises: &[Term], conclusion: Term) {
+fn prove(f: &Formula, premises: &[BoolTerm], conclusion: BoolTerm) {
     let mut f = f.clone();
     let negated = f.not(conclusion);
     let mut counterexample = premises.to_vec();
@@ -30,19 +30,19 @@ fn prove(f: &Formula, premises: &[Term], conclusion: Term) {
     }
 }
 
-fn known_eq(f: &mut Formula, a: Logic, value: u64) -> Term {
+fn known_eq(f: &mut Formula, a: Logic, value: u64) -> BoolTerm {
     let b = f.logic_known(a.width(), value, a.signed());
     f.same_value(a, b)
 }
 
 fn request(top: &str) -> CompileRequest {
     CompileRequest {
-        allow_hierarchical_const: false,
         source_files: vec![format!(
             "{}/tests/fixtures/{top}.sv",
             env!("CARGO_MANIFEST_DIR")
         )],
         top_modules: vec![top.into()],
+        allow_hierarchical_const: false,
         include_dirs: vec![],
         defines: vec![],
         parameters: vec![],
@@ -52,12 +52,12 @@ fn request(top: &str) -> CompileRequest {
 fn lfsr(width: u32) -> CompileRequest {
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     CompileRequest {
-        allow_hierarchical_const: false,
         source_files: vec![
             root.join("benchmark/Liveness/opentitan-fpv/local/prim_lfsr.sv")
                 .display()
                 .to_string(),
         ],
+        allow_hierarchical_const: false,
         include_dirs: vec![
             root.join("benchmark/Liveness/opentitan-fpv/upstream/hw/ip/prim/rtl")
                 .display()
@@ -232,11 +232,9 @@ fn real_lfsr_next_state_matches_independent_eight_bit_recurrence() {
 #[test]
 fn unsupported_execution_never_publishes_a_transition_system() {
     for (top, reason) in [
-        ("step_blocking", "must be NBA"),
-        ("step_latch", "incomplete combinational"),
+        ("step_latch_feedback", "incomplete combinational read"),
         ("step_initial", "initial process nonblocking"),
         ("step_derived_clock", "derived clocks"),
-        ("step_partial", "whole packed storage"),
         ("step_multiwriter", "multiple procedural writers"),
         ("step_array", "packed integral type"),
     ] {

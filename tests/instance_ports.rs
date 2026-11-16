@@ -2,7 +2,7 @@ use vigil::ffi::CompileRequest;
 use vigil::frontend::{self, LoweredDesign, LoweredModel};
 use vigil::solver::{Backend, Config, Portfolio, Query, Status};
 use vigil::symbolic::State;
-use vigil::symbolic::formula::Term;
+use vigil::symbolic::formula::BoolTerm;
 use vigil::symbolic::transition::TransitionSystem;
 use vigil::vir::*;
 
@@ -45,7 +45,7 @@ fn solver(backend: Backend) -> Portfolio {
     Portfolio::new(config).unwrap()
 }
 
-fn prove(system: &mut TransitionSystem, premises: Vec<Term>, conclusion: Term) {
+fn prove(system: &mut TransitionSystem, premises: Vec<BoolTerm>, conclusion: BoolTerm) {
     let mut counterexample = premises.clone();
     counterexample.push(system.formula.not(conclusion));
     for backend in Backend::ALL {

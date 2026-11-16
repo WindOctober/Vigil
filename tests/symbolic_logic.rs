@@ -1,5 +1,5 @@
 use vigil::solver::{Backend, Config, Portfolio, Query, Status};
-use vigil::symbolic::formula::{Formula, Term};
+use vigil::symbolic::formula::{BoolTerm, Formula};
 use vigil::vir::*;
 
 #[test]
@@ -62,7 +62,7 @@ fn four_state_conversions_selections_and_equality_remain_distinct() {
     prove(&f, &[], correct);
 }
 
-fn prove(f: &Formula, premises: &[Term], conclusion: Term) {
+fn prove(f: &Formula, premises: &[BoolTerm], conclusion: BoolTerm) {
     let mut f = f.clone();
     let negated = f.not(conclusion);
     let mut counterexample = premises.to_vec();

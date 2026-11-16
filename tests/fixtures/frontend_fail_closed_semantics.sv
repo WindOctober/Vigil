@@ -37,8 +37,7 @@ module frontend_fail_closed_semantics (
   always @(posedge clk_b)
     racy_q <= !data_i;
 
-  // Slang's data-flow analysis reports the inferred latch. Vigil must turn
-  // that warning into an explicit unsupported semantic fact.
+  // Slang reports an inferred latch; symbolic execution must preserve its hold path.
   always_comb begin
     if (enable_i)
       latch_o = data_i;

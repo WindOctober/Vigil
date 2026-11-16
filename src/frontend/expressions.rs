@@ -48,6 +48,18 @@ impl Lowerer {
                 Binding::Constant(id) => self.design.expression(id).kind.clone(),
                 _ => return Err(self.unsupported("value reference", &n.kind, &n.source)),
             },
+            "UnaryOp"
+                if matches!(
+                    n.op.as_str(),
+                    "Preincrement" | "Postincrement" | "Predecrement" | "Postdecrement"
+                ) =>
+            {
+                ExprKind::Update {
+                    target: self.lvalue(n.a, scope, context)?,
+                    decrement: n.op.ends_with("decrement"),
+                    postfix: n.op.starts_with("Post"),
+                }
+            }
             "UnaryOp" => ExprKind::Unary {
                 op: unary(&n.op)?,
                 operand: self.expression(n.a, scope, context)?,

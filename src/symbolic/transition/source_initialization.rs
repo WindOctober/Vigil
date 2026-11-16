@@ -8,14 +8,14 @@ impl Builder<'_> {
         &mut self,
         policy: Uninitialized,
         declarations: &BTreeMap<SignalId, Logic>,
-    ) -> Result<(Term, usize)> {
+    ) -> Result<(BoolTerm, usize)> {
         let mut owners = BTreeMap::new();
         let mut blocks = Vec::new();
         for (process, body) in self.initials.clone() {
             let mut writes = BTreeSet::new();
             self.collect_writes(body, &mut writes)?;
             for &id in &writes {
-                if !self.before.contains_key(&id) {
+                if !self.before.contains_key(&id) || self.latches.contains(&id) {
                     return Err(unsupported(
                         "initial writes require stored variables, not input or combinational drivers",
                     ));
@@ -64,13 +64,12 @@ impl Builder<'_> {
         for (process, body, writes) in blocks {
             // Probe with symbolic placeholders even for declaration-initialized
             // variables: constant folding must not hide cross-block races.
-            let mut probe = Environment {
+            let mut probe = SymState {
                 signals: probe_values.clone(),
-                initializing: true,
-                ..Environment::default()
+                ..SymState::default()
             };
-            self.execute(body, &mut probe, false)?;
-            let mut roots = probe.constraints;
+            self.execute(body, &mut probe, ExecutionContext::Initial)?;
+            let mut roots: Vec<Term> = probe.constraints.into_iter().map(Into::into).collect();
             for id in &writes {
                 roots.extend([probe.signals[id].payload(), probe.signals[id].special()]);
             }
@@ -87,22 +86,24 @@ impl Builder<'_> {
                     ));
                 }
             }
-            let mut env = Environment {
+            let mut state = SymState {
                 signals: base.clone(),
-                initializing: true,
-                ..Environment::default()
+                ..SymState::default()
             };
-            self.execute(body, &mut env, false)?;
+            self.execute(body, &mut state, ExecutionContext::Initial)?;
             for id in writes {
-                values.insert(id, env.signals[&id].clone());
+                values.insert(id, state.signals[&id].clone());
             }
-            constraints.extend(env.constraints);
+            constraints.extend(state.constraints);
         }
         let source_assumptions = constraints.len();
         let mut predicate = self.formula.boolean(true);
         for condition in constraints {
             predicate = self.formula.and(predicate, condition);
         }
+        // always_comb / always_latch run at time zero. History defaults remain
+        // declaration/type defaults, independently of this settled runtime state.
+        let values = self.settle_latches(values)?;
         for (id, value) in values {
             let equal = self.formula.same_value(self.before[&id].clone(), value);
             predicate = self.formula.and(predicate, equal);

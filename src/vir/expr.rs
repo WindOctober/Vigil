@@ -176,6 +176,12 @@ pub enum ConversionKind {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum ExprKind {
     Assignment(AssignmentExpr),
+    /// Read-modify-write with a single evaluation of the lvalue selectors.
+    Update {
+        target: LValue,
+        decrement: bool,
+        postfix: bool,
+    },
     Constant(BitVector),
     /// Fixed unpacked array constant elements in declaration (left-to-right) order.
     ArrayConstant(Vec<ExprId>),

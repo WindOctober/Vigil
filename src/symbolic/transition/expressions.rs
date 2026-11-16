@@ -1,13 +1,42 @@
 use super::*;
 
 impl Builder<'_> {
-    pub(super) fn expression(&mut self, id: ExprId, env: &Environment) -> Result<Logic> {
+    /// Pure observation: state-changing expressions are never evaluated and discarded.
+    pub(super) fn pure_expr(
+        &mut self,
+        id: ExprId,
+        state: &SymState,
+        context: ExecutionContext,
+    ) -> Result<Logic> {
+        if !self.expression_effects(id)?.writes.is_empty() {
+            return Err(unsupported(
+                "side effects are not allowed in a pure observation",
+            ));
+        }
+        self.eval_expr(id, &mut state.clone(), context)
+    }
+
+    pub(super) fn eval_expr(
+        &mut self,
+        id: ExprId,
+        state: &mut SymState,
+        context: ExecutionContext,
+    ) -> Result<Logic> {
         let expr = self.design.expression(id);
         let result = match &expr.kind {
+            ExprKind::Assignment(a) => return self.assignment(a, state, context, false),
+            ExprKind::Update {
+                target,
+                decrement,
+                postfix,
+            } => return self.update_expr(target, *decrement, *postfix, state, context),
             ExprKind::Constant(bits) => return self.formula.logic_constant(bits, &expr.ty),
-            ExprKind::Signal(id) => return self.signal(*id, env),
+            ExprKind::Signal(id) => return self.signal(*id, state, context),
+            ExprKind::SampledValue(sampled) => {
+                return self.sampled_value(id, sampled, state, context);
+            }
             ExprKind::Variable(id) => {
-                return env.locals.get(id).cloned().ok_or_else(|| {
+                return state.locals.get(id).cloned().ok_or_else(|| {
                     unsupported("local read before assignment or unsupported static local storage")
                 });
             }
@@ -15,32 +44,62 @@ impl Builder<'_> {
                 function,
                 arguments,
             } => {
-                return self.function_call(*function, arguments, env);
+                return self.function_call(*function, arguments, state, context);
             }
             ExprKind::Unary { op, operand } => {
-                let a = self.expression(*operand, env)?;
+                let a = self.eval_expr(*operand, state, context)?;
                 self.formula.unary_logic(*op, a)?
             }
             ExprKind::Binary { op, left, right } => {
-                let a = self.expression(*left, env)?;
-                let b = self.expression(*right, env)?;
-                self.formula.binary_logic(*op, a, b)?
+                if matches!(
+                    op,
+                    BinaryOp::LogicalAnd | BinaryOp::LogicalOr | BinaryOp::LogicalImplication
+                ) {
+                    let a = self.eval_expr(*left, state, context)?;
+                    let skip = if *op == BinaryOp::LogicalOr {
+                        self.formula.is_true(a.clone())
+                    } else {
+                        let negated = self.formula.unary_logic(UnaryOp::Not, a.clone())?;
+                        self.formula.is_true(negated)
+                    };
+                    let mut evaluated = state.clone();
+                    let b = self.eval_expr(*right, &mut evaluated, context)?;
+                    *state = self.merge(skip, state.clone(), evaluated)?;
+                    self.formula.binary_logic(*op, a, b)?
+                } else {
+                    self.unordered_operands(&[*left, *right])?;
+                    let a = self.eval_expr(*left, state, context)?;
+                    let b = self.eval_expr(*right, state, context)?;
+                    self.formula.binary_logic(*op, a, b)?
+                }
             }
             ExprKind::Ternary {
                 condition,
                 when_true,
                 when_false,
             } => {
-                let c = self.expression(*condition, env)?;
-                let a = self.expression(*when_true, env)?;
-                let b = self.expression(*when_false, env)?;
+                let c = self.eval_expr(*condition, state, context)?;
+                let yes_guard = self.formula.is_true(c.clone());
+                let negated = self.formula.unary_logic(UnaryOp::Not, c.clone())?;
+                let no_guard = self.formula.is_true(negated);
+                // With an ambiguous condition both operands execute. Reject conflicting
+                // effects rather than choosing an unspecified order for that case.
+                let known = self.formula.is_known(c.clone());
+                if known != self.formula.boolean(true) {
+                    self.unordered_operands(&[*when_true, *when_false])?;
+                }
+                let mut yes_state = state.clone();
+                let a = self.eval_expr(*when_true, &mut yes_state, context)?;
+                let mut before_no =
+                    self.merge(no_guard.clone(), state.clone(), yes_state.clone())?;
+                let b = self.eval_expr(*when_false, &mut before_no, context)?;
+                *state = self.merge(yes_guard, yes_state, before_no)?;
                 let (width, signed, _) = shape(&expr.ty)?;
                 if a.width != width || b.width != width {
                     return Err(unsupported("unresolved conditional operand widths"));
                 }
-                let a = Logic { signed, ..a };
-                let b = Logic { signed, ..b };
-                self.formula.conditional(c, a, b)
+                self.formula
+                    .conditional(c, Logic { signed, ..a }, Logic { signed, ..b })
             }
             ExprKind::Cast { kind, value, .. } => {
                 if !matches!(
@@ -52,7 +111,7 @@ impl Builder<'_> {
                     return Err(unsupported("bitstream conversion requires a packing model"));
                 }
                 let source_ty = &self.design.expression(*value).ty;
-                let mut value = self.expression(*value, env)?;
+                let mut value = self.eval_expr(*value, state, context)?;
                 if shape(source_ty)? == shape(&expr.ty)? {
                     return Ok(value);
                 }
@@ -62,13 +121,14 @@ impl Builder<'_> {
                 return self.formula.cast_logic(value, &expr.ty);
             }
             ExprKind::Concat(parts) => {
+                self.unordered_operands(parts)?;
                 let mut parts = parts.iter();
                 let first = parts
                     .next()
                     .ok_or_else(|| unsupported("empty concatenation"))?;
-                let mut value = self.expression(*first, env)?;
+                let mut value = self.eval_expr(*first, state, context)?;
                 for part in parts {
-                    let part = self.expression(*part, env)?;
+                    let part = self.eval_expr(*part, state, context)?;
                     value = self.formula.logic_concat(value, part);
                 }
                 value
@@ -80,16 +140,18 @@ impl Builder<'_> {
                         "replication count exceeds symbolic resource limit",
                     ));
                 }
-                let value = self.expression(*value, env)?;
+                let value = self.eval_expr(*value, state, context)?;
                 let mut result = value.clone();
                 for _ in 1..count {
                     result = self.formula.logic_concat(result, value.clone());
                 }
                 result
             }
-            ExprKind::ElementSelect { value, index } => self.element(*value, *index, env)?,
+            ExprKind::ElementSelect { value, index } => {
+                self.element(*value, *index, state, context)?
+            }
             ExprKind::RangeSelect { value, selection } => {
-                let a = self.expression(*value, env)?;
+                let a = self.eval_expr(*value, state, context)?;
                 let (range, element_width) =
                     self.packed_dimension(&self.design.expression(*value).ty)?;
                 let left = self.constant_integer(selection.left)?;
@@ -123,7 +185,7 @@ impl Builder<'_> {
                     .logic_extract(a, (high + 1) * element_width - 1, low * element_width)
             }
             ExprKind::IntegralCall { function, argument } => {
-                let a = self.expression(*argument, env)?;
+                let a = self.eval_expr(*argument, state, context)?;
                 match function {
                     IntegralBuiltin::IsUnknown => {
                         let known = self.formula.is_known(a);
@@ -262,7 +324,7 @@ impl Builder<'_> {
         })
     }
 
-    fn packed_dimension(&self, ty: &VirType) -> Result<(IndexRange, u32)> {
+    pub(super) fn packed_dimension(&self, ty: &VirType) -> Result<(IndexRange, u32)> {
         match ty {
             VirType::Integral { width, .. } => Ok((
                 IndexRange {
@@ -292,7 +354,14 @@ impl Builder<'_> {
         } as u32)
     }
 
-    fn element(&mut self, value: ExprId, index: ExprId, env: &Environment) -> Result<Logic> {
+    fn element(
+        &mut self,
+        value: ExprId,
+        index: ExprId,
+        state: &mut SymState,
+        context: ExecutionContext,
+    ) -> Result<Logic> {
+        self.unordered_operands(&[value, index])?;
         let ty = &self.design.expression(value).ty;
         if let VirType::FixedArray { range, .. } = ty {
             let ExprKind::ArrayConstant(elements) = &self.design.expression(value).kind else {
@@ -305,9 +374,9 @@ impl Builder<'_> {
                 return Err(unsupported("constant array index out of bounds"));
             }
             let offset = (index - i64::from(range.left)).unsigned_abs() as usize;
-            return self.expression(elements[offset], env);
+            return self.eval_expr(elements[offset], state, context);
         }
-        let a = self.expression(value, env)?;
+        let a = self.eval_expr(value, state, context)?;
         let (range, element_width) = self.packed_dimension(ty)?;
         if let Ok(index) = self.constant_integer(index) {
             return Ok(match Self::offset(range, index) {
@@ -324,7 +393,7 @@ impl Builder<'_> {
                 }
             });
         }
-        let i = self.expression(index, env)?;
+        let i = self.eval_expr(index, state, context)?;
         if range.left.abs_diff(range.right) > 4095 {
             return Err(unsupported(
                 "dynamic selection exceeds symbolic resource limit",

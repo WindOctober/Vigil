@@ -1,7 +1,7 @@
 use vigil::ffi::CompileRequest;
 use vigil::frontend::{LoweredModel, lower_with_model};
 use vigil::solver::{Backend, Config, Portfolio, Query, Status};
-use vigil::symbolic::formula::{Formula, Term};
+use vigil::symbolic::formula::{BoolTerm, Formula};
 use vigil::symbolic::logic::Logic;
 use vigil::symbolic::transition::{ClockingInfo, InitialOptions, TransitionSystem};
 use vigil::vir::Design;
@@ -34,7 +34,7 @@ fn solver(backend: Backend) -> Portfolio {
     Portfolio::new(config).unwrap()
 }
 
-fn status(assertions: &[Term], expected: Status) {
+fn status(assertions: &[BoolTerm], expected: Status) {
     for backend in Backend::ALL {
         let answer = solver(backend)
             .check(&Query::new(assertions, &[]).unwrap())
@@ -43,7 +43,7 @@ fn status(assertions: &[Term], expected: Status) {
     }
 }
 
-fn equal(f: &mut Formula, a: Logic, value: u64) -> Term {
+fn equal(f: &mut Formula, a: Logic, value: u64) -> BoolTerm {
     let b = f.logic_known(a.width(), value, a.signed());
     f.same_value(a, b)
 }

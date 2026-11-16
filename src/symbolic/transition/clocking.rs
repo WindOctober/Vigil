@@ -25,14 +25,14 @@ pub struct ClockModel {
 #[derive(Clone, Debug)]
 pub struct ClockPhase {
     /// Phase selecting the current transition.
-    pub current: Term,
+    pub current: BoolTerm,
     /// Phase reached after this transition, selecting the following step.
-    pub next: Term,
+    pub next: BoolTerm,
 }
 
 impl ClockPhase {
     /// next = !current: preparation cannot postpone the clock forever.
-    fn alternation(&self, formula: &mut Formula) -> Term {
+    fn alternation(&self, formula: &mut Formula) -> BoolTerm {
         let expected_next = formula.not(self.current.clone());
         formula.eq(self.next.clone(), expected_next)
     }
@@ -58,7 +58,7 @@ impl ClockModel {
 
     /// Enter the running schedule after raw startup events. Either known clock
     /// level is allowed; preparation must precede the first clock toggle.
-    pub(super) fn initial_constraint(&self, formula: &mut Formula, inputs: &[Input]) -> Term {
+    pub(super) fn initial_constraint(&self, formula: &mut Formula, inputs: &[Input]) -> BoolTerm {
         let clock = inputs.iter().find(|i| i.signal == self.signal).unwrap();
         let domain = known_clock_level(formula, &clock.before);
         let preparing = formula.not(self.phase.current.clone());
@@ -70,8 +70,8 @@ impl ClockModel {
         &self,
         formula: &mut Formula,
         inputs: &[Input],
-        input_protocol: Term,
-    ) -> (Term, Term) {
+        input_protocol: BoolTerm,
+    ) -> (BoolTerm, BoolTerm) {
         let clock = inputs.iter().find(|i| i.signal == self.signal).unwrap();
         let execute = self.phase.current.clone();
         let phase_step = self.phase.alternation(formula);
@@ -143,7 +143,7 @@ impl TransitionSystem {
     /// constraint enforces phase alternation, clock movement, and input stability.
     /// It does not execute RTL: checkers conjoin it with the raw T0 relation.
     /// Startup sequences use raw events instead of this running-phase schedule.
-    pub fn clock_constraints(&mut self) -> (Term, Term) {
+    pub fn clock_constraints(&mut self) -> (BoolTerm, BoolTerm) {
         let Some(model) = &self.clock_model else {
             // No configured scheduler: leave the raw event model unrestricted.
             return (self.formula.boolean(true), self.formula.boolean(true));
@@ -152,7 +152,7 @@ impl TransitionSystem {
     }
 }
 
-fn known_clock_level(formula: &mut Formula, level: &Logic) -> Term {
+fn known_clock_level(formula: &mut Formula, level: &Logic) -> BoolTerm {
     let zero = formula.bits(1, 0);
     formula.eq(level.special(), zero)
 }
@@ -160,7 +160,11 @@ fn known_clock_level(formula: &mut Formula, level: &Logic) -> Term {
 /// Return the source clock domain and its step relation:
 /// known(clk_before) AND known(clk_after) AND
 /// (execute ? clk_after != clk_before : clk_after == clk_before).
-fn clock_level_constraints(formula: &mut Formula, clock: &Input, execute: Term) -> (Term, Term) {
+fn clock_level_constraints(
+    formula: &mut Formula,
+    clock: &Input,
+    execute: BoolTerm,
+) -> (BoolTerm, BoolTerm) {
     // A zero special rail excludes X/Z. For a known one-bit clock, inequality
     // is exactly a toggle; it does not yet choose a rising or falling RTL process.
     let before_known = known_clock_level(formula, &clock.before);
@@ -181,8 +185,8 @@ fn stable_inputs_on_clock_step(
     formula: &mut Formula,
     inputs: &[Input],
     clock: SignalId,
-    execute: Term,
-) -> Term {
+    execute: BoolTerm,
+) -> BoolTerm {
     let mut all_held = formula.boolean(true);
     for input in inputs.iter().filter(|i| i.signal != clock) {
         // Preserve both rails, including reset and symbolized undriven nets.

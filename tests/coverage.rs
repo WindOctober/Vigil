@@ -3,7 +3,7 @@ mod common;
 use vigil::ffi::CompileRequest;
 use vigil::frontend::{LoweredModel, lower_with_model};
 use vigil::solver::{Backend, Config, Portfolio, Status};
-use vigil::symbolic::formula::Term;
+use vigil::symbolic::formula::BoolTerm;
 use vigil::symbolic::transition::TransitionSystem;
 use vigil::verification::{CoverageReport, Frame, Obligation, Verdict, verify_coverage};
 
@@ -42,7 +42,7 @@ fn load(members: &str, defines: &[&str]) -> LoweredModel {
 fn check(
     loaded: &LoweredModel,
     solver: &Portfolio,
-    initial: impl FnOnce(&mut TransitionSystem) -> Term,
+    initial: impl FnOnce(&mut TransitionSystem) -> BoolTerm,
 ) -> Result<CoverageReport, vigil::solver::Error> {
     let mut system = TransitionSystem::with_expressions(
         &loaded.design.design,

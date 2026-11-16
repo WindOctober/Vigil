@@ -6,7 +6,7 @@ the complete relation equates post-state storage with expressions over pre-state
 storage and sampled inputs. Inactive processes retain their previous storage.
 `pre_expressions` use old inputs and storage; `post_expressions` use new inputs and
 updated storage. `expressions` retain the execution-time view (old storage, new
-inputs). Combinational dependencies are substituted independently in each frame.
+inputs, with level-sensitive storage settled). Combinational dependencies are substituted independently in each frame.
 
 `transitions` is the concrete edge catalog. Each edge carries an ID, a complete
 relation, post-state update expressions for all storage, and process provenance.
@@ -27,8 +27,9 @@ inside workers. Deep expression graphs are traversed and released iteratively.
 ## Step Contract
 
 A step starts from a settled circuit, changes external inputs, evaluates acyclic
-combinational dependencies, executes enabled edge-triggered processes, and commits
-their nonblocking assignments. All enabled processes read the same pre-state.
+combinational dependencies and latches, executes enabled edge-triggered processes,
+commits their nonblocking assignments, and settles latches again. Enabled processes
+share an execution snapshot; blocking writes update only the current process state.
 Input history is explicit, including X/Z edge transitions.
 
 `input_protocol` requires data inputs to remain unchanged when any clock/reset
@@ -69,16 +70,39 @@ two-state operands; actual two-state conversions clear unknown bits.
 
 Procedural `if` uses definite truth; integral `?:` uses four-state branch merging
 (IEEE 1800-2023, 11.3.4 and 11.4.11). Nested ITEs share subexpressions. Blocking
-automatic-local assignments update the execution environment; NBA right-hand sides
-read pre-commit values, and the last executed assignment wins within a process.
+assignments update `SymState`; NBA operands capture values when executed, while
+pending writes commit afterwards with last-write priority per bit. Branch merges
+preserve both pending values and guards. Expression assignments, increments, and
+short-circuit effects use the same state and write machinery; order-sensitive
+operand effects are rejected. Pure observations cannot modify state.
+
+`SymState` holds values, pending writes, assigned-bit masks, and `BoolTerm`
+constraints. The scheduler supplies `ExecutionContext`; initialization mode is not
+part of symbolic state. `BoolTerm` wraps the shared DAG through checked constructors,
+not a separate expression representation. SV truth conversion remains explicit.
 
 Supported forms include packed values, arithmetic except exponentiation, bitwise
 and logical operations, comparisons, shifts, casts, concatenation, replication,
-packed selection, ordinary `case`, whole-signal assignments, and acyclic
+packed selection, ordinary `case`, whole/partial procedural assignments, and acyclic
 `always_comb` / continuous drivers. Constant unpacked arrays can be indexed.
+Packed writes preserve untouched four-state bits. Incomplete `always_comb` and
+blocking `always_latch` assignments retain old values through branch ITEs; only
+outputs with incomplete assigned-bit masks retain storage. Fully assigned outputs
+remain combinational expressions. Acyclic latch cones settle after input changes,
+after clocked updates, and after source initialization.
+
+`$stable`, `$changed`, `$rose`, and `$fell` keep event-indexed history. Histories
+sample the source boundary, not the NBA result, and compose through startup steps.
+Their initial values follow declaration/type sampling defaults, not the result of
+source initialization or latch settling. `$past` and nested sampled calls remain
+unsupported.
+
 Unsupported forms fail explicitly, including mutable memories, runtime RTL function
-calls, partial writes, latches, derived clocks, multiple drivers, delays, wildcard
-or qualified cases, and blocking writes to module storage in clocked processes.
+calls, partial continuous drivers, derived clocks, overlapping writers, delays,
+wildcard or qualified cases, explicit combinational read-before-write, latch
+feedback, nonblocking latch assignments, and event-source-dependent latch cones.
+Clocked blocking writes with cross-process reads or combinational readback are
+rejected rather than assigned an arbitrary execution order.
 
 ## Native Solving
 

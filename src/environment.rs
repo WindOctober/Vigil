@@ -1,5 +1,5 @@
 //! Proof premises extracted from elaborated RTL, never from graph certificates.
-use crate::symbolic::formula::Term;
+use crate::symbolic::formula::BoolTerm;
 use crate::symbolic::transition::TransitionSystem;
 use crate::vir::*;
 
@@ -79,7 +79,7 @@ pub(crate) fn combinational_assumptions(
     Ok(out)
 }
 
-fn clock(design: &Design, timing: TimingId) -> Result<(SignalId, EdgeKind), String> {
+pub(crate) fn clock(design: &Design, timing: TimingId) -> Result<(SignalId, EdgeKind), String> {
     let TimingControlKind::SignalEvent {
         edge: edge @ (EdgeKind::PosEdge | EdgeKind::NegEdge),
         expression,
@@ -230,7 +230,7 @@ pub fn step_constraints(
     design: &Design,
     contract: &Contract,
     system: &mut TransitionSystem,
-) -> Result<Term, String> {
+) -> Result<BoolTerm, String> {
     let (_, mut result) = system.clock_constraints();
     for assumption in &contract.sampled {
         let (signal, edge) = clock(design, assumption.timing)?;

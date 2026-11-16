@@ -281,6 +281,10 @@ impl DirectWrites<'_> {
             return;
         }
         match &self.design.expression(id).kind {
+            ExprKind::Update { target, .. } => {
+                target.collect_signals(&mut self.signals);
+                self.lvalue_selectors(target);
+            }
             ExprKind::Assignment(assignment) => {
                 assignment.target.collect_signals(&mut self.signals);
                 self.lvalue_selectors(&assignment.target);

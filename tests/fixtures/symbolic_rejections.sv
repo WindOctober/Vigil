@@ -2,8 +2,8 @@ module step_blocking(input logic clk, d, output logic q);
     always @(posedge clk) q = d;
 endmodule
 
-module step_latch(input logic enable, d, output logic q);
-    always_comb if (enable) q = d;
+module step_latch_feedback(input logic enable, output logic q);
+    always_comb if (enable) q = ~q;
 endmodule
 
 module step_initial(output logic q);

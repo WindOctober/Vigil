@@ -4,9 +4,9 @@ use super::{
     native::ffi,
     query::{WireNode, WireQuery, WireTerm},
 };
-use crate::symbolic::formula::{Formula, Sort, Term};
+use crate::symbolic::formula::{BoolTerm, Formula, Sort, Term};
 
-fn check(assertions: &[Term], observations: &[Term], expected: &[String]) {
+fn check(assertions: &[BoolTerm], observations: &[Term], expected: &[String]) {
     let query = super::Query::new(assertions, observations).unwrap();
     let nodes = query.wire.validate().unwrap();
     for backend in Backend::ALL {
@@ -20,6 +20,42 @@ fn check(assertions: &[Term], observations: &[Term], expected: &[String]) {
         .unwrap();
         assert_eq!(answer.status, 1, "{backend:?}: {}", answer.reason);
         assert_eq!(answer.values, expected, "{backend:?}");
+    }
+}
+
+#[test]
+fn typed_boolean_substitution_preserves_mixed_dag_semantics() {
+    use std::collections::HashMap;
+    let mut f = Formula::default();
+    let p = f.bool_input("p".into());
+    let x = f.input("x".into(), 8);
+    let one = f.bits(8, 1);
+    let zero = f.bits(8, 0);
+    let value = f.ite(p.clone(), x.clone(), zero);
+    let equal = f.eq(value.clone(), one.clone());
+    let condition = f.and(p.clone(), equal);
+    let erased: Term = condition.clone().into();
+    let checked = BoolTerm::try_from(erased).unwrap();
+    assert_eq!(condition, checked);
+    for enabled in [false, true] {
+        let replacements = HashMap::from([
+            (p.clone().into(), f.boolean(enabled).into()),
+            (x.clone(), one.clone()),
+        ]);
+        let result: BoolTerm = f
+            .substitute(std::slice::from_ref(&condition), &replacements)
+            .remove(0);
+        let selected: Term = f
+            .substitute(std::slice::from_ref(&value), &replacements)
+            .remove(0);
+        check(
+            &[],
+            &[result.into(), selected],
+            &[
+                enabled.to_string(),
+                if enabled { "00000001" } else { "00000000" }.into(),
+            ],
+        );
     }
 }
 
@@ -120,11 +156,11 @@ fn boolean_and_bitvector_ite_and_model_completion_preserve_sorts() {
         let one = f.bits(1, 1);
         let zero = f.bits(1, 0);
         observations.extend([
-            f.not(p.clone()),
-            f.and(p.clone(), q.clone()),
-            f.or(p.clone(), q.clone()),
-            f.eq(p.clone(), q.clone()),
-            f.ite(p.clone(), q, nq),
+            f.not(p.clone()).into(),
+            f.and(p.clone(), q.clone()).into(),
+            f.or(p.clone(), q.clone()).into(),
+            f.eq(p.clone(), q.clone()).into(),
+            f.ite(p.clone(), q, nq).into(),
             f.ite(p, one, zero),
         ]);
         expected.extend([

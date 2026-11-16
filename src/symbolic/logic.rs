@@ -1,7 +1,7 @@
 //! Four-state packed values encoded as two equally sized bit-vectors.
 //! (special, payload): 00 = 0, 01 = 1, 10 = X, 11 = Z.
 
-use super::formula::{Formula, Sort, Term};
+use super::formula::{BoolTerm, Formula, Sort, Term};
 use super::{Result, SymbolicError};
 use crate::vir::{BinaryOp, BitVector, UnaryOp, VirType};
 
@@ -127,7 +127,7 @@ impl Formula {
         })
     }
 
-    fn nonzero(&mut self, a: Term, width: u32) -> Term {
+    fn nonzero(&mut self, a: Term, width: u32) -> BoolTerm {
         let zero = self.bits(width, 0);
         let eq = self.eq(a, zero);
         self.not(eq)
@@ -143,18 +143,18 @@ impl Formula {
         self.bv_not(either)
     }
 
-    pub fn is_known(&mut self, a: Logic) -> Term {
+    pub fn is_known(&mut self, a: Logic) -> BoolTerm {
         let zero = self.bits(a.width, 0);
         self.eq(a.special, zero)
     }
 
     /// SV procedural truth, not an equality test against the whole vector's 1.
-    pub fn is_true(&mut self, a: Logic) -> Term {
+    pub fn is_true(&mut self, a: Logic) -> BoolTerm {
         let ones = self.known_ones(a.clone());
         self.nonzero(ones, a.width)
     }
 
-    pub fn logic_from_bool(&mut self, value: Term) -> Logic {
+    pub fn logic_from_bool(&mut self, value: BoolTerm) -> Logic {
         let one = self.bits(1, 1);
         let zero = self.bits(1, 0);
         Logic {
@@ -179,14 +179,14 @@ impl Formula {
     }
 
     /// Meta-level identity: suitable for state equations, not SV logical equality.
-    pub fn same_value(&mut self, a: Logic, b: Logic) -> Term {
+    pub fn same_value(&mut self, a: Logic, b: Logic) -> BoolTerm {
         assert_eq!(a.width, b.width);
         let p = self.eq(a.payload, b.payload);
         let s = self.eq(a.special, b.special);
         self.and(p, s)
     }
 
-    pub fn logic_ite(&mut self, guard: Term, a: Logic, b: Logic) -> Logic {
+    pub fn logic_ite(&mut self, guard: BoolTerm, a: Logic, b: Logic) -> Logic {
         assert_eq!((a.width, a.signed), (b.width, b.signed));
         Logic {
             payload: self.ite(guard.clone(), a.payload, b.payload),
@@ -288,7 +288,7 @@ impl Formula {
         }
     }
 
-    fn unknown_unless(&mut self, known: Term, value: Logic) -> Logic {
+    fn unknown_unless(&mut self, known: BoolTerm, value: Logic) -> Logic {
         let x = self.logic_x(value.width, value.signed);
         self.logic_ite(known, value, x)
     }
@@ -463,7 +463,7 @@ impl Formula {
                 (GreaterEqual, true) => "bvsge",
                 _ => "bvuge",
             };
-            let cmp = self.app(Sort::Bool, cmp, vec![a.payload, b.payload]);
+            let cmp = self.bv_compare(cmp, a.payload, b.payload);
             let value = self.logic_from_bool(cmp);
             return Ok(self.unknown_unless(known, value));
         }

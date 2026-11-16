@@ -1,6 +1,6 @@
 use vigil::ffi::CompileRequest;
 use vigil::solver::{Backend, Config, Portfolio, Query, Status};
-use vigil::symbolic::formula::Term;
+use vigil::symbolic::formula::BoolTerm;
 use vigil::symbolic::transition::{InitialOptions, TransitionSystem, UndrivenNets};
 use vigil::vir::*;
 
@@ -15,7 +15,7 @@ fn request(path: &std::path::Path) -> CompileRequest {
     }
 }
 
-fn check(assertions: &[Term], expected: Status) {
+fn check(assertions: &[BoolTerm], expected: Status) {
     for backend in Backend::ALL {
         let mut config = Config::new(env!("CARGO_BIN_EXE_vigil"));
         config.backends = vec![backend];
