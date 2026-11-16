@@ -1,98 +1,36 @@
 {
-  "assumptions": [
-    {
-      "form": "other",
-      "label": "am__itlb_iface_transid_sample_no_overflow",
-      "source_file": "autosva/normalized/ft_ptw/ptw_prop.sv",
-      "source_line": 114
-    },
-    {
-      "form": "other",
-      "label": "am__itlb_iface_transid_stability",
-      "source_file": "autosva/normalized/ft_ptw/ptw_prop.sv",
-      "source_line": 123
-    },
-    {
-      "form": "s_eventually",
-      "label": "am__ptw_req_fairness",
-      "source_file": "autosva/normalized/ft_ptw/ptw_prop.sv",
-      "source_line": 168
-    },
-    {
-      "form": "other",
-      "label": "am__ptw_req1",
-      "source_file": "autosva/normalized/ft_ptw/ptw_prop.sv",
-      "source_line": 171
-    },
-    {
-      "form": "s_eventually",
-      "label": "am__ptw_req2",
-      "source_file": "autosva/normalized/ft_ptw/ptw_prop.sv",
-      "source_line": 172
-    },
-    {
-      "form": "other",
-      "label": "am__dtlb_iface_transid_sample_no_overflow",
-      "source_file": "autosva/normalized/ft_ptw/ptw_prop.sv",
-      "source_line": 194
-    },
-    {
-      "form": "other",
-      "label": "am__dtlb_iface_transid_stability",
-      "source_file": "autosva/normalized/ft_ptw/ptw_prop.sv",
-      "source_line": 203
-    }
-  ],
-  "baseline": {
-    "source": "https://arxiv.org/abs/2104.04003",
-    "status": "paper_suite_level_only",
-    "tools": [
-      "JasperGold"
-    ]
-  },
-  "build": {
-    "comparison_tools": [
-      "JasperGold"
-    ],
-    "kind": "source_files",
-    "upstream_files_vc": "autosva/upstream/ft_ptw/files.vc"
-  },
-  "case_id": "LIV-000360",
-  "configuration": {
-    "kind": "autosva_generated_monitor",
-    "parameters": {
-      "ASSERT_INPUTS": 1
-    }
-  },
-  "design": "ptw",
-  "frontend": {
-    "defines": [],
-    "include_dirs": [],
-    "profile": "plain",
-    "top_parameters": {}
-  },
-  "inputs": {
-    "files": [
-      "autosva-cva6/upstream/src/ptw.sv",
-      "autosva/normalized/ft_ptw/ptw_prop.sv",
-      "cases/LIV-000360/bind.sv"
-    ]
-  },
-  "notes": [
-    "PTW generated monitor was activated from the upstream block comment.",
-    "The invalid 0'b0 literal was normalized to 1'b0 for IEEE parsing."
-  ],
-  "schema_version": 1,
-  "semantic_key": "autosva:ptw:as__ptw_req2",
   "suite": "autosva",
-  "target": {
-    "form": "s_eventually",
-    "label": "as__ptw_req2",
-    "language": "SVA",
-    "role": "assert",
-    "source_file": "autosva/normalized/ft_ptw/ptw_prop.sv",
-    "source_line": 166,
-    "text": "as__ptw_req2: assert property (ptw_req_outstanding_req_r |-> s_eventually(ptw_res_hsk));"
+  "top": "ptw",
+  "allow_hierarchical_const": true,
+  "undriven_nets": "symbolic",
+  "initialization": {
+    "kind": "reset",
+    "signal": "rst_ni",
+    "active_level": 0
   },
-  "top": "ptw"
+  "files": [
+    "../../autosva-cva6/upstream/include/riscv_pkg.sv",
+    "../../autosva-cva6/upstream/src/riscv-dbg/src/dm_pkg.sv",
+    "../../autosva-cva6/upstream/include/ariane_pkg.sv",
+    "../../autosva-cva6/upstream/src/common_cells/src/lzc.sv",
+    "../../autosva-cva6/upstream/src/mmu.sv",
+    "../../autosva-cva6/upstream/src/pmp/src/pmp.sv",
+    "../../autosva-cva6/upstream/src/pmp/src/pmp_entry.sv",
+    "../../autosva-cva6/upstream/src/tlb.sv",
+    "../../autosva-cva6/upstream/src/ptw.sv",
+    "../../autosva/normalized/ft_ptw/ptw_prop.sv",
+    "bind.sv",
+    "../../autosva/normalized/ft_ptw/environment.sv"
+  ],
+  "targets": [
+    "as__ptw_req2"
+  ],
+  "clocks": [
+    "clk_i"
+  ],
+  "include_dirs": [
+    "../../autosva-cva6/upstream/include",
+    "../../autosva-cva6/upstream/src",
+    "../../autosva-cva6/upstream/src/riscv-dbg/src"
+  ]
 }

@@ -1,195 +1,44 @@
 {
-  "assumptions": [
-    {
-      "form": "other",
-      "label": "stable_privkey",
-      "source_file": "caliptra-ecc/upstream/src/ecc/formal/properties/fv_dsa_ctrl_constraints.sv",
-      "source_line": 89
-    },
-    {
-      "form": "other",
-      "label": "stable_seed",
-      "source_file": "caliptra-ecc/upstream/src/ecc/formal/properties/fv_dsa_ctrl_constraints.sv",
-      "source_line": 90
-    },
-    {
-      "form": "other",
-      "label": "stable_nonce",
-      "source_file": "caliptra-ecc/upstream/src/ecc/formal/properties/fv_dsa_ctrl_constraints.sv",
-      "source_line": 91
-    },
-    {
-      "form": "other",
-      "label": "stable_msg",
-      "source_file": "caliptra-ecc/upstream/src/ecc/formal/properties/fv_dsa_ctrl_constraints.sv",
-      "source_line": 92
-    },
-    {
-      "form": "other",
-      "label": "stable_pubkx",
-      "source_file": "caliptra-ecc/upstream/src/ecc/formal/properties/fv_dsa_ctrl_constraints.sv",
-      "source_line": 93
-    },
-    {
-      "form": "other",
-      "label": "stable_pubky",
-      "source_file": "caliptra-ecc/upstream/src/ecc/formal/properties/fv_dsa_ctrl_constraints.sv",
-      "source_line": 94
-    },
-    {
-      "form": "other",
-      "label": "stable_r",
-      "source_file": "caliptra-ecc/upstream/src/ecc/formal/properties/fv_dsa_ctrl_constraints.sv",
-      "source_line": 95
-    },
-    {
-      "form": "other",
-      "label": "stable_s",
-      "source_file": "caliptra-ecc/upstream/src/ecc/formal/properties/fv_dsa_ctrl_constraints.sv",
-      "source_line": 96
-    },
-    {
-      "form": "other",
-      "label": "stable_IV",
-      "source_file": "caliptra-ecc/upstream/src/ecc/formal/properties/fv_dsa_ctrl_constraints.sv",
-      "source_line": 97
-    },
-    {
-      "form": "other",
-      "label": "stable_cmd",
-      "source_file": "caliptra-ecc/upstream/src/ecc/formal/properties/fv_dsa_ctrl_constraints.sv",
-      "source_line": 98
-    },
-    {
-      "form": "other",
-      "label": "stable_pcr",
-      "source_file": "caliptra-ecc/upstream/src/ecc/formal/properties/fv_dsa_ctrl_constraints.sv",
-      "source_line": 99
-    },
-    {
-      "form": "other",
-      "label": "no_cmd_a",
-      "source_file": "caliptra-ecc/upstream/src/ecc/formal/properties/fv_dsa_ctrl_constraints.sv",
-      "source_line": 109
-    },
-    {
-      "form": "other",
-      "label": "pm_busy_assume",
-      "source_file": "caliptra-ecc/upstream/src/ecc/formal/properties/fv_dsa_ctrl_constraints.sv",
-      "source_line": 178
-    },
-    {
-      "form": "other",
-      "label": "sca_busy_assume",
-      "source_file": "caliptra-ecc/upstream/src/ecc/formal/properties/fv_dsa_ctrl_constraints.sv",
-      "source_line": 179
-    },
-    {
-      "form": "other",
-      "label": "hmac_busy_assume",
-      "source_file": "caliptra-ecc/upstream/src/ecc/formal/properties/fv_dsa_ctrl_constraints.sv",
-      "source_line": 180
-    },
-    {
-      "form": "other",
-      "label": "counter_const_a_assume",
-      "source_file": "caliptra-ecc/upstream/src/ecc/formal/properties/fv_ecc_dsa_ctrl.sv",
-      "source_line": 334
-    },
-    {
-      "form": "other",
-      "label": "counter_const_b_assume",
-      "source_file": "caliptra-ecc/upstream/src/ecc/formal/properties/fv_ecc_dsa_ctrl.sv",
-      "source_line": 335
-    },
-    {
-      "form": "other",
-      "label": "counter_keygen_a_assume",
-      "source_file": "caliptra-ecc/upstream/src/ecc/formal/properties/fv_ecc_dsa_ctrl.sv",
-      "source_line": 458
-    },
-    {
-      "form": "other",
-      "label": "counter_keygen_b_assume",
-      "source_file": "caliptra-ecc/upstream/src/ecc/formal/properties/fv_ecc_dsa_ctrl.sv",
-      "source_line": 459
-    },
-    {
-      "form": "other",
-      "label": "counter_sign_a_assume",
-      "source_file": "caliptra-ecc/upstream/src/ecc/formal/properties/fv_ecc_dsa_ctrl.sv",
-      "source_line": 540
-    },
-    {
-      "form": "other",
-      "label": "counter_sign_b_assume",
-      "source_file": "caliptra-ecc/upstream/src/ecc/formal/properties/fv_ecc_dsa_ctrl.sv",
-      "source_line": 541
-    },
-    {
-      "form": "other",
-      "label": "counter_verify_a_assume",
-      "source_file": "caliptra-ecc/upstream/src/ecc/formal/properties/fv_ecc_dsa_ctrl.sv",
-      "source_line": 618
-    },
-    {
-      "form": "other",
-      "label": "counter_verify_b_assume",
-      "source_file": "caliptra-ecc/upstream/src/ecc/formal/properties/fv_ecc_dsa_ctrl.sv",
-      "source_line": 619
-    }
-  ],
-  "baseline": {
-    "source": "caliptra-ecc/upstream/src/ecc/formal/fv_ecc_block_overview.pdf",
-    "status": "no_convergence",
-    "tools": [
-      "commercial_formal_unspecified"
-    ]
-  },
-  "build": {
-    "comparison_tools": [
-      "commercial_formal_unspecified"
-    ],
-    "compile_manifest": "caliptra-ecc/upstream/src/ecc/config/compile.yml",
-    "kind": "caliptra_compile_manifest"
-  },
-  "case_id": "LIV-000370",
-  "configuration": {
-    "kind": "source_defaults",
-    "parameters": {}
-  },
-  "design": "ecc-dsa-ctrl",
-  "frontend": {
-    "defines": [],
-    "files": [
-      "caliptra-ecc/upstream/src/ecc/formal/properties/fv_ecc_dsa_ctrl.sv",
-      "caliptra-ecc/upstream/src/ecc/formal/properties/fv_dsa_ctrl_constraints.sv"
-    ],
-    "include_dirs": [],
-    "profile": "plain",
-    "scope": "property and constraint syntax; compile.yml owns RTL closure"
-  },
-  "inputs": {
-    "files": [
-      "caliptra-ecc/upstream/src/ecc/rtl/ecc_dsa_ctrl.sv",
-      "caliptra-ecc/upstream/src/ecc/formal/properties/fv_ecc_dsa_ctrl.sv",
-      "caliptra-ecc/upstream/src/ecc/formal/properties/fv_dsa_ctrl_constraints.sv"
-    ]
-  },
-  "notes": [
-    "Published block-level result; no_convergence is not a counterexample."
-  ],
-  "schema_version": 1,
-  "semantic_key": "caliptra-ecc.ecc-dsa-ctrl.counter_sign_b_liveness_a",
   "suite": "caliptra-ecc",
-  "target": {
-    "form": "s_eventually",
-    "label": "counter_sign_b_liveness_a",
-    "language": "SVA",
-    "role": "assert",
-    "source_file": "caliptra-ecc/upstream/src/ecc/formal/properties/fv_ecc_dsa_ctrl.sv",
-    "source_line": 559,
-    "text": "counter_sign_b_liveness_a: assert property(disable iff(!reset_n || fv_zeroize|| fv_error_set) counter_liveness_p(SIGN,triggered_counter_sign_b));"
-  },
-  "top": "ecc_dsa_ctrl"
+  "top": "ecc_dsa_ctrl",
+  "files": [
+    "../../caliptra-ecc/upstream/src/ecc/rtl/ecc_reg_pkg.sv",
+    "../../caliptra-ecc/upstream/src/ecc/rtl/ecc_params_pkg.sv",
+    "../../caliptra-ecc/upstream/src/ecc/rtl/ecc_dsa_uop_pkg.sv",
+    "../../caliptra-ecc/upstream/src/ecc/rtl/ecc_pm_uop_pkg.sv",
+    "../../caliptra-ecc/upstream/src/ecc/rtl/ecc_add_sub_mod_alter.sv",
+    "../../caliptra-ecc/upstream/src/ecc/rtl/ecc_adder.sv",
+    "../../caliptra-ecc/upstream/src/ecc/rtl/ecc_arith_unit.sv",
+    "../../caliptra-ecc/upstream/src/ecc/rtl/ecc_dsa_ctrl.sv",
+    "../../caliptra-ecc/upstream/src/ecc/rtl/ecc_dsa_sequencer.sv",
+    "../../caliptra-ecc/upstream/src/ecc/rtl/ecc_fau.sv",
+    "../../caliptra-ecc/upstream/src/ecc/rtl/ecc_hmac_drbg_interface.sv",
+    "../../caliptra-ecc/upstream/src/ecc/rtl/ecc_montgomerymultiplier.sv",
+    "../../caliptra-ecc/upstream/src/ecc/rtl/ecc_mult_dsp.sv",
+    "../../caliptra-ecc/upstream/src/ecc/rtl/ecc_pe.sv",
+    "../../caliptra-ecc/upstream/src/ecc/rtl/ecc_pe_final.sv",
+    "../../caliptra-ecc/upstream/src/ecc/rtl/ecc_pe_first.sv",
+    "../../caliptra-ecc/upstream/src/ecc/rtl/ecc_pm_ctrl.sv",
+    "../../caliptra-ecc/upstream/src/ecc/rtl/ecc_pm_sequencer.sv",
+    "../../caliptra-ecc/upstream/src/ecc/rtl/ecc_ram_tdp_file.sv",
+    "../../caliptra-ecc/upstream/src/ecc/rtl/ecc_scalar_blinding.sv",
+    "../../caliptra-ecc/upstream/src/ecc/formal/properties/fv_ecc_dsa_ctrl.sv",
+    "../../caliptra-ecc/upstream/src/ecc/formal/properties/fv_dsa_ctrl_constraints.sv"
+  ],
+  "targets": [
+    "counter_sign_b_liveness_a"
+  ],
+  "clocks": [
+    "clk"
+  ],
+  "defines": [
+    "TOP"
+  ],
+  "include_dirs": [
+    "../../caliptra-ecc/upstream/src/ecc/rtl"
+  ],
+  "unsupported_requirements": [
+    "The retained snapshot lacks compile.yml dependencies (including external packages/headers and hmac_drbg); the listed files are only the available source closure.",
+    "The original formal flow requires task-specific cutpoints, assumption-to-assertion conversion, and startup setup; those transformations are not encoded by this configuration."
+  ]
 }

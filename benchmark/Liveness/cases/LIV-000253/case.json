@@ -1,120 +1,51 @@
 {
-  "assumptions": [
-    {
-      "form": "other",
-      "label": "legal_timeout_cycles_a",
-      "source_file": "bedrock-rtl/upstream/csr/fpv/br_csr_axil_widget_fpv_monitor.sv",
-      "source_line": 209
-    },
-    {
-      "form": "other",
-      "label": "legal_csr_resp_a",
-      "source_file": "bedrock-rtl/upstream/csr/fpv/br_csr_axil_widget_fpv_monitor.sv",
-      "source_line": 210
-    },
-    {
-      "form": "other",
-      "label": "no_spurious_csr_req_resp_a",
-      "source_file": "bedrock-rtl/upstream/csr/fpv/br_csr_axil_widget_fpv_monitor.sv",
-      "source_line": 211
-    },
-    {
-      "form": "s_eventually",
-      "label": "eventually_csr_req_resp_a",
-      "source_file": "bedrock-rtl/upstream/csr/fpv/br_csr_axil_widget_fpv_monitor.sv",
-      "source_line": 212
-    }
-  ],
-  "baseline": {
-    "source": "bedrock-rtl/upstream/csr/fpv/BUILD.bazel",
-    "status": "upstream_formal_target_configured",
-    "tools": [
-      "jg"
-    ]
-  },
-  "build": {
-    "backend_targets": [
-      {
-        "bazel_target": "//csr/fpv:br_csr_axil_widget_test_suite_jg_rro0_fpv_test",
-        "custom_tcl_body": "//csr/fpv:br_csr_axil_widget_fpv.jg.tcl",
-        "tool": "jg"
-      }
-    ],
-    "dependency_closure": "resolved by the upstream Bazel target",
-    "kind": "bazel"
-  },
-  "case_id": "LIV-000253",
-  "configuration": {
-    "configuration_digest": "8d6f832cca7e",
-    "defines": [
-      "BR_ASSERT_ON",
-      "BR_ENABLE_IMPL_CHECKS",
-      "BR_DISABLE_FINAL_CHECKS",
-      "BR_ENABLE_FPV",
-      "BR_DISABLE_ASSERT_IMM"
-    ],
-    "elaboration_options": [],
-    "generator_name": "br_csr_axil_widget_test_suite",
-    "kind": "bedrock_bazel_formal_target",
-    "package": "//csr/fpv",
-    "parameters": {
-      "RegisterResponseOutputs": "0"
-    },
-    "selection": {
-      "candidate_configurations": 2,
-      "policy": "property-family-lower-medoid-v1",
-      "property_family": {
-        "generator_name": "br_csr_axil_widget_test_suite",
-        "package": "//csr/fpv",
-        "source_file": "bedrock-rtl/upstream/csr/fpv/br_csr_axil_widget_fpv_monitor.sv",
-        "target_label": "no_deadlock_b_a",
-        "top": "br_csr_axil_widget"
-      },
-      "score": {
-        "complexity_tiebreak": 0.0,
-        "degenerate_dimensions": 0,
-        "distance_from_lower_medoid": 0.0
-      }
-    }
-  },
-  "design": "br_csr_axil_widget_test_suite",
-  "frontend": {
-    "defines": [
-      "BR_ASSERT_ON",
-      "BR_ENABLE_FPV"
-    ],
-    "include_dirs": [],
-    "profile": "bedrock"
-  },
-  "inputs": {
-    "files": [
-      "bedrock-rtl/upstream/csr/fpv/br_csr_axil_widget_fpv_monitor.sv"
-    ]
-  },
-  "notes": [
-    "JG and VC Formal variants with identical elaboration are one case.",
-    "The Bazel target owns the complete RTL and assumption closure.",
-    "Selected as the representative configuration for this BedRock design/property family."
-  ],
-  "schema_version": 1,
-  "semantic_key": "bedrock-rtl:bedrock-rtl/upstream/csr/fpv/br_csr_axil_widget_fpv_monitor.sv:no_deadlock_b_a://csr/fpv:br_csr_axil_widget_test_suite:8d6f832cca7e",
   "suite": "bedrock-rtl",
-  "target": {
-    "form": "s_eventually",
-    "label": "no_deadlock_b_a",
-    "language": "SVA",
-    "role": "assert",
-    "selection_scope": "source declaration; all elaborated instances",
-    "source_file": "bedrock-rtl/upstream/csr/fpv/br_csr_axil_widget_fpv_monitor.sv",
-    "source_line": 219,
-    "source_variants": [
-      {
-        "form": "s_eventually",
-        "source_line": 219,
-        "text": "`BR_ASSERT(no_deadlock_b_a, csr_resp_valid && csr_write_req_pending |-> s_eventually axil_bvalid)"
-      }
-    ],
-    "text": "`BR_ASSERT(no_deadlock_b_a, csr_resp_valid && csr_write_req_pending |-> s_eventually axil_bvalid)"
+  "top": "br_csr_axil_widget",
+  "undriven_nets": "symbolic",
+  "files": [
+    "../../bedrock-rtl/upstream/amba/rtl/br_amba_pkg.sv",
+    "../../bedrock-rtl/upstream/misc/rtl/br_misc_unused.sv",
+    "../../bedrock-rtl/upstream/counter/rtl/br_counter_incr.sv",
+    "../../bedrock-rtl/upstream/delay/rtl/br_delay_valid.sv",
+    "../../bedrock-rtl/upstream/flow/rtl/internal/br_flow_checks_valid_data_impl.sv",
+    "../../bedrock-rtl/upstream/flow/rtl/internal/br_flow_checks_valid_data_intg.sv",
+    "../../bedrock-rtl/upstream/pkg/br_math_pkg.sv",
+    "../../bedrock-rtl/upstream/flow/rtl/br_flow_demux_select_unstable.sv",
+    "../../bedrock-rtl/upstream/flow/rtl/br_flow_join_select_multihot.sv",
+    "../../bedrock-rtl/upstream/flow/rtl/br_flow_join.sv",
+    "../../bedrock-rtl/upstream/arb/rtl/internal/br_rr_state_internal.sv",
+    "../../bedrock-rtl/upstream/arb/rtl/internal/br_arb_rr_internal.sv",
+    "../../bedrock-rtl/upstream/flow/rtl/internal/br_flow_arb_core.sv",
+    "../../bedrock-rtl/upstream/mux/rtl/br_mux_onehot.sv",
+    "../../bedrock-rtl/upstream/flow/rtl/internal/br_flow_mux_core.sv",
+    "../../bedrock-rtl/upstream/flow/rtl/br_flow_mux_rr.sv",
+    "../../bedrock-rtl/upstream/flow/rtl/br_flow_reg_fwd.sv",
+    "../../bedrock-rtl/upstream/misc/rtl/br_misc_tieoff_one.sv",
+    "../../bedrock-rtl/upstream/misc/rtl/br_misc_tieoff_zero.sv",
+    "../../bedrock-rtl/upstream/csr/rtl/br_csr_axil_widget.sv",
+    "../../bedrock-rtl/upstream/csr/fpv/br_csr_axil_widget_fpv_monitor.sv"
+  ],
+  "targets": [
+    "no_deadlock_b_a"
+  ],
+  "clocks": [
+    "clk"
+  ],
+  "parameters": {
+    "RegisterResponseOutputs": "0"
   },
-  "top": "br_csr_axil_widget"
+  "defines": [
+    "BR_ASSERT_ON",
+    "BR_ENABLE_IMPL_CHECKS",
+    "BR_DISABLE_FINAL_CHECKS",
+    "BR_ENABLE_FPV",
+    "BR_DISABLE_ASSERT_IMM"
+  ],
+  "include_dirs": [
+    "../../bedrock-rtl/upstream/macros"
+  ],
+  "unsupported_requirements": [
+    "Upstream reset rst requires a clocked startup/reset-release protocol; the case loader currently supports only an asynchronous startup pulse.",
+    "The active source configuration requires unavailable vendor modules: axi4_master, jasper_scoreboard_3."
+  ]
 }

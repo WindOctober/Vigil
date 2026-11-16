@@ -1,64 +1,27 @@
 {
-  "assumptions": [],
-  "baseline": {
-    "source": "user-provided samples.zip",
-    "status": "not_run",
-    "tools": []
+  "suite": "opentitan-fpv",
+  "top": "prim_lfsr",
+  "files": [
+    "../../opentitan-fpv/local/prim_lfsr.sv"
+  ],
+  "targets": [
+    "ReturnToOne_A"
+  ],
+  "clocks": [
+    "clk_i"
+  ],
+  "parameters": {
+    "LfsrDw": 8
   },
-  "build": {
-    "kind": "source_files",
-    "required_harness": [],
-    "verification_status": "source_environment_provided"
-  },
-  "case_id": "LIV-000422",
-  "configuration": {
-    "kind": "source_files",
-    "parameters": {
-      "LfsrDw": 8
-    }
-  },
-  "design": "prim_lfsr",
-  "clocks": ["clk_i"],
+  "defines": [
+    "FORMAL_LFSR_RETURN"
+  ],
+  "include_dirs": [
+    "../../opentitan-fpv/upstream/hw/ip/prim/rtl"
+  ],
   "initialization": {
     "kind": "reset",
     "signal": "rst_ni",
     "active_level": 0
-  },
-  "frontend": {
-    "defines": [
-      "FORMAL_LFSR_RETURN"
-    ],
-    "include_dirs": [
-      "opentitan-fpv/upstream/hw/ip/prim/rtl"
-    ],
-    "options": [],
-    "profile": "plain"
-  },
-  "inputs": {
-    "files": [
-      "opentitan-fpv/local/prim_lfsr.sv"
-    ]
-  },
-  "notes": [
-    "Imported source; compilation/elaboration is not a proof.",
-    "Initialization executes an active-low rst_ni pulse and release through the RTL transition relation; other inputs remain stable during startup.",
-    "FORMAL_LFSR_RETURN supplies running-phase environment assumptions and the clock-progress premise, not a declaration initializer.",
-    "FPV_ON is not defined; the nonlinear source assumptions are inactive (NonLinearOut also defaults to 0)."
-  ],
-  "schema_version": 1,
-  "targets": [
-    "ReturnToOne_A"
-  ],
-  "semantic_key": "opentitan-fpv.local.prim_lfsr.ReturnToOne_A",
-  "suite": "opentitan-fpv",
-  "target": {
-    "form": "s_eventually",
-    "label": "ReturnToOne_A",
-    "language": "SVA",
-    "role": "assert",
-    "source_file": "opentitan-fpv/local/prim_lfsr.sv",
-    "source_line": 646,
-    "text": "ReturnToOne_A: assert property (\n    @(posedge clk_i)\n    disable iff (!rst_ni)\n    s_eventually (lfsr_q == LfsrDw'(1))\n  );"
-  },
-  "top": "prim_lfsr"
+  }
 }

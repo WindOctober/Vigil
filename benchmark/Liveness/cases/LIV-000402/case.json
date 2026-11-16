@@ -1,78 +1,33 @@
 {
-  "assumptions": [
-    {
-      "form": "other",
-      "label": "PingReqDeassert_M",
-      "source_file": "opentitan-fpv/upstream/hw/ip/prim/fpv/vip/prim_esc_rxtx_assert_fpv.sv",
-      "source_line": 59
-    },
-    {
-      "form": "other",
-      "label": "PingReqStaysAsserted0_M",
-      "source_file": "opentitan-fpv/upstream/hw/ip/prim/fpv/vip/prim_esc_rxtx_assert_fpv.sv",
-      "source_line": 64
-    },
-    {
-      "form": "other",
-      "label": "PingReqStaysLowFor3Cycles_M",
-      "source_file": "opentitan-fpv/upstream/hw/ip/prim/fpv/vip/prim_esc_rxtx_assert_fpv.sv",
-      "source_line": 70
-    },
-    {
-      "form": "strong_unbounded_delay",
-      "label": "FiniteEsc_M",
-      "source_file": "opentitan-fpv/upstream/hw/ip/prim/fpv/vip/prim_esc_rxtx_assert_fpv.sv",
-      "source_line": 79
-    }
-  ],
-  "baseline": {
-    "source": "opentitan-fpv/upstream/hw/formal",
-    "status": "configured_no_public_result",
-    "tools": [
-      "JasperGold",
-      "VC Formal"
-    ]
-  },
-  "build": {
-    "comparison_tools": [
-      "JasperGold",
-      "VC Formal"
-    ],
-    "core_file": "opentitan-fpv/upstream/hw/ip/prim/fpv/prim_esc_rxtx_fpv.core",
-    "kind": "fusesoc_core"
-  },
-  "case_id": "LIV-000402",
-  "configuration": {
-    "kind": "fusesoc_core_defaults",
-    "parameters": {}
-  },
-  "design": "prim_esc_rxtx",
-  "frontend": {
-    "defines": [],
-    "include_dirs": [
-      "opentitan-fpv/upstream/hw/ip/prim/rtl"
-    ],
-    "profile": "opentitan"
-  },
-  "inputs": {
-    "files": [
-      "opentitan-fpv/upstream/hw/ip/prim/fpv/vip/prim_esc_rxtx_assert_fpv.sv"
-    ]
-  },
-  "notes": [
-    "Active source property at Earlgrey-PROD-M6."
-  ],
-  "schema_version": 1,
-  "semantic_key": "opentitan-fpv.prim_esc_rxtx.FsmLivenessReceiver_A",
   "suite": "opentitan-fpv",
-  "target": {
-    "form": "strong_unbounded_delay",
-    "label": "FsmLivenessReceiver_A",
-    "language": "SVA",
-    "role": "assert",
-    "source_file": "opentitan-fpv/upstream/hw/ip/prim/fpv/vip/prim_esc_rxtx_assert_fpv.sv",
-    "source_line": 135,
-    "text": "`ASSERT(FsmLivenessReceiver_A,\n      (prim_esc_rxtx_fpv.u_prim_esc_receiver.state_q !=\n      prim_esc_rxtx_fpv.u_prim_esc_receiver.Idle)\n      |->\n      strong(##[1:$] (prim_esc_rxtx_fpv.u_prim_esc_receiver.state_q\n      == prim_esc_rxtx_fpv.u_prim_esc_receiver.Idle)),\n      clk_i,\n      rst_ni ||\n      error_present)"
-  },
-  "top": "prim_esc_rxtx_assert_fpv"
+  "top": "prim_esc_rxtx_tb",
+  "undriven_nets": "symbolic",
+  "files": [
+    "../../opentitan-fpv/upstream/hw/ip/prim/fpv/vip/prim_esc_rxtx_assert_fpv.sv",
+    "../../opentitan-fpv/upstream/hw/ip/prim/fpv/tb/prim_esc_rxtx_bind_fpv.sv",
+    "../../opentitan-fpv/upstream/hw/ip/prim/rtl/prim_esc_pkg.sv",
+    "../../opentitan-fpv/upstream/hw/ip/prim/rtl/prim_count_pkg.sv",
+    "../../opentitan-fpv/upstream/hw/ip/prim/rtl/prim_count.sv",
+    "../../opentitan-fpv/upstream/hw/ip/prim/rtl/prim_diff_decode.sv",
+    "../../opentitan-fpv/upstream/hw/ip/prim/rtl/prim_sec_anchor_buf.sv",
+    "../../opentitan-fpv/upstream/hw/ip/prim/rtl/prim_sec_anchor_flop.sv",
+    "../../opentitan-fpv/upstream/hw/ip/prim/rtl/prim_esc_receiver.sv",
+    "../../opentitan-fpv/upstream/hw/ip/prim/rtl/prim_esc_sender.sv",
+    "../../opentitan-fpv/upstream/hw/ip/prim/fpv/tb/prim_esc_rxtx_tb.sv"
+  ],
+  "targets": [
+    "FsmLivenessReceiver_A"
+  ],
+  "clocks": [
+    "clk_i"
+  ],
+  "defines": [
+    "FPV_ON"
+  ],
+  "include_dirs": [
+    "../../opentitan-fpv/upstream/hw/ip/prim/rtl"
+  ],
+  "unsupported_requirements": [
+    "The focused snapshot does not contain the full FuseSoC primitive/generated-package dependency closure and formal startup configuration; do not verify the monitor as an unconstrained DUT."
+  ]
 }

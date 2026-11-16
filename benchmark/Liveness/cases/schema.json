@@ -10,6 +10,43 @@
     }
   ],
   "$defs": {
+    "clock": {
+      "oneOf": [
+        {"type": "string", "minLength": 1},
+        {
+          "type": "object", "required": ["signal"], "additionalProperties": false,
+          "properties": {
+            "signal": {"type": "string", "minLength": 1},
+            "advance_group": {"type": ["string", "null"], "minLength": 1},
+            "period": {"type": "integer", "minimum": 2, "default": 4},
+            "low_ticks": {"type": "integer", "minimum": 1, "default": 2},
+            "initial_phase": {"type": ["integer", "null"], "minimum": 0},
+            "progress": {"type": "boolean", "default": false},
+            "inputs": {"type": "array", "items": {"type": "string", "minLength": 1}}
+          }
+        }
+      ]
+    },
+    "startup": {
+      "type": "object",
+      "required": ["kind", "steps"],
+      "additionalProperties": false,
+      "properties": {
+        "kind": {"const": "sequence"},
+        "scope": {"type": ["string", "null"], "minLength": 1},
+        "uninitialized": {"enum": ["language_default", "symbolic_bits"], "default": "language_default"},
+        "steps": {
+          "type": "array", "minItems": 2, "maxItems": 257,
+          "items": {
+            "type": "object", "required": ["assume"], "additionalProperties": false,
+            "properties": {
+              "assume": {"type": "string", "minLength": 1},
+              "hold": {"type": "array", "items": {"type": "string", "minLength": 1}}
+            }
+          }
+        }
+      }
+    },
     "run": {
       "type": "object",
       "required": [
@@ -20,6 +57,11 @@
       ],
       "additionalProperties": false,
       "properties": {
+        "unsupported_requirements": {
+          "description": "Unimplemented upstream requirements. A nonempty list prevents verification.",
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 }
+        },
         "suite": {
           "type": "string",
           "minLength": 1
@@ -73,12 +115,6 @@
             ]
           }
         },
-        "clocks": {
-          "type": "array",
-          "minItems": 1,
-          "uniqueItems": true,
-          "items": { "type": "string", "minLength": 1 }
-        },
         "allow_hierarchical_const": {
           "type": "boolean",
           "default": false
@@ -91,8 +127,15 @@
           "enum": ["two_state", "four_state"],
           "default": "two_state"
         },
+        "clocks": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/clock" }
+        },
         "initialization": {
           "oneOf": [
+            {"$ref": "#/$defs/startup"},
             {
               "type": "object",
               "required": [
@@ -100,7 +143,7 @@
               ],
               "properties": {
                 "kind": {
-                  "const": "source"
+                  "enum": ["source", "symbolic"]
                 }
               },
               "additionalProperties": false
@@ -151,6 +194,12 @@
         "baseline"
       ],
       "properties": {
+        "clocks": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/clock" }
+        },
         "undriven_nets": {
           "enum": ["ieee", "symbolic"],
           "default": "ieee"
@@ -159,14 +208,9 @@
           "enum": ["two_state", "four_state"],
           "default": "two_state"
         },
-        "clocks": {
-          "type": "array",
-          "minItems": 1,
-          "uniqueItems": true,
-          "items": { "type": "string", "minLength": 1 }
-        },
         "initialization": {
           "oneOf": [
+            {"$ref": "#/$defs/startup"},
             {
               "type": "object",
               "required": [
@@ -174,7 +218,7 @@
               ],
               "properties": {
                 "kind": {
-                  "const": "source"
+                  "enum": ["source", "symbolic"]
                 }
               },
               "additionalProperties": false

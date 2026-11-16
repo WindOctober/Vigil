@@ -1,48 +1,16 @@
 {
-  "assumptions": [],
-  "baseline": {
-    "source": "symbiyosys/upstream/tests/regression/aiger_options.sby",
-    "status": "expected_fail",
-    "tools": [
-      "SymbiYosys",
-      "sprove"
-    ]
-  },
-  "build": {
-    "engine": "aiger suprove",
-    "kind": "symbiyosys",
-    "sby_file": "symbiyosys/upstream/tests/regression/aiger_options.sby",
-    "task": "suprove_live"
-  },
-  "case_id": "LIV-000363",
-  "configuration": {
-    "kind": "sby_task",
-    "parameters": {},
-    "task": "suprove_live"
-  },
-  "design": "aiger_options",
-  "frontend": {
-    "defines": [],
-    "include_dirs": [],
-    "profile": "plain"
-  },
-  "inputs": {
-    "files": [
-      "cases/LIV-000363/top.sv"
-    ]
-  },
-  "notes": [],
-  "schema_version": 1,
-  "semantic_key": "symbiyosys:aiger-options:eventually-counter-15",
   "suite": "symbiyosys",
-  "target": {
-    "form": "s_eventually",
-    "label": "eventually_counter_15_A",
-    "language": "SVA",
-    "role": "assert",
-    "source_file": "symbiyosys/upstream/tests/regression/aiger_options.sby",
-    "source_line": 44,
-    "text": "assert property (s_eventually counter == 15);"
+  "top": "top",
+  "initialization": {
+    "kind": "symbolic"
   },
-  "top": "top"
+  "files": [
+    "top.sv"
+  ],
+  "targets": [
+    "eventually_counter_15_A"
+  ],
+  "clocks": [
+    "clk"
+  ]
 }

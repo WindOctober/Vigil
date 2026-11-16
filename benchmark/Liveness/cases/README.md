@@ -14,28 +14,41 @@ assertion together in a local `design.sv`, with an execution-only configuration:
 }
 ```
 
+`undriven_nets` defaults to `"ieee"` (Z); `"symbolic"` exposes completely undriven
+ordinary nets as per-step arbitrary known bits. It does not imply stability.
+
+`input_domain` defaults to `"two_state"` (arbitrary binary top-level inputs).
+Use `"input_domain": "four_state"` to permit X/Z on four-state input ports.
+Internal RTL values and initialization retain their declared semantics in either
+mode. Direct source commands accept `--input-domain two-state|four-state`.
+
 Paths in this format are relative to `case.json`. Optional `parameters`, `defines`,
 `include_dirs` and `initialization` supply optional execution settings. `clocks`
-explicitly lists the clock inputs and is required for execution. Single-clock
-verification uses an alternating 0/1 schedule; multi-clock scheduling is not yet
-supported. There is no clock inference or selectable clock-model mode. Source provenance
+explicitly lists the clock inputs and is required for execution. Clock entries
+may be signal names or phase schedules; `advance_group` couples related clocks.
+There is no clock inference or selectable clock-model mode. Source provenance
 belongs beside the assertion and in the suite source lock, not in runtime options.
-Other imported suites retain the older catalog descriptors until migrated.
+All numbered cases use this configuration format.
 
 Maintain descriptors directly. Preserve existing identifiers and assign unused
 identifiers to new cases. The inspection tool discovers descriptors, checks
 unique identities, and computes listings and counts without generated metadata.
 
-`assumptions` identifies source assumptions. `build.required_harness` records
-missing environment settings; these are not active assumptions or proof results.
-Published baseline outcomes remain separate from local frontend checks.
+Environment assumptions must be executable source inputs. Monitor parameters
+remain in bind statements; `parameters` only overrides the selected top.
+`unsupported_requirements`, when nonempty, prevents execution and records the
+upstream setup still missing. It is not an assumption or a proof result.
+See [migration notes](migration.md) for retained limitations and normalized variants.
 
-`frontend.top_parameters` specifies top-level overrides when
-`configuration.parameters` describes a bound monitor instead. Syntax checks may
-use `frontend.files`; full elaboration always uses `inputs.files`.
+Consumers must reject unsupported configuration features rather than ignore them.
+In particular, `sequence` and `symbolic` initialization require their corresponding
+startup implementations; neither may fall back to language-default initialization.
 
 Previously generated binding files are retained as ordinary source inputs.
 Source revisions and hashes are recorded in `../sources.lock.json`.
+
+`allow_hierarchical_const: true` enables Slang's compatibility option for
+hierarchical references in constant expressions. It defaults to false.
 
 ```sh
 python3 benchmark/Liveness/tools/check_case.py --validate
@@ -43,13 +56,6 @@ python3 benchmark/Liveness/tools/check_case.py LIV-000421 --show
 python3 benchmark/Liveness/tools/check_case.py LIV-000421 --elaborate
 ```
 
-The Rust case loader accepts an optional `targets` assertion-label list or `"all"`,
-falling back to `target.label`. Selection covers elaborated concurrent assertions,
+`targets` selects an assertion-label list or `"all"`. Selection covers elaborated concurrent assertions,
 not immediate assertions; ambiguous names are rejected. Environment assumptions
 belong to RTL compilation inputs, not generated abstraction certificates.
-
-For older descriptors, the executable subset requires `source_files`, a `plain` frontend with
-no extra options, and no unmet harness entries or assumption metadata. Other
-catalog profiles remain available to the catalog tools but are rejected by this
-loader rather than approximated. Unmigrated catalog entries must also supply
-explicit `clocks` before execution; the catalog does not guess them.

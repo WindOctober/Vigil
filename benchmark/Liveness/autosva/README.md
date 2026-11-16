@@ -32,6 +32,16 @@ Vigil generates one bind and one target selection per numbered case. This is a
 source-SVA benchmark layer, not yet an open unbounded-proof baseline. See
 the descriptors under `../cases/` for the 13 maintained cases.
 
+`LIV-000351` uses `undriven_nets: symbolic` for AutoSVA's symbolic ID and the default
+`input_domain: two_state` for external ports. The original RTL and monitor are
+unchanged. This configuration retains language-default initialization, not an
+assumed startup reset. Four-state inputs define a different verification problem.
+
+Cases 350/352 use clocked reset sequences from `ft_fifo/FPV.tcl`, including the
+bound monitor. Case 352 assumes downstream fairness (`ASSERT_INPUTS=0`) and
+selects the input handshake-or-drop target. Case 350 instead asserts downstream
+fairness (`ASSERT_INPUTS=1`); it must not be treated as an environment assumption.
+
 The upstream PTW monitor also contains three illegal `0'b0` zero-width
 literals, while its generated transaction section is enclosed in a block
 comment. Vigil preserves the upstream file and mechanically generates

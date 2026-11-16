@@ -1,50 +1,17 @@
 {
-  "assumptions": [],
-  "baseline": {
-    "source": "avr-liveness/upstream/tests/opensource/v_Unidec/main.sv",
-    "status": "fail",
-    "tools": [
-      "legacy_upstream_unspecified"
-    ]
-  },
-  "build": {
-    "comparison_tools": [
-      "legacy_upstream_unspecified"
-    ],
-    "kind": "source_files",
-    "upstream_source": "avr-liveness/upstream/tests/opensource/v_Unidec/main.sv"
-  },
-  "case_id": "LIV-000419",
-  "configuration": {
-    "kind": "normalized_source",
-    "parameters": {}
-  },
-  "design": "v_Unidec",
-  "frontend": {
-    "defines": [],
-    "include_dirs": [],
-    "profile": "plain"
-  },
-  "inputs": {
-    "files": [
-      "avr-liveness/upstream/tests/opensource/v_Unidec/main.sv",
-      "avr-liveness/normalized/unidec_liveness.sv"
-    ]
-  },
-  "notes": [
-    "Upstream labels the eventual-trap property FAILING."
-  ],
-  "schema_version": 1,
-  "semantic_key": "avr-liveness.unidec.trap-eventually",
   "suite": "avr-liveness",
-  "target": {
-    "form": "normalized_s_eventually",
-    "label": "TrapEventually_A",
-    "language": "SVA",
-    "role": "assert",
-    "source_file": "avr-liveness/normalized/unidec_liveness.sv",
-    "source_line": 5,
-    "text": "TrapEventually_A: assert property (@(posedge clk)\n      1'b1 |-> s_eventually word == 16'd0);"
+  "top": "main",
+  "initialization": {
+    "kind": "symbolic"
   },
-  "top": "main"
+  "files": [
+    "../../avr-liveness/upstream/tests/opensource/v_Unidec/main.sv",
+    "../../avr-liveness/normalized/unidec_liveness.sv"
+  ],
+  "targets": [
+    "TrapEventually_A"
+  ],
+  "clocks": [
+    "clk"
+  ]
 }

@@ -1,96 +1,30 @@
 {
-  "assumptions": [
-    {
-      "form": "other",
-      "label": "TimeoutCycles_M",
-      "source_file": "opentitan-fpv/upstream/hw/top_earlgrey/ip_autogen/alert_handler/fpv/vip/alert_handler_esc_timer_assert_fpv.sv",
-      "source_line": 51
-    },
-    {
-      "form": "other",
-      "label": "TimeoutCyclesConst_M",
-      "source_file": "opentitan-fpv/upstream/hw/top_earlgrey/ip_autogen/alert_handler/fpv/vip/alert_handler_esc_timer_assert_fpv.sv",
-      "source_line": 52
-    },
-    {
-      "form": "other",
-      "label": "PhaseCycles_M",
-      "source_file": "opentitan-fpv/upstream/hw/top_earlgrey/ip_autogen/alert_handler/fpv/vip/alert_handler_esc_timer_assert_fpv.sv",
-      "source_line": 54
-    },
-    {
-      "form": "other",
-      "label": "PhaseCyclesConst_M",
-      "source_file": "opentitan-fpv/upstream/hw/top_earlgrey/ip_autogen/alert_handler/fpv/vip/alert_handler_esc_timer_assert_fpv.sv",
-      "source_line": 55
-    },
-    {
-      "form": "other",
-      "label": "CrashdumpPhaseConst_M",
-      "source_file": "opentitan-fpv/upstream/hw/top_earlgrey/ip_autogen/alert_handler/fpv/vip/alert_handler_esc_timer_assert_fpv.sv",
-      "source_line": 57
-    },
-    {
-      "form": "other",
-      "label": "EscSelConst_M",
-      "source_file": "opentitan-fpv/upstream/hw/top_earlgrey/ip_autogen/alert_handler/fpv/vip/alert_handler_esc_timer_assert_fpv.sv",
-      "source_line": 59
-    },
-    {
-      "form": "other",
-      "label": "PhaseSelConst_M",
-      "source_file": "opentitan-fpv/upstream/hw/top_earlgrey/ip_autogen/alert_handler/fpv/vip/alert_handler_esc_timer_assert_fpv.sv",
-      "source_line": 60
-    }
-  ],
-  "baseline": {
-    "source": "opentitan-fpv/upstream/hw/formal",
-    "status": "configured_no_public_result",
-    "tools": [
-      "JasperGold",
-      "VC Formal"
-    ]
-  },
-  "build": {
-    "comparison_tools": [
-      "JasperGold",
-      "VC Formal"
-    ],
-    "core_file": "opentitan-fpv/upstream/hw/top_earlgrey/ip_autogen/alert_handler/fpv/alert_handler_esc_timer_fpv.core",
-    "kind": "fusesoc_core"
-  },
-  "case_id": "LIV-000391",
-  "configuration": {
-    "kind": "fusesoc_core_defaults",
-    "parameters": {}
-  },
-  "design": "alert_handler_esc_timer",
-  "frontend": {
-    "defines": [],
-    "include_dirs": [
-      "opentitan-fpv/upstream/hw/ip/prim/rtl"
-    ],
-    "profile": "opentitan"
-  },
-  "inputs": {
-    "files": [
-      "opentitan-fpv/upstream/hw/top_earlgrey/ip_autogen/alert_handler/fpv/vip/alert_handler_esc_timer_assert_fpv.sv"
-    ]
-  },
-  "notes": [
-    "Active source property at Earlgrey-PROD-M6."
-  ],
-  "schema_version": 1,
-  "semantic_key": "opentitan-fpv.alert_handler_esc_timer.TerminalState_A",
   "suite": "opentitan-fpv",
-  "target": {
-    "form": "strong_unbounded_delay",
-    "label": "TerminalState_A",
-    "language": "SVA",
-    "role": "assert",
-    "source_file": "opentitan-fpv/upstream/hw/top_earlgrey/ip_autogen/alert_handler/fpv/vip/alert_handler_esc_timer_assert_fpv.sv",
-    "source_line": 97,
-    "text": "`ASSERT(TerminalState_A, esc_trig_o |-> strong(##[1:$] esc_state_o == Terminal),\n      clk_i, !rst_ni || clr_i || accu_fail_i)"
-  },
-  "top": "alert_handler_esc_timer_assert_fpv"
+  "top": "alert_handler_esc_timer_tb",
+  "undriven_nets": "symbolic",
+  "files": [
+    "../../opentitan-fpv/upstream/hw/top_earlgrey/ip_autogen/alert_handler/rtl/alert_handler_reg_pkg.sv",
+    "../../opentitan-fpv/upstream/hw/top_earlgrey/ip_autogen/alert_handler/rtl/alert_pkg.sv",
+    "../../opentitan-fpv/upstream/hw/ip/prim/rtl/prim_count_pkg.sv",
+    "../../opentitan-fpv/upstream/hw/ip/prim/rtl/prim_count.sv",
+    "../../opentitan-fpv/upstream/hw/top_earlgrey/ip_autogen/alert_handler/rtl/alert_handler_esc_timer.sv",
+    "../../opentitan-fpv/upstream/hw/top_earlgrey/ip_autogen/alert_handler/fpv/vip/alert_handler_esc_timer_assert_fpv.sv",
+    "../../opentitan-fpv/upstream/hw/top_earlgrey/ip_autogen/alert_handler/fpv/tb/alert_handler_esc_timer_bind_fpv.sv",
+    "../../opentitan-fpv/upstream/hw/top_earlgrey/ip_autogen/alert_handler/fpv/tb/alert_handler_esc_timer_tb.sv"
+  ],
+  "targets": [
+    "TerminalState_A"
+  ],
+  "clocks": [
+    "clk_i"
+  ],
+  "defines": [
+    "FPV_ON"
+  ],
+  "include_dirs": [
+    "../../opentitan-fpv/upstream/hw/ip/prim/rtl"
+  ],
+  "unsupported_requirements": [
+    "The focused snapshot does not contain the full FuseSoC primitive/generated-package dependency closure and formal startup configuration; do not verify the monitor as an unconstrained DUT."
+  ]
 }

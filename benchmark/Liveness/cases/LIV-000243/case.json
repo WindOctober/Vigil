@@ -1,163 +1,57 @@
 {
-  "assumptions": [
-    {
-      "form": "other",
-      "label": "withhold_a",
-      "source_file": "bedrock-rtl/upstream/credit/fpv/br_credit_counter_fpv_monitor.sv",
-      "source_line": 61
-    },
-    {
-      "form": "other",
-      "label": "incr_a",
-      "source_file": "bedrock-rtl/upstream/credit/fpv/br_credit_counter_fpv_monitor.sv",
-      "source_line": 62
-    },
-    {
-      "form": "other",
-      "label": "decr_a",
-      "source_file": "bedrock-rtl/upstream/credit/fpv/br_credit_counter_fpv_monitor.sv",
-      "source_line": 63
-    },
-    {
-      "form": "other",
-      "label": "no_spurious_incr_valid_a",
-      "source_file": "bedrock-rtl/upstream/credit/fpv/br_credit_counter_fpv_monitor.sv",
-      "source_line": 64
-    },
-    {
-      "form": "other",
-      "label": "nonzero_increment_a",
-      "source_file": "bedrock-rtl/upstream/credit/fpv/br_credit_counter_fpv_monitor.sv",
-      "source_line": 69
-    },
-    {
-      "form": "other",
-      "label": "nonzero_decrement_a",
-      "source_file": "bedrock-rtl/upstream/credit/fpv/br_credit_counter_fpv_monitor.sv",
-      "source_line": 74
-    },
-    {
-      "form": "other",
-      "label": "no_decrement_backpressure_a",
-      "source_file": "bedrock-rtl/upstream/credit/fpv/br_credit_counter_fpv_monitor.sv",
-      "source_line": 79
-    },
-    {
-      "form": "s_eventually",
-      "label": "withold_liveness_a",
-      "source_file": "bedrock-rtl/upstream/credit/fpv/br_credit_counter_fpv_monitor.sv",
-      "source_line": 82
-    },
-    {
-      "form": "other",
-      "label": "no_withhold_a",
-      "source_file": "bedrock-rtl/upstream/credit/fpv/br_credit_counter_fpv_monitor.sv",
-      "source_line": 84
-    },
-    {
-      "form": "other",
-      "label": "withhold_lte_value_a",
-      "source_file": "bedrock-rtl/upstream/credit/fpv/br_credit_counter_fpv_monitor.sv",
-      "source_line": 88
-    },
-    {
-      "form": "other",
-      "label": "always_decr_a",
-      "source_file": "bedrock-rtl/upstream/credit/fpv/br_credit_counter_fpv_monitor.sv",
-      "source_line": 91
-    }
-  ],
-  "baseline": {
-    "source": "bedrock-rtl/upstream/credit/fpv/BUILD.bazel",
-    "status": "upstream_formal_target_configured",
-    "tools": [
-      "jg"
-    ]
-  },
-  "build": {
-    "backend_targets": [
-      {
-        "bazel_target": "//credit/fpv:br_credit_counter_test_max_jg_fpv_test",
-        "custom_tcl_body": "//credit/fpv:br_credit_counter_fpv.jg.tcl",
-        "tool": "jg"
-      }
-    ],
-    "dependency_closure": "resolved by the upstream Bazel target",
-    "kind": "bazel"
-  },
-  "case_id": "LIV-000243",
-  "configuration": {
-    "configuration_digest": "172c04cb6666",
-    "defines": [
-      "BR_ASSERT_ON",
-      "BR_ENABLE_IMPL_CHECKS",
-      "BR_DISABLE_FINAL_CHECKS",
-      "BR_ENABLE_FPV",
-      "BR_DISABLE_ASSERT_IMM"
-    ],
-    "elaboration_options": [
-      "-parameter MaxValue 4294967295",
-      "-parameter MaxChange 4294967295"
-    ],
-    "generator_name": "br_credit_counter_test_max",
-    "kind": "bedrock_bazel_formal_target",
-    "package": "//credit/fpv",
-    "parameters": {},
-    "selection": {
-      "candidate_configurations": 1,
-      "policy": "property-family-lower-medoid-v1",
-      "property_family": {
-        "generator_name": "br_credit_counter_test_max",
-        "package": "//credit/fpv",
-        "source_file": "bedrock-rtl/upstream/credit/fpv/br_credit_counter_fpv_monitor.sv",
-        "target_label": "available_liveness_a",
-        "top": "br_credit_counter"
-      },
-      "score": {
-        "complexity_tiebreak": 0.0,
-        "degenerate_dimensions": 0,
-        "distance_from_lower_medoid": 0.0
-      }
-    }
-  },
-  "design": "br_credit_counter_test_max",
-  "frontend": {
-    "defines": [
-      "BR_ASSERT_ON",
-      "BR_ENABLE_FPV"
-    ],
-    "include_dirs": [],
-    "profile": "bedrock"
-  },
-  "inputs": {
-    "files": [
-      "bedrock-rtl/upstream/credit/fpv/br_credit_counter_fpv_monitor.sv"
-    ]
-  },
-  "notes": [
-    "JG and VC Formal variants with identical elaboration are one case.",
-    "The Bazel target owns the complete RTL and assumption closure.",
-    "Selected as the representative configuration for this BedRock design/property family."
-  ],
-  "schema_version": 1,
-  "semantic_key": "bedrock-rtl:bedrock-rtl/upstream/credit/fpv/br_credit_counter_fpv_monitor.sv:available_liveness_a://credit/fpv:br_credit_counter_test_max:172c04cb6666",
   "suite": "bedrock-rtl",
-  "target": {
-    "form": "s_eventually",
-    "label": "available_liveness_a",
-    "language": "SVA",
-    "role": "assert",
-    "selection_scope": "source declaration; all elaborated instances",
-    "source_file": "bedrock-rtl/upstream/credit/fpv/br_credit_counter_fpv_monitor.sv",
-    "source_line": 107,
-    "source_variants": [
-      {
-        "form": "s_eventually",
-        "source_line": 107,
-        "text": "`BR_ASSERT(available_liveness_a, (fv_decr != 'd0) |-> s_eventually (fv_available != 'd0))"
-      }
-    ],
-    "text": "`BR_ASSERT(available_liveness_a, (fv_decr != 'd0) |-> s_eventually (fv_available != 'd0))"
+  "top": "br_credit_counter",
+  "undriven_nets": "symbolic",
+  "files": [
+    "../../bedrock-rtl/upstream/credit/rtl/br_credit_counter.sv",
+    "../../bedrock-rtl/upstream/credit/fpv/br_credit_counter_fpv_monitor.sv",
+    "../../bedrock-rtl/normalized/br_credit_counter.sv"
+  ],
+  "targets": [
+    "available_liveness_a"
+  ],
+  "clocks": [
+    "clk"
+  ],
+  "parameters": {
+    "MaxValue": "32'hffffffff",
+    "MaxChange": "32'hffffffff"
   },
-  "top": "br_credit_counter"
+  "defines": [
+    "BR_ASSERT_ON",
+    "BR_ENABLE_IMPL_CHECKS",
+    "BR_DISABLE_FINAL_CHECKS",
+    "BR_ENABLE_FPV",
+    "BR_DISABLE_ASSERT_IMM"
+  ],
+  "include_dirs": [
+    "../../bedrock-rtl/upstream/macros"
+  ],
+  "initialization": {
+    "kind": "sequence",
+    "uninitialized": "symbolic_bits",
+    "steps": [
+      {
+        "assume": "clk == 0 && rst == 1 && initial_value <= MaxValue"
+      },
+      {
+        "assume": "clk == 1 && rst == 1 && initial_value <= MaxValue"
+      },
+      {
+        "assume": "clk == 0 && rst == 1 && initial_value <= MaxValue"
+      },
+      {
+        "assume": "clk == 0 && rst == 1 && initial_value <= MaxValue"
+      },
+      {
+        "assume": "clk == 1 && rst == 1 && initial_value <= MaxValue"
+      },
+      {
+        "assume": "clk == 0 && rst == 1 && initial_value <= MaxValue"
+      },
+      {
+        "assume": "clk == 0 && rst == 0"
+      }
+    ]
+  }
 }

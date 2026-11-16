@@ -29,7 +29,11 @@ LTL-to-SVA translations, now inline with explicit sampling clocks. Their comment
 also record the upstream `SVSpec` (including `None` for I2C). These translations
 must not be presented as equivalent to all upstream backend configurations:
 several upstream SVA strings differ from the LTL formulas or are not valid Slang
-inputs. No reset, initial value, or clock-progress assumption is added here.
+inputs. No reset or initializer is added to the RTL. The twelve PWM cases and
+the DELAY cases LIV-000052 and LIV-000053
+explicitly select `"initialization": { "kind": "symbolic" }` for arbitrary known
+initial storage, rather than simulation-default X values. Explicit source
+initialization remains authoritative. Case clocks specify the running schedule.
 
 Generated SMV/AIG artifacts and bundled solver binaries are not benchmark
 inputs and are not retained. The source lock identifies the upstream revision

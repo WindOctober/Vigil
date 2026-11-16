@@ -1,101 +1,35 @@
 {
-  "assumptions": [],
-  "baseline": {
-    "source": "bedrock-rtl/upstream/arb/fpv/BUILD.bazel",
-    "status": "upstream_formal_target_configured",
-    "tools": [
-      "jg",
-      "vcf"
-    ]
-  },
-  "build": {
-    "backend_targets": [
-      {
-        "bazel_target": "//arb/fpv:br_arb_fixed_fpv_test_tools_suite_jg_nr2_fpv_test",
-        "custom_tcl_body": "//arb/fpv:br_arb_fixed_fpv.jg.tcl",
-        "tool": "jg"
-      },
-      {
-        "bazel_target": "//arb/fpv:br_arb_fixed_fpv_test_tools_suite_vcf_nr2_fpv_test",
-        "custom_tcl_body": "//arb/fpv:br_arb_fixed_fpv.vcf.tcl",
-        "tool": "vcf"
-      }
-    ],
-    "dependency_closure": "resolved by the upstream Bazel target",
-    "kind": "bazel"
-  },
-  "case_id": "LIV-000224",
-  "configuration": {
-    "configuration_digest": "c878d107d8c6",
-    "defines": [
-      "BR_ASSERT_ON",
-      "BR_ENABLE_IMPL_CHECKS",
-      "BR_DISABLE_FINAL_CHECKS",
-      "BR_ENABLE_FPV",
-      "BR_DISABLE_ASSERT_IMM"
-    ],
-    "elaboration_options": [],
-    "generator_name": "br_arb_fixed_fpv_test_tools_suite",
-    "kind": "bedrock_bazel_formal_target",
-    "package": "//arb/fpv",
-    "parameters": {
-      "NumRequesters": "2"
-    },
-    "selection": {
-      "candidate_configurations": 4,
-      "policy": "property-family-lower-medoid-v1",
-      "property_family": {
-        "generator_name": "br_arb_fixed_fpv_test_tools_suite",
-        "package": "//arb/fpv",
-        "source_file": "bedrock-rtl/upstream/arb/fpv/arb_basic_fpv_monitor.sv",
-        "target_label": "no_deadlock_a",
-        "top": "br_arb_fixed"
-      },
-      "score": {
-        "complexity_tiebreak": 0.333333333333,
-        "degenerate_dimensions": 0,
-        "distance_from_lower_medoid": 0.0
-      }
-    }
-  },
-  "design": "br_arb_fixed_fpv_test_tools_suite",
-  "frontend": {
-    "defines": [
-      "BR_ASSERT_ON",
-      "BR_ENABLE_FPV"
-    ],
-    "include_dirs": [],
-    "profile": "bedrock"
-  },
-  "inputs": {
-    "files": [
-      "bedrock-rtl/upstream/arb/fpv/arb_basic_fpv_monitor.sv"
-    ]
-  },
-  "notes": [
-    "JG and VC Formal variants with identical elaboration are one case.",
-    "The Bazel target owns the complete RTL and assumption closure.",
-    "Selected as the representative configuration for this BedRock design/property family."
-  ],
-  "schema_version": 1,
-  "semantic_key": "bedrock-rtl:bedrock-rtl/upstream/arb/fpv/arb_basic_fpv_monitor.sv:no_deadlock_a://arb/fpv:br_arb_fixed_fpv_test_tools_suite:c878d107d8c6",
   "suite": "bedrock-rtl",
-  "target": {
-    "form": "s_eventually",
-    "label": "no_deadlock_a",
-    "language": "SVA",
-    "role": "assert",
-    "selection_scope": "source declaration; all elaborated instances",
-    "source_file": "bedrock-rtl/upstream/arb/fpv/arb_basic_fpv_monitor.sv",
-    "source_line": 37,
-    "source_variants": [
-      {
-        "form": "s_eventually",
-        "source_line": 37,
-        "text": "`BR_ASSERT(no_deadlock_a, request[i] |-> s_eventually grant[i] || !enable_priority_update)"
-      }
-    ],
-    "text": "`BR_ASSERT(no_deadlock_a, request[i] |-> s_eventually grant[i] || !enable_priority_update)"
+  "top": "br_arb_fixed",
+  "undriven_nets": "symbolic",
+  "files": [
+    "../../bedrock-rtl/upstream/pkg/br_math_pkg.sv",
+    "../../bedrock-rtl/upstream/arb/fpv/arb_basic_fpv_monitor.sv",
+    "../../bedrock-rtl/upstream/arb/rtl/internal/br_arb_fixed_internal.sv",
+    "../../bedrock-rtl/upstream/arb/rtl/br_arb_fixed.sv",
+    "../../bedrock-rtl/upstream/arb/fpv/br_arb_fixed_fpv_monitor.sv"
+  ],
+  "targets": [
+    "no_deadlock_a"
+  ],
+  "clocks": [
+    "clk"
+  ],
+  "parameters": {
+    "NumRequesters": "2"
   },
-  "top": "br_arb_fixed"
+  "defines": [
+    "BR_ASSERT_ON",
+    "BR_ENABLE_IMPL_CHECKS",
+    "BR_DISABLE_FINAL_CHECKS",
+    "BR_ENABLE_FPV",
+    "BR_DISABLE_ASSERT_IMM"
+  ],
+  "include_dirs": [
+    "../../bedrock-rtl/upstream/macros"
+  ],
+  "unsupported_requirements": [
+    "Upstream reset rst requires a clocked startup/reset-release protocol; the case loader currently supports only an asynchronous startup pulse.",
+    "The upstream Tcl explicitly disables no_deadlock_a for the fixed-priority arbiter; this is not an enabled upstream proof task."
+  ]
 }

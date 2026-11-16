@@ -1,74 +1,36 @@
 {
-  "assumptions": [
-    {
-      "form": "other",
-      "label": "am__symb_in_transid_stable",
-      "source_file": "autosva/upstream/ft_fifo/sva/fifo_prop.sv",
-      "source_line": 38
-    },
-    {
-      "form": "s_eventually",
-      "label": "am__fifo_fairness",
-      "source_file": "autosva/upstream/ft_fifo/sva/fifo_prop.sv",
-      "source_line": 50
-    },
-    {
-      "form": "other",
-      "label": "am__fifo_transid_sample_no_overflow",
-      "source_file": "autosva/upstream/ft_fifo/sva/fifo_prop.sv",
-      "source_line": 69
-    }
-  ],
-  "baseline": {
-    "source": "https://arxiv.org/abs/2104.04003",
-    "status": "paper_suite_level_only",
-    "tools": [
-      "JasperGold"
-    ]
-  },
-  "build": {
-    "comparison_tools": [
-      "JasperGold"
-    ],
-    "kind": "source_files",
-    "upstream_files_vc": "autosva/upstream/ft_fifo/files.vc"
-  },
-  "case_id": "LIV-000350",
-  "configuration": {
-    "kind": "autosva_generated_monitor",
-    "parameters": {
-      "ASSERT_INPUTS": 1
-    }
-  },
-  "design": "fifo",
-  "frontend": {
-    "defines": [],
-    "include_dirs": [],
-    "options": [
-      "--allow-hierarchical-const"
-    ],
-    "profile": "plain",
-    "top_parameters": {}
-  },
-  "inputs": {
-    "files": [
-      "autosva/upstream/quickstart/fifo.v",
-      "autosva/upstream/ft_fifo/sva/fifo_prop.sv",
-      "cases/LIV-000350/bind.sv"
-    ]
-  },
-  "notes": [],
-  "schema_version": 1,
-  "semantic_key": "autosva:fifo:as__fifo_fairness",
   "suite": "autosva",
-  "target": {
-    "form": "s_eventually",
-    "label": "as__fifo_fairness",
-    "language": "SVA",
-    "role": "assert",
-    "source_file": "autosva/upstream/ft_fifo/sva/fifo_prop.sv",
-    "source_line": 48,
-    "text": "as__fifo_fairness: assert property (out_val |-> s_eventually(out_rdy));"
+  "top": "fifo",
+  "allow_hierarchical_const": true,
+  "undriven_nets": "symbolic",
+  "initialization": {
+    "kind": "sequence",
+    "uninitialized": "symbolic_bits",
+    "steps": [
+      {
+        "assume": "clk == 0 && rst_n == 0"
+      },
+      {
+        "assume": "clk == 1 && rst_n == 0"
+      },
+      {
+        "assume": "clk == 0 && rst_n == 0"
+      },
+      {
+        "assume": "clk == 0 && rst_n == 1"
+      }
+    ]
   },
-  "top": "fifo"
+  "files": [
+    "../../autosva/upstream/quickstart/fifo.v",
+    "../../autosva/upstream/ft_fifo/sva/fifo_prop.sv",
+    "bind.sv",
+    "../../autosva/normalized/ft_fifo/environment.sv"
+  ],
+  "targets": [
+    "as__fifo_fairness"
+  ],
+  "clocks": [
+    "clk"
+  ]
 }

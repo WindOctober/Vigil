@@ -6,8 +6,10 @@ See `upstream/LICENSE` and `../source-closure.lock.json`.
 
 The focused upstream snapshot supplies 20 assertion targets. Two additional
 descriptors select the local PPC arbiter variant and LFSR recurrence property.
-Their input lists and assumptions are recorded in the corresponding
-`../cases/LIV-*/case.json` files.
+Their compilation inputs are recorded in `../cases/LIV-*/case.json`;
+assumptions remain in the source monitors. Unresolved upstream integration
+requirements prevent execution. Formal cores select their real testbench top,
+not an assertion module with unconstrained DUT outputs.
 
 `compile-support/local/` contains the auxiliary modules required by the local
 PPC variant. Their revisions and hashes are recorded in `../sources.lock.json`.

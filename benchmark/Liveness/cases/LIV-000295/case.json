@@ -1,174 +1,98 @@
 {
-  "assumptions": [
-    {
-      "form": "other",
-      "label": "push_sender_in_reset_a",
-      "source_file": "bedrock-rtl/upstream/fifo/fpv/br_credit_receiver_fpv_monitor.sv",
-      "source_line": 54
-    },
-    {
-      "form": "other",
-      "label": "credit_withhold_push_a",
-      "source_file": "bedrock-rtl/upstream/fifo/fpv/br_credit_receiver_fpv_monitor.sv",
-      "source_line": 56
-    },
-    {
-      "form": "other",
-      "label": "credit_initial_push_a",
-      "source_file": "bedrock-rtl/upstream/fifo/fpv/br_credit_receiver_fpv_monitor.sv",
-      "source_line": 57
-    },
-    {
-      "form": "other",
-      "label": "credit_withhold_push_a",
-      "source_file": "bedrock-rtl/upstream/fifo/fpv/br_credit_receiver_fpv_monitor.sv",
-      "source_line": 59
-    },
-    {
-      "form": "s_eventually",
-      "label": "credit_withhold_liveness_a",
-      "source_file": "bedrock-rtl/upstream/fifo/fpv/br_credit_receiver_fpv_monitor.sv",
-      "source_line": 61
-    },
-    {
-      "form": "s_eventually",
-      "label": "push_credit_stall_liveness_a",
-      "source_file": "bedrock-rtl/upstream/fifo/fpv/br_credit_receiver_fpv_monitor.sv",
-      "source_line": 62
-    },
-    {
-      "form": "other",
-      "label": "no_credit_cnt_overflow_a",
-      "source_file": "bedrock-rtl/upstream/fifo/fpv/br_credit_receiver_fpv_monitor.sv",
-      "source_line": 63
-    },
-    {
-      "form": "other",
-      "label": "no_credit_cnt_underflow_a",
-      "source_file": "bedrock-rtl/upstream/fifo/fpv/br_credit_receiver_fpv_monitor.sv",
-      "source_line": 65
-    },
-    {
-      "form": "other",
-      "label": "no_spurious_push_valid_a",
-      "source_file": "bedrock-rtl/upstream/fifo/fpv/br_credit_receiver_fpv_monitor.sv",
-      "source_line": 67
-    },
-    {
-      "form": "other",
-      "label": "no_push_credit_stall_a",
-      "source_file": "bedrock-rtl/upstream/fifo/fpv/br_credit_receiver_fpv_monitor.sv",
-      "source_line": 71
-    },
-    {
-      "form": "other",
-      "label": "credit_withhold_zero_a",
-      "source_file": "bedrock-rtl/upstream/fifo/fpv/br_credit_receiver_fpv_monitor.sv",
-      "source_line": 76
-    },
-    {
-      "form": "other",
-      "label": "no_push_sender_in_reset_a",
-      "source_file": "bedrock-rtl/upstream/fifo/fpv/br_credit_receiver_fpv_monitor.sv",
-      "source_line": 81
-    }
-  ],
-  "baseline": {
-    "source": "bedrock-rtl/upstream/fifo/fpv/br_fifo_shared_dynamic/BUILD.bazel",
-    "status": "upstream_formal_target_configured",
-    "tools": [
-      "jg"
-    ]
-  },
-  "build": {
-    "backend_targets": [
-      {
-        "bazel_target": "//fifo/fpv/br_fifo_shared_dynamic:br_fifo_shared_dynamic_flops_push_credit_test_ports_jg_d3_nf2_nrp2_nwp1_rd0_rpo0_rpo0_fpv_test",
-        "custom_tcl_body": "//fifo/fpv/br_fifo_shared_dynamic:br_fifo_shared_dynamic_flops_push_credit_fpv.jg.tcl",
-        "tool": "jg"
-      }
-    ],
-    "dependency_closure": "resolved by the upstream Bazel target",
-    "kind": "bazel"
-  },
-  "case_id": "LIV-000295",
-  "configuration": {
-    "configuration_digest": "abb13d9633b5",
-    "defines": [
-      "BR_ASSERT_ON",
-      "BR_ENABLE_IMPL_CHECKS",
-      "BR_DISABLE_FINAL_CHECKS",
-      "BR_ENABLE_FPV",
-      "BR_DISABLE_ASSERT_IMM"
-    ],
-    "elaboration_options": [],
-    "generator_name": "br_fifo_shared_dynamic_flops_push_credit_test_ports",
-    "kind": "bedrock_bazel_formal_target",
-    "package": "//fifo/fpv/br_fifo_shared_dynamic",
-    "parameters": {
-      "Depth": "3",
-      "NumFifos": "2",
-      "NumReadPorts": "2",
-      "NumWritePorts": "1",
-      "RegisterDeallocation": "0",
-      "RegisterPopOutputs": "0",
-      "RegisterPushOutputs": "0"
-    },
-    "selection": {
-      "candidate_configurations": 64,
-      "policy": "property-family-lower-medoid-v1",
-      "property_family": {
-        "generator_name": "br_fifo_shared_dynamic_flops_push_credit_test_ports",
-        "package": "//fifo/fpv/br_fifo_shared_dynamic",
-        "source_file": "bedrock-rtl/upstream/fifo/fpv/br_credit_receiver_fpv_monitor.sv",
-        "target_label": "push_credit_deadlock_a",
-        "top": "br_fifo_shared_dynamic_flops_push_credit"
-      },
-      "score": {
-        "complexity_tiebreak": 1.0,
-        "degenerate_dimensions": 0,
-        "distance_from_lower_medoid": 0.0
-      }
-    }
-  },
-  "design": "br_fifo_shared_dynamic_flops_push_credit_test_ports",
-  "frontend": {
-    "defines": [
-      "BR_ASSERT_ON",
-      "BR_ENABLE_FPV"
-    ],
-    "include_dirs": [],
-    "profile": "bedrock"
-  },
-  "inputs": {
-    "files": [
-      "bedrock-rtl/upstream/fifo/fpv/br_credit_receiver_fpv_monitor.sv"
-    ]
-  },
-  "notes": [
-    "JG and VC Formal variants with identical elaboration are one case.",
-    "The Bazel target owns the complete RTL and assumption closure.",
-    "Selected as the representative configuration for this BedRock design/property family."
-  ],
-  "schema_version": 1,
-  "semantic_key": "bedrock-rtl:bedrock-rtl/upstream/fifo/fpv/br_credit_receiver_fpv_monitor.sv:push_credit_deadlock_a://fifo/fpv/br_fifo_shared_dynamic:br_fifo_shared_dynamic_flops_push_credit_test_ports:abb13d9633b5",
   "suite": "bedrock-rtl",
-  "target": {
-    "form": "s_eventually",
-    "label": "push_credit_deadlock_a",
-    "language": "SVA",
-    "role": "assert",
-    "selection_scope": "source declaration; all elaborated instances",
-    "source_file": "bedrock-rtl/upstream/fifo/fpv/br_credit_receiver_fpv_monitor.sv",
-    "source_line": 86,
-    "source_variants": [
-      {
-        "form": "s_eventually",
-        "source_line": 86,
-        "text": "`BR_ASSERT(push_credit_deadlock_a, $countones(push_valid)\n                                     != push_credit |-> s_eventually (fv_credit_cnt != 'd0))"
-      }
-    ],
-    "text": "`BR_ASSERT(push_credit_deadlock_a, $countones(push_valid)\n                                     != push_credit |-> s_eventually (fv_credit_cnt != 'd0))"
+  "top": "br_fifo_shared_dynamic_flops_push_credit",
+  "undriven_nets": "symbolic",
+  "files": [
+    "../../bedrock-rtl/upstream/pkg/br_math_pkg.sv",
+    "../../bedrock-rtl/upstream/fifo/fpv/br_fifo_shared_dynamic/br_fifo_shared_dynamic_basic_fpv_monitor.sv",
+    "../../bedrock-rtl/upstream/fifo/fpv/br_credit_receiver_fpv_monitor.sv",
+    "../../bedrock-rtl/upstream/arb/rtl/internal/br_arb_pairwise_core_internal.sv",
+    "../../bedrock-rtl/upstream/misc/rtl/br_misc_unused.sv",
+    "../../bedrock-rtl/upstream/arb/rtl/internal/br_lru_state_internal.sv",
+    "../../bedrock-rtl/upstream/arb/rtl/internal/br_arb_lru_internal.sv",
+    "../../bedrock-rtl/upstream/delay/rtl/br_delay_valid.sv",
+    "../../bedrock-rtl/upstream/demux/rtl/br_demux_bin.sv",
+    "../../bedrock-rtl/upstream/flow/rtl/internal/br_flow_checks_valid_data_impl.sv",
+    "../../bedrock-rtl/upstream/flow/rtl/internal/br_flow_checks_valid_data_intg.sv",
+    "../../bedrock-rtl/upstream/flow/rtl/br_flow_demux_select_unstable.sv",
+    "../../bedrock-rtl/upstream/flow/rtl/internal/br_flow_arb_core.sv",
+    "../../bedrock-rtl/upstream/mux/rtl/br_mux_onehot.sv",
+    "../../bedrock-rtl/upstream/flow/rtl/internal/br_flow_mux_core.sv",
+    "../../bedrock-rtl/upstream/fifo/rtl/internal/br_fifo_shared_read_xbar.sv",
+    "../../bedrock-rtl/upstream/counter/rtl/br_counter.sv",
+    "../../bedrock-rtl/upstream/delay/rtl/br_delay_shift_reg.sv",
+    "../../bedrock-rtl/upstream/flow/rtl/br_flow_reg_fwd.sv",
+    "../../bedrock-rtl/upstream/flow/rtl/br_flow_reg_rev.sv",
+    "../../bedrock-rtl/upstream/misc/rtl/br_misc_tieoff_one.sv",
+    "../../bedrock-rtl/upstream/misc/rtl/br_misc_tieoff_zero.sv",
+    "../../bedrock-rtl/upstream/fifo/rtl/internal/br_fifo_staging_buffer.sv",
+    "../../bedrock-rtl/upstream/flow/rtl/br_flow_fork_select_multihot.sv",
+    "../../bedrock-rtl/upstream/flow/rtl/br_flow_fork.sv",
+    "../../bedrock-rtl/upstream/flow/rtl/br_flow_join_select_multihot.sv",
+    "../../bedrock-rtl/upstream/flow/rtl/br_flow_join.sv",
+    "../../bedrock-rtl/upstream/flow/rtl/br_flow_mux_select_unstable.sv",
+    "../../bedrock-rtl/upstream/fifo/rtl/br_fifo_shared_pop_ctrl_ext_arbiter.sv",
+    "../../bedrock-rtl/upstream/fifo/rtl/br_fifo_shared_pop_ctrl.sv",
+    "../../bedrock-rtl/upstream/enc/rtl/br_enc_countones.sv",
+    "../../bedrock-rtl/upstream/enc/rtl/br_enc_priority_encoder.sv",
+    "../../bedrock-rtl/upstream/shift/rtl/br_shift_rotate.sv",
+    "../../bedrock-rtl/upstream/tracker/rtl/br_tracker_linked_list_ctrl.sv",
+    "../../bedrock-rtl/upstream/fifo/rtl/internal/br_fifo_shared_dynamic_ptr_mgr.sv",
+    "../../bedrock-rtl/upstream/enc/rtl/br_enc_priority_dynamic.sv",
+    "../../bedrock-rtl/upstream/mux/rtl/br_mux_bin.sv",
+    "../../bedrock-rtl/upstream/arb/rtl/br_arb_multi_rr.sv",
+    "../../bedrock-rtl/upstream/multi_xfer/rtl/internal/br_multi_xfer_checks_sendable_data_intg.sv",
+    "../../bedrock-rtl/upstream/multi_xfer/rtl/internal/br_multi_xfer_distributor_core.sv",
+    "../../bedrock-rtl/upstream/multi_xfer/rtl/br_multi_xfer_distributor_rr.sv",
+    "../../bedrock-rtl/upstream/delay/rtl/br_delay.sv",
+    "../../bedrock-rtl/upstream/enc/rtl/br_enc_bin2onehot.sv",
+    "../../bedrock-rtl/upstream/enc/rtl/br_enc_onehot2bin.sv",
+    "../../bedrock-rtl/upstream/multi_xfer/rtl/internal/br_multi_xfer_checks_sendable_data_impl.sv",
+    "../../bedrock-rtl/upstream/shift/rtl/br_shift_left.sv",
+    "../../bedrock-rtl/upstream/shift/rtl/br_shift_right.sv",
+    "../../bedrock-rtl/upstream/multi_xfer/rtl/br_multi_xfer_reg_fwd.sv",
+    "../../bedrock-rtl/upstream/tracker/rtl/br_tracker_freelist.sv",
+    "../../bedrock-rtl/upstream/fifo/rtl/internal/br_fifo_shared_dynamic_push_ctrl.sv",
+    "../../bedrock-rtl/upstream/credit/rtl/br_credit_counter.sv",
+    "../../bedrock-rtl/upstream/credit/rtl/br_credit_receiver.sv",
+    "../../bedrock-rtl/upstream/delay/rtl/br_delay_nr.sv",
+    "../../bedrock-rtl/upstream/fifo/rtl/internal/br_fifo_shared_dynamic_push_ctrl_credit.sv",
+    "../../bedrock-rtl/upstream/fifo/rtl/br_fifo_shared_dynamic_ctrl_push_credit.sv",
+    "../../bedrock-rtl/upstream/ram/rtl/br_ram_addr_decoder.sv",
+    "../../bedrock-rtl/upstream/ram/rtl/br_ram_data_rd_pipe.sv",
+    "../../bedrock-rtl/upstream/ram/rtl/br_ram_flops_tile.sv",
+    "../../bedrock-rtl/upstream/ram/rtl/br_ram_flops.sv",
+    "../../bedrock-rtl/upstream/fifo/rtl/br_fifo_shared_dynamic_flops_push_credit.sv",
+    "../../bedrock-rtl/upstream/fifo/fpv/br_fifo_shared_dynamic/br_fifo_shared_dynamic_flops_push_credit_fpv_monitor.sv"
+  ],
+  "targets": [
+    "push_credit_deadlock_a"
+  ],
+  "clocks": [
+    "clk"
+  ],
+  "parameters": {
+    "Depth": "3",
+    "NumFifos": "2",
+    "NumReadPorts": "2",
+    "NumWritePorts": "1",
+    "RegisterDeallocation": "0",
+    "RegisterPopOutputs": "0",
+    "RegisterPushOutputs": "0"
   },
-  "top": "br_fifo_shared_dynamic_flops_push_credit"
+  "defines": [
+    "BR_ASSERT_ON",
+    "BR_ENABLE_IMPL_CHECKS",
+    "BR_DISABLE_FINAL_CHECKS",
+    "BR_ENABLE_FPV",
+    "BR_DISABLE_ASSERT_IMM"
+  ],
+  "include_dirs": [
+    "../../bedrock-rtl/upstream/macros"
+  ],
+  "unsupported_requirements": [
+    "The upstream Tcl reset/initialization protocol and its bounded assumptions have not been translated to executable RTL.",
+    "Preserve the upstream Tcl task-specific assumptions/cutpoints before enabling this case; source assumptions alone are not its complete contract.",
+    "The active source configuration requires unavailable vendor modules: jasper_scoreboard_3."
+  ]
 }

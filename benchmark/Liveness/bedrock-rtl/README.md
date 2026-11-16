@@ -39,5 +39,15 @@ therefore needs to normalize each target and assumption, lower it to `$live` /
 `$fair` or AIGER justice, and run SBY/SuperProve or nuXmv.
 
 See `../manifests/bedrock-formal-configs.json` for the upstream configuration
-graph. Selected configurations and their selection metadata are recorded
-directly in the corresponding `../cases/LIV-*/case.json` descriptors.
+graph. Numbered cases contain the dependency-ordered source closure, complete
+defines and top-level parameter overrides. Their `unsupported_requirements`
+retain unresolved startup protocols, Tcl constraints and vendor dependencies.
+For cases 225–228, 242–245, 286–289 and 299–308, `normalized/` supplies the
+selected Tcl properties as bound SV environments and clocked startup sequences
+in `case.json`. Credit variants retain the additional bounded reset cycle and
+startup input constraints. The retained `br_ram_invariant.tcl` data dependency
+is translated by `normalized/br_ram_invariant.svh`: RAM zeroing remains a sampled
+reset-release assumption, and the coloring invariant remains an assertion.
+No upstream source is modified.
+The fixed-priority arbiter's `no_deadlock_a` is disabled by upstream Tcl and is
+not an enabled upstream proof task. See `../cases/migration.md`.

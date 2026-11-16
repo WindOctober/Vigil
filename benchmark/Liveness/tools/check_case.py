@@ -196,16 +196,41 @@ def run_case(case: dict, directory: Path) -> dict:
         if not isinstance(case.get(name), str) or not case[name]:
             raise ValueError(f"{directory.name}: missing {name}")
     clocks = case["clocks"]
+    requirements = case.get("unsupported_requirements", [])
+    if not isinstance(requirements, list) or any(
+        not isinstance(r, str) or not r.strip() for r in requirements
+    ):
+        raise ValueError(f"{directory.name}: invalid unsupported_requirements")
+    if type(case.get("allow_hierarchical_const", False)) is not bool:
+        raise ValueError(f"{directory.name}: invalid allow_hierarchical_const")
     if case.get("undriven_nets", "ieee") not in ("ieee", "symbolic"):
         raise ValueError(f"{directory.name}: invalid undriven_nets")
     if case.get("input_domain", "two_state") not in ("two_state", "four_state"):
         raise ValueError(f"{directory.name}: invalid input_domain")
-    if type(case.get("allow_hierarchical_const", False)) is not bool:
-        raise ValueError(f"{directory.name}: invalid allow_hierarchical_const")
-    if (not isinstance(clocks, list) or not clocks
-            or any(not isinstance(c, str) or not c.strip() for c in clocks)
-            or len(set(clocks)) != len(clocks)):
+    if not isinstance(clocks, list) or not clocks:
         raise ValueError(f"{directory.name}: invalid clocks")
+    clock_names = []
+    for clock in clocks:
+        name = clock.get("signal") if isinstance(clock, dict) else clock
+        if not isinstance(name, str) or not name.strip():
+            raise ValueError(f"{directory.name}: invalid clock signal")
+        clock_names.append(name)
+        if isinstance(clock, dict):
+            if set(clock) - {"signal", "advance_group", "period", "low_ticks", "initial_phase", "progress", "inputs"}:
+                raise ValueError(f"{directory.name}: unknown clock field")
+            period, low, phase = clock.get("period", 4), clock.get("low_ticks", 2), clock.get("initial_phase")
+            group = clock.get("advance_group")
+            if ((group is not None and (not isinstance(group, str) or not group.strip()))
+                    or type(period) is not int or type(low) is not int
+                    or not 0 < low < period
+                    or (phase is not None and (type(phase) is not int or not 0 <= phase < period))
+                    or type(clock.get("progress", False)) is not bool):
+                raise ValueError(f"{directory.name}: invalid clock schedule")
+            inputs = clock.get("inputs", [])
+            if not isinstance(inputs, list) or any(not isinstance(i, str) or not i.strip() for i in inputs):
+                raise ValueError(f"{directory.name}: invalid clock-domain inputs")
+    if len(set(clock_names)) != len(clock_names):
+        raise ValueError(f"{directory.name}: duplicate clock input")
     targets = case["targets"]
     if targets != "all" and (
         not isinstance(targets, list) or not targets
@@ -234,9 +259,13 @@ def run_case(case: dict, directory: Path) -> dict:
         "suite": case["suite"], "top": case["top"],
         "targets": targets,
         "clocks": clocks,
+        "undriven_nets": case.get("undriven_nets", "ieee"),
+        "input_domain": case.get("input_domain", "two_state"),
+        "initialization": case.get("initialization", {"kind": "source"}),
         "target": {"label": targets if targets == "all" else ",".join(targets)},
         "configuration": {"parameters": case.get("parameters", {})},
         "inputs": {"files": resolved}, "build": {},
+        "unsupported_requirements": requirements,
         "frontend": {
             "defines": case.get("defines", []),
             "include_dirs": [resolve(p, True) for p in case.get("include_dirs", [])],
@@ -361,6 +390,8 @@ def main() -> None:
         print((CASES / case["case_id"] / "case.json").read_text(), end="")
         return
     validate_file_hashes()
+    if case.get("unsupported_requirements"):
+        raise SystemExit("Unimplemented upstream requirements: " + "; ".join(case["unsupported_requirements"]))
     command = slang_command(case, elaborate=args.elaborate)
     print(shlex.join(command), flush=True)
     if args.print_command:

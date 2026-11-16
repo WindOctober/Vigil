@@ -1,53 +1,27 @@
 {
-  "assumptions": [],
-  "baseline": {
-    "source": "opentitan-fpv/upstream/hw/formal",
-    "status": "configured_no_public_result",
-    "tools": [
-      "JasperGold",
-      "VC Formal"
-    ]
-  },
-  "build": {
-    "comparison_tools": [
-      "JasperGold",
-      "VC Formal"
-    ],
-    "core_file": "opentitan-fpv/upstream/hw/ip/prim/prim_subreg.core",
-    "kind": "fusesoc_core"
-  },
-  "case_id": "LIV-000405",
-  "configuration": {
-    "kind": "fusesoc_core_defaults",
-    "parameters": {}
-  },
-  "design": "prim_reg_cdc_arb",
-  "frontend": {
-    "defines": [],
-    "include_dirs": [
-      "opentitan-fpv/upstream/hw/ip/prim/rtl"
-    ],
-    "profile": "opentitan"
-  },
-  "inputs": {
-    "files": [
-      "opentitan-fpv/upstream/hw/ip/prim/rtl/prim_reg_cdc_arb.sv"
-    ]
-  },
-  "notes": [
-    "Active source property at Earlgrey-PROD-M6."
-  ],
-  "schema_version": 1,
-  "semantic_key": "opentitan-fpv.prim_reg_cdc_arb.ReqTimeout_A",
   "suite": "opentitan-fpv",
-  "target": {
-    "form": "s_eventually",
-    "label": "ReqTimeout_A",
-    "language": "SVA",
-    "role": "assert",
-    "source_file": "opentitan-fpv/upstream/hw/ip/prim/rtl/prim_reg_cdc_arb.sv",
-    "source_line": 248,
-    "text": "`ASSERT(ReqTimeout_A, $rose(id_q == SelHwReq) |-> s_eventually(src_update_o),\n              clk_src_i, !rst_src_ni)"
-  },
-  "top": "prim_reg_cdc_arb"
+  "top": "prim_reg_cdc_arb",
+  "undriven_nets": "symbolic",
+  "files": [
+    "../../opentitan-fpv/upstream/hw/ip/prim/rtl/prim_pulse_sync.sv",
+    "../../opentitan-fpv/upstream/hw/ip/prim/rtl/prim_sync_reqack.sv",
+    "../../opentitan-fpv/upstream/hw/ip/prim/rtl/prim_reg_cdc_arb.sv"
+  ],
+  "targets": [
+    "ReqTimeout_A"
+  ],
+  "clocks": [
+    "clk_src_i",
+    "clk_dst_i"
+  ],
+  "defines": [
+    "FPV_ON"
+  ],
+  "include_dirs": [
+    "../../opentitan-fpv/upstream/hw/ip/prim/rtl"
+  ],
+  "unsupported_requirements": [
+    "The source core is a reusable library, not a standalone formal top; its integration harness and environment must be supplied.",
+    "The focused snapshot does not contain the full FuseSoC primitive/generated-package dependency closure and formal startup configuration; do not verify the monitor as an unconstrained DUT."
+  ]
 }

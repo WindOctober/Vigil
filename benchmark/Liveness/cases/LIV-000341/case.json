@@ -1,121 +1,66 @@
 {
-  "assumptions": [
-    {
-      "form": "s_eventually",
-      "label": "pop_ready_liveness_a",
-      "source_file": "bedrock-rtl/upstream/flow/fpv/buffer/br_flow_buffer_fpv_monitor.sv",
-      "source_line": 48
-    },
-    {
-      "form": "other",
-      "label": "push_valid_stable_a",
-      "source_file": "bedrock-rtl/upstream/flow/fpv/buffer/br_flow_buffer_fpv_monitor.sv",
-      "source_line": 52
-    },
-    {
-      "form": "other",
-      "label": "push_data_stable_a",
-      "source_file": "bedrock-rtl/upstream/flow/fpv/buffer/br_flow_buffer_fpv_monitor.sv",
-      "source_line": 60
-    }
-  ],
-  "baseline": {
-    "source": "bedrock-rtl/upstream/flow/fpv/buffer/BUILD.bazel",
-    "status": "upstream_formal_target_configured",
-    "tools": [
-      "jg"
-    ]
-  },
-  "build": {
-    "backend_targets": [
-      {
-        "bazel_target": "//flow/fpv/buffer:br_flow_buffer_depth1_test_suite_jg_eapds0_eapvs0_ecpb0_rpo0_rpo0_fpv_test",
-        "custom_tcl_body": "",
-        "tool": "jg"
-      }
-    ],
-    "dependency_closure": "resolved by the upstream Bazel target",
-    "kind": "bazel"
-  },
-  "case_id": "LIV-000341",
-  "configuration": {
-    "configuration_digest": "fff13dc3d3c4",
-    "defines": [
-      "BR_ASSERT_ON",
-      "BR_ENABLE_IMPL_CHECKS",
-      "BR_DISABLE_FINAL_CHECKS",
-      "BR_ENABLE_FPV",
-      "BR_DISABLE_ASSERT_IMM"
-    ],
-    "elaboration_options": [
-      "-parameter Depth 1",
-      "-parameter EnableAssertNoPushBackpressure 0"
-    ],
-    "generator_name": "br_flow_buffer_depth1_test_suite",
-    "kind": "bedrock_bazel_formal_target",
-    "package": "//flow/fpv/buffer",
-    "parameters": {
-      "EnableAssertPushDataStability": "0",
-      "EnableAssertPushValidStability": "0",
-      "EnableCoverPushBackpressure": "0",
-      "RegisterPopOutputs": "0",
-      "RegisterPushOutputs": "0"
-    },
-    "selection": {
-      "candidate_configurations": 12,
-      "policy": "property-family-lower-medoid-v1",
-      "property_family": {
-        "generator_name": "br_flow_buffer_depth1_test_suite",
-        "package": "//flow/fpv/buffer",
-        "source_file": "bedrock-rtl/upstream/flow/fpv/buffer/br_flow_buffer_fpv_monitor.sv",
-        "target_label": "pop_forward_progress_a",
-        "top": "br_flow_buffer"
-      },
-      "score": {
-        "complexity_tiebreak": 0.0,
-        "degenerate_dimensions": 0,
-        "distance_from_lower_medoid": 0.0
-      }
-    }
-  },
-  "design": "br_flow_buffer_depth1_test_suite",
-  "frontend": {
-    "defines": [
-      "BR_ASSERT_ON",
-      "BR_ENABLE_FPV"
-    ],
-    "include_dirs": [],
-    "profile": "bedrock"
-  },
-  "inputs": {
-    "files": [
-      "bedrock-rtl/upstream/flow/fpv/buffer/br_flow_buffer_fpv_monitor.sv"
-    ]
-  },
-  "notes": [
-    "JG and VC Formal variants with identical elaboration are one case.",
-    "The Bazel target owns the complete RTL and assumption closure.",
-    "Selected as the representative configuration for this BedRock design/property family."
-  ],
-  "schema_version": 1,
-  "semantic_key": "bedrock-rtl:bedrock-rtl/upstream/flow/fpv/buffer/br_flow_buffer_fpv_monitor.sv:pop_forward_progress_a://flow/fpv/buffer:br_flow_buffer_depth1_test_suite:fff13dc3d3c4",
   "suite": "bedrock-rtl",
-  "target": {
-    "form": "s_eventually",
-    "label": "pop_forward_progress_a",
-    "language": "SVA",
-    "role": "assert",
-    "selection_scope": "source declaration; all elaborated instances",
-    "source_file": "bedrock-rtl/upstream/flow/fpv/buffer/br_flow_buffer_fpv_monitor.sv",
-    "source_line": 83,
-    "source_variants": [
-      {
-        "form": "s_eventually",
-        "source_line": 83,
-        "text": "`BR_ASSERT(pop_forward_progress_a, push_valid |-> s_eventually (pop_valid))"
-      }
-    ],
-    "text": "`BR_ASSERT(pop_forward_progress_a, push_valid |-> s_eventually (pop_valid))"
+  "top": "br_flow_buffer",
+  "undriven_nets": "symbolic",
+  "files": [
+    "../../bedrock-rtl/upstream/misc/rtl/br_misc_unused.sv",
+    "../../bedrock-rtl/upstream/flow/rtl/internal/br_flow_checks_valid_data_impl.sv",
+    "../../bedrock-rtl/upstream/flow/rtl/internal/br_flow_checks_valid_data_intg.sv",
+    "../../bedrock-rtl/upstream/flow/rtl/br_flow_reg_fwd.sv",
+    "../../bedrock-rtl/upstream/flow/rtl/br_flow_reg_rev.sv",
+    "../../bedrock-rtl/upstream/flow/rtl/br_flow_reg_both.sv",
+    "../../bedrock-rtl/upstream/flow/rtl/br_flow_reg_none.sv",
+    "../../bedrock-rtl/upstream/pkg/br_math_pkg.sv",
+    "../../bedrock-rtl/upstream/counter/rtl/br_counter.sv",
+    "../../bedrock-rtl/upstream/delay/rtl/br_delay_shift_reg.sv",
+    "../../bedrock-rtl/upstream/delay/rtl/br_delay_valid.sv",
+    "../../bedrock-rtl/upstream/misc/rtl/br_misc_tieoff_one.sv",
+    "../../bedrock-rtl/upstream/misc/rtl/br_misc_tieoff_zero.sv",
+    "../../bedrock-rtl/upstream/mux/rtl/br_mux_onehot.sv",
+    "../../bedrock-rtl/upstream/fifo/rtl/internal/br_fifo_staging_buffer.sv",
+    "../../bedrock-rtl/upstream/counter/rtl/br_counter_incr.sv",
+    "../../bedrock-rtl/upstream/fifo/rtl/internal/br_fifo_pop_ctrl_core.sv",
+    "../../bedrock-rtl/upstream/fifo/rtl/internal/br_fifo_pop_ctrl.sv",
+    "../../bedrock-rtl/upstream/fifo/rtl/internal/br_fifo_push_ctrl_core.sv",
+    "../../bedrock-rtl/upstream/fifo/rtl/internal/br_fifo_push_ctrl.sv",
+    "../../bedrock-rtl/upstream/fifo/rtl/br_fifo_ctrl_1r1w.sv",
+    "../../bedrock-rtl/upstream/demux/rtl/br_demux_bin.sv",
+    "../../bedrock-rtl/upstream/ram/rtl/br_ram_addr_decoder.sv",
+    "../../bedrock-rtl/upstream/ram/rtl/br_ram_data_rd_pipe.sv",
+    "../../bedrock-rtl/upstream/enc/rtl/br_enc_bin2onehot.sv",
+    "../../bedrock-rtl/upstream/ram/rtl/br_ram_flops_tile.sv",
+    "../../bedrock-rtl/upstream/ram/rtl/br_ram_flops.sv",
+    "../../bedrock-rtl/upstream/fifo/rtl/br_fifo_flops.sv",
+    "../../bedrock-rtl/upstream/flow/rtl/br_flow_buffer.sv",
+    "../../bedrock-rtl/upstream/flow/fpv/buffer/br_flow_buffer_fpv_monitor.sv"
+  ],
+  "targets": [
+    "pop_forward_progress_a"
+  ],
+  "clocks": [
+    "clk"
+  ],
+  "parameters": {
+    "EnableAssertPushDataStability": "0",
+    "EnableAssertPushValidStability": "0",
+    "EnableCoverPushBackpressure": "0",
+    "RegisterPopOutputs": "0",
+    "RegisterPushOutputs": "0",
+    "Depth": "1",
+    "EnableAssertNoPushBackpressure": "0"
   },
-  "top": "br_flow_buffer"
+  "defines": [
+    "BR_ASSERT_ON",
+    "BR_ENABLE_IMPL_CHECKS",
+    "BR_DISABLE_FINAL_CHECKS",
+    "BR_ENABLE_FPV",
+    "BR_DISABLE_ASSERT_IMM"
+  ],
+  "include_dirs": [
+    "../../bedrock-rtl/upstream/macros"
+  ],
+  "unsupported_requirements": [
+    "The external Verilog Runner default startup/reset contract is not included in the retained snapshot; do not substitute language-default initialization.",
+    "The active source configuration requires unavailable vendor modules: jasper_scoreboard_3."
+  ]
 }

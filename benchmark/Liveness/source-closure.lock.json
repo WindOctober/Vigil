@@ -155,6 +155,7 @@
         "enc/rtl/br_enc_priority_dynamic.sv",
         "enc/rtl/br_enc_priority_encoder.sv",
         "fifo/fpv/BUILD.bazel",
+        "fifo/fpv/br_ram_invariant.tcl",
         "fifo/fpv/br_credit_receiver_fpv_monitor.sv",
         "fifo/fpv/br_fifo/BUILD.bazel",
         "fifo/fpv/br_fifo/br_fifo_basic_fpv_monitor.sv",

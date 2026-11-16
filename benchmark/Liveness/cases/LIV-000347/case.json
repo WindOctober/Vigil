@@ -1,142 +1,49 @@
 {
-  "assumptions": [
-    {
-      "form": "s_eventually",
-      "label": "pop_ready_liveness_a",
-      "source_file": "bedrock-rtl/upstream/flow/fpv/mux/br_flow_burst_mux_basic_fpv_monitor.sv",
-      "source_line": 48
-    },
-    {
-      "form": "other",
-      "label": "magic_flow_stable_a",
-      "source_file": "bedrock-rtl/upstream/flow/fpv/mux/br_flow_burst_mux_basic_fpv_monitor.sv",
-      "source_line": 49
-    },
-    {
-      "form": "s_eventually",
-      "label": "push_last_liveness_a",
-      "source_file": "bedrock-rtl/upstream/flow/fpv/mux/br_flow_burst_mux_basic_fpv_monitor.sv",
-      "source_line": 54
-    },
-    {
-      "form": "other",
-      "label": "color_push_data_a",
-      "source_file": "bedrock-rtl/upstream/flow/fpv/mux/br_flow_burst_mux_basic_fpv_monitor.sv",
-      "source_line": 56
-    },
-    {
-      "form": "other",
-      "label": "no_backpressure_a",
-      "source_file": "bedrock-rtl/upstream/flow/fpv/mux/br_flow_burst_mux_basic_fpv_monitor.sv",
-      "source_line": 58
-    },
-    {
-      "form": "other",
-      "label": "push_valid_stable_a",
-      "source_file": "bedrock-rtl/upstream/flow/fpv/mux/br_flow_burst_mux_basic_fpv_monitor.sv",
-      "source_line": 61
-    },
-    {
-      "form": "other",
-      "label": "push_data_stable_a",
-      "source_file": "bedrock-rtl/upstream/flow/fpv/mux/br_flow_burst_mux_basic_fpv_monitor.sv",
-      "source_line": 64
-    }
-  ],
-  "baseline": {
-    "source": "bedrock-rtl/upstream/flow/fpv/mux/BUILD.bazel",
-    "status": "upstream_formal_target_configured",
-    "tools": [
-      "jg"
-    ]
-  },
-  "build": {
-    "backend_targets": [
-      {
-        "bazel_target": "//flow/fpv/mux:br_flow_burst_mux_lru_test_suite_jg_eapds0_eapvs0_ecpb0_nf2_w4_fpv_test",
-        "custom_tcl_body": "//flow/fpv/mux:br_flow_burst_mux_lru.jg.tcl",
-        "tool": "jg"
-      }
-    ],
-    "dependency_closure": "resolved by the upstream Bazel target",
-    "kind": "bazel"
-  },
-  "case_id": "LIV-000347",
-  "configuration": {
-    "configuration_digest": "766b6ee008e8",
-    "defines": [
-      "BR_ASSERT_ON",
-      "BR_ENABLE_IMPL_CHECKS",
-      "BR_DISABLE_FINAL_CHECKS",
-      "BR_ENABLE_FPV",
-      "BR_DISABLE_ASSERT_IMM"
-    ],
-    "elaboration_options": [],
-    "generator_name": "br_flow_burst_mux_lru_test_suite",
-    "kind": "bedrock_bazel_formal_target",
-    "package": "//flow/fpv/mux",
-    "parameters": {
-      "EnableAssertPushDataStability": "0",
-      "EnableAssertPushValidStability": "0",
-      "EnableCoverPushBackpressure": "0",
-      "NumFlows": "2",
-      "Width": "4"
-    },
-    "selection": {
-      "candidate_configurations": 32,
-      "policy": "property-family-lower-medoid-v1",
-      "property_family": {
-        "generator_name": "br_flow_burst_mux_lru_test_suite",
-        "package": "//flow/fpv/mux",
-        "source_file": "bedrock-rtl/upstream/flow/fpv/mux/br_flow_burst_mux_basic_fpv_monitor.sv",
-        "target_label": "must_grant_a",
-        "top": "br_flow_burst_mux_lru"
-      },
-      "score": {
-        "complexity_tiebreak": 0.333333333333,
-        "degenerate_dimensions": 0,
-        "distance_from_lower_medoid": 0.0
-      }
-    }
-  },
-  "design": "br_flow_burst_mux_lru_test_suite",
-  "frontend": {
-    "defines": [
-      "BR_ASSERT_ON",
-      "BR_ENABLE_FPV"
-    ],
-    "include_dirs": [],
-    "profile": "bedrock"
-  },
-  "inputs": {
-    "files": [
-      "bedrock-rtl/upstream/flow/fpv/mux/br_flow_burst_mux_basic_fpv_monitor.sv"
-    ]
-  },
-  "notes": [
-    "JG and VC Formal variants with identical elaboration are one case.",
-    "The Bazel target owns the complete RTL and assumption closure.",
-    "Selected as the representative configuration for this BedRock design/property family."
-  ],
-  "schema_version": 1,
-  "semantic_key": "bedrock-rtl:bedrock-rtl/upstream/flow/fpv/mux/br_flow_burst_mux_basic_fpv_monitor.sv:must_grant_a://flow/fpv/mux:br_flow_burst_mux_lru_test_suite:766b6ee008e8",
   "suite": "bedrock-rtl",
-  "target": {
-    "form": "s_eventually",
-    "label": "must_grant_a",
-    "language": "SVA",
-    "role": "assert",
-    "selection_scope": "source declaration; all elaborated instances",
-    "source_file": "bedrock-rtl/upstream/flow/fpv/mux/br_flow_burst_mux_basic_fpv_monitor.sv",
-    "source_line": 109,
-    "source_variants": [
-      {
-        "form": "s_eventually",
-        "source_line": 109,
-        "text": "`BR_ASSERT(must_grant_a, |push_valid |-> s_eventually pop_valid)"
-      }
-    ],
-    "text": "`BR_ASSERT(must_grant_a, |push_valid |-> s_eventually pop_valid)"
+  "top": "br_flow_burst_mux_lru",
+  "undriven_nets": "symbolic",
+  "files": [
+    "../../bedrock-rtl/upstream/flow/fpv/mux/br_flow_burst_mux_basic_fpv_monitor.sv",
+    "../../bedrock-rtl/upstream/arb/fpv/lru_basic_fpv_monitor.sv",
+    "../../bedrock-rtl/upstream/arb/rtl/internal/br_arb_pairwise_core_internal.sv",
+    "../../bedrock-rtl/upstream/misc/rtl/br_misc_unused.sv",
+    "../../bedrock-rtl/upstream/arb/rtl/internal/br_lru_state_internal.sv",
+    "../../bedrock-rtl/upstream/arb/rtl/internal/br_arb_lru_internal.sv",
+    "../../bedrock-rtl/upstream/flow/rtl/internal/br_flow_checks_valid_data_impl.sv",
+    "../../bedrock-rtl/upstream/flow/rtl/internal/br_flow_checks_valid_data_intg.sv",
+    "../../bedrock-rtl/upstream/flow/rtl/internal/br_flow_arb_core.sv",
+    "../../bedrock-rtl/upstream/mux/rtl/br_mux_onehot.sv",
+    "../../bedrock-rtl/upstream/flow/rtl/internal/br_flow_mux_core.sv",
+    "../../bedrock-rtl/upstream/arb/rtl/br_arb_grant_hold.sv",
+    "../../bedrock-rtl/upstream/flow/rtl/internal/br_flow_burst_mux_core.sv",
+    "../../bedrock-rtl/upstream/flow/rtl/br_flow_burst_mux_lru.sv",
+    "../../bedrock-rtl/upstream/flow/fpv/mux/br_flow_burst_mux_lru_fpv_monitor.sv"
+  ],
+  "targets": [
+    "must_grant_a"
+  ],
+  "clocks": [
+    "clk"
+  ],
+  "parameters": {
+    "EnableAssertPushDataStability": "0",
+    "EnableAssertPushValidStability": "0",
+    "EnableCoverPushBackpressure": "0",
+    "NumFlows": "2",
+    "Width": "4"
   },
-  "top": "br_flow_burst_mux_lru"
+  "defines": [
+    "BR_ASSERT_ON",
+    "BR_ENABLE_IMPL_CHECKS",
+    "BR_DISABLE_FINAL_CHECKS",
+    "BR_ENABLE_FPV",
+    "BR_DISABLE_ASSERT_IMM"
+  ],
+  "include_dirs": [
+    "../../bedrock-rtl/upstream/macros"
+  ],
+  "unsupported_requirements": [
+    "Upstream reset rst requires a clocked startup/reset-release protocol; the case loader currently supports only an asynchronous startup pulse.",
+    "The active source configuration requires unavailable vendor modules: jasper_scoreboard_3."
+  ]
 }

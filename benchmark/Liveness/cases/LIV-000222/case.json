@@ -1,141 +1,113 @@
 {
-  "assumptions": [
-    {
-      "form": "other",
-      "label": "legal_awid_a",
-      "source_file": "bedrock-rtl/upstream/amba/fpv/br_amba_axi_isolate_sub_fpv_monitor.sv",
-      "source_line": 126
-    },
-    {
-      "form": "other",
-      "label": "legal_bid_a",
-      "source_file": "bedrock-rtl/upstream/amba/fpv/br_amba_axi_isolate_sub_fpv_monitor.sv",
-      "source_line": 127
-    },
-    {
-      "form": "other",
-      "label": "legal_arid_a",
-      "source_file": "bedrock-rtl/upstream/amba/fpv/br_amba_axi_isolate_sub_fpv_monitor.sv",
-      "source_line": 128
-    },
-    {
-      "form": "other",
-      "label": "legal_rid_a",
-      "source_file": "bedrock-rtl/upstream/amba/fpv/br_amba_axi_isolate_sub_fpv_monitor.sv",
-      "source_line": 129
-    },
-    {
-      "form": "other",
-      "label": "max_aw_perId_a",
-      "source_file": "bedrock-rtl/upstream/amba/fpv/br_amba_axi_isolate_sub_fpv_monitor.sv",
-      "source_line": 141
-    },
-    {
-      "form": "other",
-      "label": "max_ar_perId_a",
-      "source_file": "bedrock-rtl/upstream/amba/fpv/br_amba_axi_isolate_sub_fpv_monitor.sv",
-      "source_line": 150
-    }
-  ],
-  "baseline": {
-    "source": "bedrock-rtl/upstream/amba/fpv/BUILD.bazel",
-    "status": "upstream_formal_target_configured",
-    "tools": [
-      "jg"
-    ]
-  },
-  "build": {
-    "backend_targets": [
-      {
-        "bazel_target": "//amba/fpv:br_amba_axi_isolate_sub_test_suite_jg_aaiw1_aaiw1_mabl1_spirtfd2_udffrt0_fpv_test",
-        "custom_tcl_body": "//amba/fpv:br_amba_axi_isolate_sub_fpv.jg.tcl",
-        "tool": "jg"
-      }
-    ],
-    "dependency_closure": "resolved by the upstream Bazel target",
-    "kind": "bazel"
-  },
-  "case_id": "LIV-000222",
-  "configuration": {
-    "configuration_digest": "7d1be4fd5b62",
-    "defines": [
-      "BR_ASSERT_ON",
-      "BR_ENABLE_IMPL_CHECKS",
-      "BR_DISABLE_FINAL_CHECKS",
-      "BR_ENABLE_FPV",
-      "BR_DISABLE_ASSERT_IMM"
-    ],
-    "elaboration_options": [
-      "-parameter AwMaxOutstanding 4",
-      "-parameter ArMaxOutstanding 4",
-      "-parameter AwAxiIdCount 2",
-      "-parameter ArAxiIdCount 2"
-    ],
-    "generator_name": "br_amba_axi_isolate_sub_test_suite",
-    "kind": "bedrock_bazel_formal_target",
-    "package": "//amba/fpv",
-    "parameters": {
-      "ArAxiIdWidth": "1",
-      "AwAxiIdWidth": "1",
-      "MaxAxiBurstLen": "1",
-      "StaticPerIdReadTrackerFifoDepth": "2",
-      "UseDynamicFifoForReadTracker": "0"
-    },
-    "selection": {
-      "candidate_configurations": 32,
-      "policy": "property-family-lower-medoid-v1",
-      "property_family": {
-        "generator_name": "br_amba_axi_isolate_sub_test_suite",
-        "package": "//amba/fpv",
-        "source_file": "bedrock-rtl/upstream/amba/fpv/br_amba_axi_isolate_sub_fpv_monitor.sv",
-        "target_label": "eventually_back_to_normal_a",
-        "top": "br_amba_axi_isolate_sub"
-      },
-      "score": {
-        "complexity_tiebreak": 1.0,
-        "degenerate_dimensions": 0,
-        "distance_from_lower_medoid": 0.0
-      }
-    }
-  },
-  "design": "br_amba_axi_isolate_sub_test_suite",
-  "frontend": {
-    "defines": [
-      "BR_ASSERT_ON",
-      "BR_ENABLE_FPV"
-    ],
-    "include_dirs": [],
-    "profile": "bedrock"
-  },
-  "inputs": {
-    "files": [
-      "bedrock-rtl/upstream/amba/fpv/br_amba_axi_isolate_sub_fpv_monitor.sv"
-    ]
-  },
-  "notes": [
-    "JG and VC Formal variants with identical elaboration are one case.",
-    "The Bazel target owns the complete RTL and assumption closure.",
-    "Selected as the representative configuration for this BedRock design/property family."
-  ],
-  "schema_version": 1,
-  "semantic_key": "bedrock-rtl:bedrock-rtl/upstream/amba/fpv/br_amba_axi_isolate_sub_fpv_monitor.sv:eventually_back_to_normal_a://amba/fpv:br_amba_axi_isolate_sub_test_suite:7d1be4fd5b62",
   "suite": "bedrock-rtl",
-  "target": {
-    "form": "s_eventually",
-    "label": "eventually_back_to_normal_a",
-    "language": "SVA",
-    "role": "assert",
-    "selection_scope": "source declaration; all elaborated instances",
-    "source_file": "bedrock-rtl/upstream/amba/fpv/br_amba_axi_isolate_sub_fpv_monitor.sv",
-    "source_line": 164,
-    "source_variants": [
-      {
-        "form": "s_eventually",
-        "source_line": 164,
-        "text": "`BR_ASSERT(eventually_back_to_normal_a, $fell(isolate_req) |-> s_eventually $fell(isolate_done))"
-      }
-    ],
-    "text": "`BR_ASSERT(eventually_back_to_normal_a, $fell(isolate_req) |-> s_eventually $fell(isolate_done))"
+  "top": "br_amba_axi_isolate_sub",
+  "undriven_nets": "symbolic",
+  "files": [
+    "../../bedrock-rtl/upstream/amba/rtl/br_amba_pkg.sv",
+    "../../bedrock-rtl/upstream/misc/rtl/br_misc_unused.sv",
+    "../../bedrock-rtl/upstream/pkg/br_math_pkg.sv",
+    "../../bedrock-rtl/upstream/counter/rtl/br_counter.sv",
+    "../../bedrock-rtl/upstream/amba/rtl/internal/br_amba_iso_req_tracker.sv",
+    "../../bedrock-rtl/upstream/amba/rtl/internal/br_amba_iso_us_fsm.sv",
+    "../../bedrock-rtl/upstream/counter/rtl/br_counter_incr.sv",
+    "../../bedrock-rtl/upstream/delay/rtl/br_delay_shift_reg.sv",
+    "../../bedrock-rtl/upstream/delay/rtl/br_delay_valid.sv",
+    "../../bedrock-rtl/upstream/flow/rtl/internal/br_flow_checks_valid_data_impl.sv",
+    "../../bedrock-rtl/upstream/flow/rtl/internal/br_flow_checks_valid_data_intg.sv",
+    "../../bedrock-rtl/upstream/flow/rtl/br_flow_reg_fwd.sv",
+    "../../bedrock-rtl/upstream/flow/rtl/br_flow_reg_rev.sv",
+    "../../bedrock-rtl/upstream/misc/rtl/br_misc_tieoff_one.sv",
+    "../../bedrock-rtl/upstream/misc/rtl/br_misc_tieoff_zero.sv",
+    "../../bedrock-rtl/upstream/mux/rtl/br_mux_onehot.sv",
+    "../../bedrock-rtl/upstream/fifo/rtl/internal/br_fifo_staging_buffer.sv",
+    "../../bedrock-rtl/upstream/fifo/rtl/internal/br_fifo_pop_ctrl_core.sv",
+    "../../bedrock-rtl/upstream/fifo/rtl/internal/br_fifo_pop_ctrl.sv",
+    "../../bedrock-rtl/upstream/fifo/rtl/internal/br_fifo_push_ctrl_core.sv",
+    "../../bedrock-rtl/upstream/fifo/rtl/internal/br_fifo_push_ctrl.sv",
+    "../../bedrock-rtl/upstream/fifo/rtl/br_fifo_ctrl_1r1w.sv",
+    "../../bedrock-rtl/upstream/demux/rtl/br_demux_bin.sv",
+    "../../bedrock-rtl/upstream/ram/rtl/br_ram_addr_decoder.sv",
+    "../../bedrock-rtl/upstream/ram/rtl/br_ram_data_rd_pipe.sv",
+    "../../bedrock-rtl/upstream/enc/rtl/br_enc_bin2onehot.sv",
+    "../../bedrock-rtl/upstream/ram/rtl/br_ram_flops_tile.sv",
+    "../../bedrock-rtl/upstream/ram/rtl/br_ram_flops.sv",
+    "../../bedrock-rtl/upstream/fifo/rtl/br_fifo_flops.sv",
+    "../../bedrock-rtl/upstream/amba/rtl/internal/br_amba_iso_wdata_align.sv",
+    "../../bedrock-rtl/upstream/amba/rtl/br_amba_axi_isolate_mgr.sv",
+    "../../bedrock-rtl/upstream/amba/rtl/internal/br_amba_iso_ds_fsm.sv",
+    "../../bedrock-rtl/upstream/arb/rtl/internal/br_rr_state_internal.sv",
+    "../../bedrock-rtl/upstream/arb/rtl/internal/br_arb_rr_internal.sv",
+    "../../bedrock-rtl/upstream/arb/rtl/br_arb_rr.sv",
+    "../../bedrock-rtl/upstream/arb/rtl/internal/br_arb_pairwise_core_internal.sv",
+    "../../bedrock-rtl/upstream/arb/rtl/internal/br_lru_state_internal.sv",
+    "../../bedrock-rtl/upstream/arb/rtl/internal/br_arb_lru_internal.sv",
+    "../../bedrock-rtl/upstream/flow/rtl/br_flow_demux_select_unstable.sv",
+    "../../bedrock-rtl/upstream/flow/rtl/internal/br_flow_arb_core.sv",
+    "../../bedrock-rtl/upstream/flow/rtl/internal/br_flow_mux_core.sv",
+    "../../bedrock-rtl/upstream/fifo/rtl/internal/br_fifo_shared_read_xbar.sv",
+    "../../bedrock-rtl/upstream/flow/rtl/br_flow_fork_select_multihot.sv",
+    "../../bedrock-rtl/upstream/flow/rtl/br_flow_fork.sv",
+    "../../bedrock-rtl/upstream/flow/rtl/br_flow_join_select_multihot.sv",
+    "../../bedrock-rtl/upstream/flow/rtl/br_flow_join.sv",
+    "../../bedrock-rtl/upstream/flow/rtl/br_flow_mux_select_unstable.sv",
+    "../../bedrock-rtl/upstream/fifo/rtl/br_fifo_shared_pop_ctrl_ext_arbiter.sv",
+    "../../bedrock-rtl/upstream/fifo/rtl/br_fifo_shared_pop_ctrl.sv",
+    "../../bedrock-rtl/upstream/enc/rtl/br_enc_countones.sv",
+    "../../bedrock-rtl/upstream/enc/rtl/br_enc_priority_encoder.sv",
+    "../../bedrock-rtl/upstream/shift/rtl/br_shift_rotate.sv",
+    "../../bedrock-rtl/upstream/tracker/rtl/br_tracker_linked_list_ctrl.sv",
+    "../../bedrock-rtl/upstream/fifo/rtl/internal/br_fifo_shared_dynamic_ptr_mgr.sv",
+    "../../bedrock-rtl/upstream/enc/rtl/br_enc_priority_dynamic.sv",
+    "../../bedrock-rtl/upstream/mux/rtl/br_mux_bin.sv",
+    "../../bedrock-rtl/upstream/arb/rtl/br_arb_multi_rr.sv",
+    "../../bedrock-rtl/upstream/multi_xfer/rtl/internal/br_multi_xfer_checks_sendable_data_intg.sv",
+    "../../bedrock-rtl/upstream/multi_xfer/rtl/internal/br_multi_xfer_distributor_core.sv",
+    "../../bedrock-rtl/upstream/multi_xfer/rtl/br_multi_xfer_distributor_rr.sv",
+    "../../bedrock-rtl/upstream/delay/rtl/br_delay.sv",
+    "../../bedrock-rtl/upstream/enc/rtl/br_enc_onehot2bin.sv",
+    "../../bedrock-rtl/upstream/multi_xfer/rtl/internal/br_multi_xfer_checks_sendable_data_impl.sv",
+    "../../bedrock-rtl/upstream/shift/rtl/br_shift_left.sv",
+    "../../bedrock-rtl/upstream/shift/rtl/br_shift_right.sv",
+    "../../bedrock-rtl/upstream/multi_xfer/rtl/br_multi_xfer_reg_fwd.sv",
+    "../../bedrock-rtl/upstream/tracker/rtl/br_tracker_freelist.sv",
+    "../../bedrock-rtl/upstream/fifo/rtl/internal/br_fifo_shared_dynamic_push_ctrl.sv",
+    "../../bedrock-rtl/upstream/fifo/rtl/br_fifo_shared_dynamic_ctrl.sv",
+    "../../bedrock-rtl/upstream/fifo/rtl/br_fifo_shared_dynamic_flops.sv",
+    "../../bedrock-rtl/upstream/amba/rtl/internal/br_amba_iso_resp_tracker.sv",
+    "../../bedrock-rtl/upstream/amba/rtl/br_amba_axi_isolate_sub.sv",
+    "../../bedrock-rtl/upstream/fpv/lib/fv_4phase_handshake.sv",
+    "../../bedrock-rtl/upstream/amba/fpv/isolate_axi_protocol_fv_check.sv",
+    "../../bedrock-rtl/upstream/amba/fpv/br_amba_axi_isolate_sub_fpv_monitor.sv"
+  ],
+  "targets": [
+    "eventually_back_to_normal_a"
+  ],
+  "clocks": [
+    "clk"
+  ],
+  "parameters": {
+    "ArAxiIdWidth": "1",
+    "AwAxiIdWidth": "1",
+    "MaxAxiBurstLen": "1",
+    "StaticPerIdReadTrackerFifoDepth": "2",
+    "UseDynamicFifoForReadTracker": "0",
+    "AwMaxOutstanding": "4",
+    "ArMaxOutstanding": "4",
+    "AwAxiIdCount": "2",
+    "ArAxiIdCount": "2"
   },
-  "top": "br_amba_axi_isolate_sub"
+  "defines": [
+    "BR_ASSERT_ON",
+    "BR_ENABLE_IMPL_CHECKS",
+    "BR_DISABLE_FINAL_CHECKS",
+    "BR_ENABLE_FPV",
+    "BR_DISABLE_ASSERT_IMM"
+  ],
+  "include_dirs": [
+    "../../bedrock-rtl/upstream/macros"
+  ],
+  "unsupported_requirements": [
+    "Upstream reset rst requires a clocked startup/reset-release protocol; the case loader currently supports only an asynchronous startup pulse.",
+    "The active source configuration requires unavailable vendor modules: axi4_master, axi4_slave."
+  ]
 }
