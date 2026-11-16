@@ -94,6 +94,20 @@ impl TransitionSystem {
                 input.sampled.special(),
             ]);
         }
+        for (index, history) in self.histories.iter().enumerate() {
+            writeln!(out, "History H{index}: expression={:?}, clock={} {:?}, before=({}, {}), after=({}, {}), next=({}, {}) [payload, special]",
+                history.expression, design.signal(history.clock).name, history.edge,
+                history.before.payload(), history.before.special(), history.after.payload(), history.after.special(),
+                history.value.payload(), history.value.special()).unwrap();
+            roots.extend([
+                history.before.payload(),
+                history.before.special(),
+                history.after.payload(),
+                history.after.special(),
+                history.value.payload(),
+                history.value.special(),
+            ]);
+        }
         for edge in &self.transitions {
             writeln!(out, "{}: S0 -> S0; relation={}", edge.id, edge.relation).unwrap();
             roots.push(edge.relation.clone().into());

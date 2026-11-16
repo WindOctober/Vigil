@@ -309,3 +309,68 @@ fn startup_sequences_bind_history_across_steps_and_independent_initial_images() 
     }
     check(&[first, second], Status::Unsat);
 }
+
+#[test]
+fn scheduled_history_ignores_input_changes_between_sampling_edges() {
+    let loaded = load(
+        r#"module dut(input bit clk, input bit [1:0] x);
+        A: assume property (@(posedge clk) $stable(x));
+    endmodule"#,
+    );
+    let d = &loaded.design.design;
+    for (last, expected) in [("00", Status::Sat), ("01", Status::Unsat)] {
+        // The intermediate value is legal, but must not replace the first sample.
+        let boundaries = [
+            ("0", "00"),
+            ("0", "00"),
+            ("1", "00"),
+            ("1", "01"),
+            ("0", "01"),
+            ("0", last),
+            ("1", last),
+        ];
+        let mut prior: Option<TransitionSystem> = None;
+        let mut assertions = Vec::new();
+        for index in 0..6 {
+            let mut s = system(&loaded);
+            s.schedule_clocks(d, &["clk".into()]).unwrap();
+            assertions.push(s.relation.clone());
+            if index == 0 {
+                assertions.push(
+                    s.initial_state(d, &InitialOptions::default())
+                        .unwrap()
+                        .predicate,
+                );
+            }
+            assertions.push(
+                vigil::environment::step_constraints(d, loaded.graph.contract(), &mut s).unwrap(),
+            );
+            for (after, (clk, x)) in [(false, boundaries[index]), (true, boundaries[index + 1])] {
+                for (name, bits) in [("clk", clk), ("x", x)] {
+                    let value = input(&s, d, name, after);
+                    assertions.push(equal(&mut s, value, bits));
+                }
+            }
+            if let Some(previous) = &prior {
+                for (old, new) in previous.histories.iter().zip(&s.histories) {
+                    assertions.push(s.formula.same_value(old.after.clone(), new.before.clone()));
+                }
+                for (old, new) in previous.inputs.iter().zip(&s.inputs) {
+                    assertions.push(
+                        s.formula
+                            .same_value(old.sampled.clone(), new.before.clone()),
+                    );
+                }
+                assertions.push(
+                    previous
+                        .clock_model
+                        .as_ref()
+                        .unwrap()
+                        .link(&mut s.formula, s.clock_model.as_ref().unwrap()),
+                );
+            }
+            prior = Some(s);
+        }
+        check(&assertions, expected);
+    }
+}

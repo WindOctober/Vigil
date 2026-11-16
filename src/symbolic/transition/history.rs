@@ -13,6 +13,38 @@ pub struct HistoryUpdate {
     pub value: Logic,
 }
 
+impl HistoryUpdate {
+    /// Allocate an observation cell. Its initial value is supplied by the
+    /// consumer: SVA defaults and proof-monitor initialization are distinct.
+    pub(crate) fn new(
+        f: &mut Formula,
+        name: &str,
+        expression: ExprId,
+        timing: (SignalId, EdgeKind),
+        sampled: Logic,
+        initial: Logic,
+    ) -> Self {
+        let before = f.logic_input(&format!("{name}_pre"), sampled.width, sampled.signed, true);
+        let after = f.logic_input(&format!("{name}_post"), sampled.width, sampled.signed, true);
+        Self {
+            expression,
+            clock: timing.0,
+            edge: timing.1,
+            value: before.clone(),
+            before,
+            after,
+            sampled,
+            initial,
+        }
+    }
+
+    /// Sampling observes the source boundary; other global steps retain history.
+    pub(crate) fn update(&mut self, f: &mut Formula, event: BoolTerm) -> BoolTerm {
+        self.value = f.logic_ite(event, self.sampled.clone(), self.before.clone());
+        f.same_value(self.after.clone(), self.value.clone())
+    }
+}
+
 #[derive(Clone, Copy, Eq, PartialEq)]
 pub(super) enum SamplingFrame {
     Before,
@@ -87,28 +119,14 @@ impl Builder<'_> {
             let initial = initial?;
             let index = self.histories.len();
             // History may start X even when formal inputs are known bits.
-            let before = self.formula.logic_input(
-                &format!("history_{index}_pre"),
-                current.width,
-                current.signed,
-                true,
-            );
-            let after = self.formula.logic_input(
-                &format!("history_{index}_post"),
-                current.width,
-                current.signed,
-                true,
-            );
-            self.histories.push(HistoryUpdate {
-                expression: *value,
-                clock,
-                edge,
-                before: before.clone(),
-                after,
-                sampled: current.clone(),
+            self.histories.push(HistoryUpdate::new(
+                &mut self.formula,
+                &format!("history_{index}"),
+                *value,
+                (clock, edge),
+                current.clone(),
                 initial,
-                value: before,
-            });
+            ));
             index
         };
         let previous = if frame == SamplingFrame::Before {
@@ -158,12 +176,7 @@ impl Builder<'_> {
                 history.edge,
             )?;
             self.event_inputs.insert(history.clock);
-            history.value =
-                self.formula
-                    .logic_ite(event, history.sampled.clone(), history.before.clone());
-            let step = self
-                .formula
-                .same_value(history.after.clone(), history.value.clone());
+            let step = history.update(&mut self.formula, event);
             relation = self.formula.and(relation, step);
             let start = self
                 .formula

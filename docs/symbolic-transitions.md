@@ -128,6 +128,12 @@ Their initial values follow declaration/type sampling defaults, not the result o
 source initialization or latch settling. `$past` and nested sampled calls remain
 unsupported.
 
+`HistoryUpdate` shares cell allocation and guarded updates across observation
+consumers. Only before/after are state coordinates; sampled/value are expressions.
+A cell changes at its own sampling edge and otherwise retains its previous value.
+Step composition links its post-state to the next step's pre-state. Consumers supply
+initial values explicitly: SVA sampling defaults are not proof-monitor defaults.
+
 Unsupported forms fail explicitly, including mutable memories, runtime RTL function
 calls, partial continuous drivers, derived clocks, overlapping writers, delays,
 wildcard or qualified cases, explicit combinational read-before-write, latch
