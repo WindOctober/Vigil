@@ -1,5 +1,6 @@
 //! Coverage checking with source-aware initialization.
 mod coverage;
+pub mod step;
 pub use coverage::{
     Check, CoverageReport, Frame, Obligation, SignalValue, Verdict, verify_coverage,
 };
