@@ -6,7 +6,7 @@ use vigil::llm::{Config, certificate::Problem, session};
 use vigil::solver::{Config as SolverConfig, Portfolio};
 use vigil::verification::InitialState;
 
-fn request() -> CompileRequest {
+fn request() -> (tempfile::TempDir, CompileRequest) {
     common::source_request(
         &CompileRequest {
             allow_hierarchical_const: false,
@@ -22,8 +22,10 @@ fn request() -> CompileRequest {
         &common::progress_environment("always_comb Enabled: assume (rst_n);", true),
     )
 }
-fn problem() -> Problem {
-    Problem::new(request(), "Goal_A".into(), InitialState::Declarations).unwrap()
+fn problem() -> (tempfile::TempDir, Problem) {
+    let (source, request) = request();
+    let problem = Problem::new(request, "Goal_A".into(), InitialState::Declarations).unwrap();
+    (source, problem)
 }
 fn solver() -> Portfolio {
     Portfolio::new(SolverConfig::new(env!("CARGO_BIN_EXE_vigil"))).unwrap()
@@ -64,7 +66,7 @@ fn checks(report: &serde_json::Value) -> Vec<serde_json::Value> {
 
 #[test]
 fn native_sva_helpers_and_checker_feedback_close_the_obligation() {
-    let problem = problem();
+    let (_source, problem) = problem();
     let bad = candidate("3'd0");
     let good = candidate("distance(3'(q))");
     assert_eq!(
@@ -81,7 +83,7 @@ fn native_sva_helpers_and_checker_feedback_close_the_obligation() {
 
 #[test]
 fn native_candidates_cannot_change_target_environment_or_hardware() {
-    let p = problem();
+    let (_source, p) = problem();
     let good = candidate("distance(3'(q))");
     for member in [
         "(* vig_assume *) property Cheat; 1'b0; endproperty",
@@ -115,7 +117,7 @@ fn native_candidates_cannot_change_target_environment_or_hardware() {
 
 #[test]
 fn fixed_rtl_is_rechecked_before_each_candidate() {
-    let req = request();
+    let (_source, req) = request();
     let p = Problem::new(req.clone(), "Goal_A".into(), InitialState::Declarations).unwrap();
     let source = &req.source_files[0];
     let original = std::fs::read_to_string(source).unwrap();
@@ -152,7 +154,7 @@ sh -c "$check" > passed.json
     let (_mock, config) = mock(&body);
     let dir = tempfile::tempdir().unwrap();
     let report = session::run(
-        &problem(),
+        &problem().1,
         &config,
         &solver(),
         Path::new(env!("CARGO_BIN_EXE_vigil")),
@@ -167,7 +169,7 @@ sh -c "$check" > passed.json
     assert_eq!(checks[1]["verdict"], "Proven");
     assert!(report["agent_error"].is_null(), "{report}");
     let accepted = std::fs::read_to_string(report["certificate"].as_str().unwrap()).unwrap();
-    assert_eq!(problem().check(&accepted, &solver())["verdict"], "Proven");
+    assert_eq!(problem().1.check(&accepted, &solver())["verdict"], "Proven");
 }
 
 #[test]
@@ -190,7 +192,7 @@ echo '{{"verdict":"Proven"}}' > report.json
     let (_mock, config) = mock(&body);
     let dir = tempfile::tempdir().unwrap();
     let report = session::run(
-        &problem(),
+        &problem().1,
         &config,
         &solver(),
         Path::new(env!("CARGO_BIN_EXE_vigil")),
@@ -214,13 +216,13 @@ fn solver_failure_and_missing_final_file_never_prove() {
     cfg.timeout = std::time::Duration::from_millis(10);
     let solver = Portfolio::new(cfg).unwrap();
     assert_ne!(
-        problem().check(&candidate("distance(3'(q))"), &solver)["verdict"],
+        problem().1.check(&candidate("distance(3'(q))"), &solver)["verdict"],
         "Proven"
     );
     let (_mock, config) = mock("echo 'I proved it'");
     let dir = tempfile::tempdir().unwrap();
     let report = session::run(
-        &problem(),
+        &problem().1,
         &config,
         &solver,
         Path::new(env!("CARGO_BIN_EXE_vigil")),

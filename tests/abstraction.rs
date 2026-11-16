@@ -266,12 +266,7 @@ fn real_lfsr_contract_preserves_target_clock_and_strong_eventuality() {
             top_modules: vec!["prim_lfsr".into()],
             parameters: vec![format!("LfsrDw={width}")],
         };
-        let result = common::lower(
-            &request,
-            common::lfsr_model(),
-            "lfsr.sva",
-            Some(&common::lfsr_environment()),
-        );
+        let result = common::lower(&request, common::lfsr_model(), "lfsr.sva", None);
         if width != 8 {
             assert!(
                 result

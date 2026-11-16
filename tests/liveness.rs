@@ -43,7 +43,7 @@ fn load_lfsr(model: &str) -> LoweredModel {
         },
         model,
         "lfsr.sva",
-        Some(&common::lfsr_environment()),
+        None,
     )
     .unwrap()
 }
@@ -484,4 +484,24 @@ fn bad_suffix_reachability_may_pass_through_a_goal_node() {
     .unwrap();
     assert_eq!(report.verdict, Verdict::NeedsCertificate);
     assert_eq!(report.bad_components, [vec!["Bad".to_string()]]);
+}
+
+#[test]
+fn vacuous_initial_domain_never_becomes_a_liveness_proof() {
+    let loaded = fixture("trivial_goal", "", true);
+    let mut system = vigil::liveness::prepare(&loaded.design.design, &loaded.graph).unwrap();
+    let initial = system.formula.boolean(false);
+    let report = vigil::liveness::verify_progress(
+        &loaded.design.design,
+        &loaded.graph,
+        &mut system,
+        initial,
+        &solver(None),
+    )
+    .unwrap();
+    assert_eq!(report.verdict, Verdict::CoverageFailed);
+    assert_eq!(
+        report.coverage.verdict,
+        vigil::verification::Verdict::InconsistentInitial
+    );
 }

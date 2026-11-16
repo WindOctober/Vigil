@@ -1,6 +1,5 @@
 #![allow(dead_code)]
 
-use std::sync::atomic::{AtomicUsize, Ordering};
 use vigil::ffi::CompileRequest;
 
 /// Test-only construction of ordinary RTL compilation inputs.
@@ -13,9 +12,6 @@ pub fn rtl(text: &str) -> Rtl {
         text: text.into(),
         replacements: vec![],
     }
-}
-pub fn lfsr_environment() -> Rtl {
-    rtl("")
 }
 pub fn lfsr_initial(design: &vigil::vir::Design) -> vigil::verification::InitialState {
     let case = vigil::case::Case::read(std::path::Path::new(concat!(
@@ -33,8 +29,10 @@ pub fn progress_environment(members: &str, progress: bool) -> Rtl {
     };
     rtl(&format!("{clock}\n{members}"))
 }
-pub fn source_request(request: &CompileRequest, source: &Rtl) -> CompileRequest {
-    static NEXT: AtomicUsize = AtomicUsize::new(0);
+pub fn source_request(
+    request: &CompileRequest,
+    source: &Rtl,
+) -> (tempfile::TempDir, CompileRequest) {
     let mut request = request.clone();
     let top = request.top_modules.first().unwrap();
     let original = std::path::Path::new(&request.source_files[0]);
@@ -45,19 +43,17 @@ pub fn source_request(request: &CompileRequest, source: &Rtl) -> CompileRequest 
     let start = text.find(&format!("module {top}")).unwrap();
     let end = start + text[start..].find("endmodule").unwrap();
     text.insert_str(end, &format!("\n{}\n", source.text));
-    let directory = std::env::temp_dir().join(format!(
-        "vigil-rtl-input-{}-{}",
-        std::process::id(),
-        NEXT.fetch_add(1, Ordering::Relaxed)
-    ));
-    std::fs::create_dir(&directory).unwrap();
-    let path = directory.join("design.sv");
+    let directory = tempfile::Builder::new()
+        .prefix("vigil-rtl-input-")
+        .tempdir()
+        .unwrap();
+    let path = directory.path().join("design.sv");
     std::fs::write(&path, text).unwrap();
     request
         .include_dirs
         .push(original.parent().unwrap().to_string_lossy().into_owned());
     request.source_files[0] = path.to_string_lossy().into_owned();
-    request
+    (directory, request)
 }
 pub fn lower(
     request: &CompileRequest,
@@ -65,10 +61,12 @@ pub fn lower(
     path: &str,
     source: Option<&Rtl>,
 ) -> Result<vigil::frontend::LoweredModel, vigil::frontend::FrontendError> {
-    let request = source
-        .map(|source| source_request(request, source))
-        .unwrap_or_else(|| request.clone());
-    vigil::frontend::lower_with_model(&request, model, path)
+    let modified = source.map(|source| source_request(request, source));
+    let request = modified
+        .as_ref()
+        .map(|(_, request)| request)
+        .unwrap_or(request);
+    vigil::frontend::lower_with_model(request, model, path)
 }
 
 /// Regression-only certificate synthesis; never provided to the online proof agent.

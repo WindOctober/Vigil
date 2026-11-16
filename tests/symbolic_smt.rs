@@ -480,9 +480,7 @@ fn simultaneous_clocks_share_pre_state_and_declaration_initialization_is_separat
         .find(|u| u.signal == signal(&design, "b"))
         .unwrap()
         .clone();
-    // The catalog edge is a global step, not one independently scheduled process.
-    assert_eq!(s.transitions.len(), 1);
-    let mut assumptions = vec![s.transitions[0].relation.clone()];
+    let mut assumptions = vec![s.relation.clone()];
     for (name, old, new) in [("clk_a", 0, 1), ("clk_b", 1, 0)] {
         let (old_value, new_value) = input(&s, signal(&design, name));
         assumptions.push(known_eq(&mut s.formula, old_value, old));

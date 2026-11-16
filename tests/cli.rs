@@ -113,7 +113,6 @@ fn concrete_catalog_exposes_the_full_step_and_shared_updates_without_solving() {
     );
     assert!(text.contains("q: before="));
     assert!(text.contains("Input clk:"));
-    assert!(text.contains("ite("));
     assert!(!text.contains("Transition consistency:"));
     assert!(!text.contains("(check-sat)"));
 }

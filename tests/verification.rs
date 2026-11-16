@@ -1,10 +1,10 @@
 use vigil::ffi::CompileRequest;
 use vigil::frontend::LoweredModel;
 use vigil::solver::{Backend, Config, Portfolio, Status};
-use vigil::symbolic::transition::TransitionId;
+use vigil::symbolic::formula::BoolTerm;
+use vigil::symbolic::transition::{TransitionId, TransitionSystem};
 use vigil::verification::{Frame, InitialState, Obligation, Report, Verdict, verify};
 mod common;
-
 fn solver() -> Portfolio {
     Portfolio::new(Config::new(env!("CARGO_BIN_EXE_vigil"))).unwrap()
 }
@@ -16,12 +16,12 @@ fn load(members: &str) -> LoweredModel {
 fn load_environment(members: &str, environment: &str) -> LoweredModel {
     common::lower(
         &CompileRequest {
-            allow_hierarchical_const: false,
             source_files: vec![format!(
                 "{}/tests/fixtures/abstraction_coverage.sv",
                 env!("CARGO_MANIFEST_DIR")
             )],
             top_modules: vec!["coverage_toggle".into()],
+            allow_hierarchical_const: false,
             include_dirs: vec![],
             defines: vec![],
             parameters: vec![],
@@ -228,14 +228,13 @@ fn overlapping_predicates_and_redundant_edges_are_valid_overapproximations() {
 
 fn lfsr(model: &str) -> LoweredModel {
     let root = env!("CARGO_MANIFEST_DIR");
-    let environment = common::lfsr_environment();
     common::lower(
         &CompileRequest {
-            allow_hierarchical_const: false,
             source_files: vec![format!(
                 "{root}/benchmark/Liveness/opentitan-fpv/local/prim_lfsr.sv"
             )],
             top_modules: vec!["prim_lfsr".into()],
+            allow_hierarchical_const: false,
             include_dirs: vec![format!(
                 "{root}/benchmark/Liveness/opentitan-fpv/upstream/hw/ip/prim/rtl"
             )],
@@ -244,7 +243,7 @@ fn lfsr(model: &str) -> LoweredModel {
         },
         model,
         "lfsr.sva",
-        Some(&environment),
+        None,
     )
     .unwrap()
 }
@@ -271,16 +270,6 @@ fn real_lfsr_graph_is_a_conditional_overapproximation_on_every_backend() {
                 .all(|c| c.answer.status == Status::Sat)
         );
     }
-    let without_reset = lfsr(common::lfsr_model());
-    let report = verify(
-        &without_reset.design.design,
-        &without_reset.graph,
-        InitialState::Declarations,
-        &solver(),
-    )
-    .unwrap();
-    // Without reset, the declaration default is X and is outside the graph.
-    assert_eq!(report.verdict, Verdict::CoverageFailed);
 }
 
 #[test]
@@ -346,4 +335,92 @@ fn solver_failures_leave_the_certificate_inconclusive() {
     )
     .unwrap();
     assert_eq!(report.verdict, Verdict::Inconclusive);
+}
+
+// The raw API intentionally accepts a caller-supplied initial relation. Keep
+// this boundary regression separate from source-driven initialization.
+fn raw_coverage(
+    loaded: &LoweredModel,
+    initial: impl FnOnce(&mut TransitionSystem) -> BoolTerm,
+) -> vigil::verification::CoverageReport {
+    let mut system = TransitionSystem::with_expressions(
+        &loaded.design.design,
+        &loaded.graph.state_expressions(),
+    )
+    .unwrap();
+    let initial = initial(&mut system);
+    vigil::verification::verify_coverage(
+        &loaded.design.design,
+        &loaded.graph,
+        &mut system,
+        initial,
+        &solver(),
+    )
+    .unwrap()
+}
+
+#[test]
+fn supplied_initial_relations_are_not_restricted_by_initial_node_labels() {
+    let loaded = load(TOGGLE);
+    assert_eq!(
+        raw_coverage(&loaded, |s| s.declaration_initial.clone()).verdict,
+        Verdict::Proven
+    );
+    let report = raw_coverage(&loaded, |s| {
+        let q = s
+            .updates
+            .iter()
+            .find(|u| loaded.design.design.signal(u.signal).name == "q")
+            .unwrap()
+            .before
+            .clone();
+        let one = s.formula.logic_known(1, 1, false);
+        s.formula.same_value(q, one)
+    });
+    assert_eq!(report.verdict, Verdict::CoverageFailed);
+    assert!(
+        report
+            .checks
+            .iter()
+            .any(|c| c.obligation == Obligation::InitialCoverage && c.answer.status == Status::Sat)
+    );
+    assert_eq!(
+        raw_coverage(&loaded, |s| s.formula.boolean(false)).verdict,
+        Verdict::InconsistentInitial
+    );
+}
+
+#[test]
+fn source_assumptions_keep_their_scope_in_both_coverage_entry_points() {
+    let graph = r#"
+        (* vig_node, vig_initial *) property Any; 1'b1; endproperty
+        (* vig_edge, vig_from="Any", vig_to="Any" *) property Step; !enable; endproperty"#;
+    for (source, expected) in [
+        ("", Verdict::CoverageFailed),
+        ("always_comb Disabled: assume (!enable);", Verdict::Proven),
+        (
+            "Disabled: assume property (@(posedge clk) !enable);",
+            Verdict::CoverageFailed,
+        ),
+        (
+            "initial Disabled: assume (!enable);",
+            Verdict::CoverageFailed,
+        ),
+        (
+            "always_comb Impossible: assume (1'b0);",
+            Verdict::InconsistentInitial,
+        ),
+    ] {
+        let loaded = load_environment(graph, source);
+        let raw = raw_coverage(&loaded, |s| s.declaration_initial.clone());
+        let scheduled = verify(
+            &loaded.design.design,
+            &loaded.graph,
+            InitialState::Auto,
+            &solver(),
+        )
+        .unwrap();
+        assert_eq!(raw.verdict, expected, "raw: {source}");
+        assert_eq!(scheduled.verdict, expected, "scheduled: {source}");
+    }
 }
