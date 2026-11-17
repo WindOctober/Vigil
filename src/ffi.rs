@@ -28,6 +28,7 @@ pub(crate) mod bridge {
     }
     struct AstModelEntry {
         region: String,
+        on: String,
         name: String,
         from: String,
         to: String,
@@ -37,7 +38,13 @@ pub(crate) mod bridge {
         expr: u32,
         source: AstSource,
     }
+    struct AstObservation {
+        kind: String,
+        target: String,
+        symbol: u32,
+    }
     struct AstModel {
+        observations: Vec<AstObservation>,
         functions: Vec<u32>,
         name: String,
         target: String,

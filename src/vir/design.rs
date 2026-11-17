@@ -16,6 +16,7 @@ pub struct Design {
     instances: Vec<ModuleInstance>,
     functions: Vec<Function>,
     model_functions: Vec<FunctionId>,
+    observation_variables: Vec<VariableId>,
     variables: Vec<Variable>,
     signals: Vec<Signal>,
     pub timings: Vec<TimingControl>,
@@ -45,6 +46,7 @@ impl Design {
             instances: Vec::new(),
             functions: Vec::new(),
             model_functions: Vec::new(),
+            observation_variables: Vec::new(),
             variables: Vec::new(),
             signals: Vec::new(),
             timings: Vec::new(),
@@ -412,6 +414,15 @@ impl Design {
     pub(crate) fn is_model_function(&self, id: FunctionId) -> bool {
         self.model_functions.contains(&id)
     }
+    /// Read-only proof aliases, never hardware storage or local initializers.
+    pub(crate) fn mark_observation(&mut self, id: VariableId) {
+        self.observation_variables.push(id);
+    }
+
+    pub fn observation_variables(&self) -> &[VariableId] {
+        &self.observation_variables
+    }
+
     pub fn variables(&self) -> &[Variable] {
         &self.variables
     }

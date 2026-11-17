@@ -73,6 +73,9 @@ pub struct TransitionSystem {
     pub updates: Vec<Update>,
     /// Auxiliary sampled history; not hardware signals or agent-chosen state.
     pub histories: Vec<HistoryUpdate>,
+    /// Typed proof aliases. They must be bound before any verification query.
+    pub observations: BTreeMap<VariableId, (Logic, Logic)>,
+    pub(crate) observations_bound: bool,
     /// Process-level scheduling information, not alternative global transitions.
     pub events: Vec<ProcessEvent>,
     /// Numbered complete transitions of the one-control-location concrete model.
@@ -183,6 +186,7 @@ struct Builder<'a> {
     initials: Vec<(ProcessId, StatementId)>,
     clocked_access: Option<ClockedAccess>,
     histories: Vec<HistoryUpdate>,
+    observations: BTreeMap<VariableId, (Logic, Logic)>,
     sampling_frame: Option<SamplingFrame>,
     sampled_results: BTreeMap<ExprId, Logic>,
     sample_defaults: BTreeMap<SignalId, Logic>,

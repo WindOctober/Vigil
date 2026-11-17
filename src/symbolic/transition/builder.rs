@@ -41,12 +41,30 @@ impl<'a> Builder<'a> {
             initials: Vec::new(),
             clocked_access: None,
             histories: Vec::new(),
+            observations: BTreeMap::new(),
             sampling_frame: None,
             sampled_results: BTreeMap::new(),
             sample_defaults: BTreeMap::new(),
             sampling_defaults: false,
             sampling_operand: false,
         };
+        for &id in design.observation_variables() {
+            let variable = design.variable(id);
+            let (width, signed, four) = shape(&variable.ty)?;
+            let before = b.formula.logic_input(
+                &format!("observe_{}_pre", variable.name),
+                width,
+                signed,
+                four,
+            );
+            let after = b.formula.logic_input(
+                &format!("observe_{}_post", variable.name),
+                width,
+                signed,
+                four,
+            );
+            b.observations.insert(id, (before, after));
+        }
         b.register_inputs()?;
         b.register_continuous_drivers()?;
         let owners = b.register_processes()?;

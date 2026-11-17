@@ -91,6 +91,11 @@ pub fn verify_coverage(
     initial: BoolTerm,
     solver: &Portfolio,
 ) -> Result<CoverageReport> {
+    if !system.observations_bound {
+        return Err(Error(
+            "proof observations require the liveness monitor binding".into(),
+        ));
+    }
     for edge in graph.edges() {
         if let TransitionSelection::Only(ids) = &edge.transitions {
             for id in ids {

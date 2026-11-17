@@ -36,6 +36,15 @@ impl Builder<'_> {
                 return self.sampled_value(id, sampled, state, context);
             }
             ExprKind::Variable(id) => {
+                if let Some((before, after)) = self.observations.get(id) {
+                    return match self.sampling_frame {
+                        Some(SamplingFrame::Before | SamplingFrame::Execution) => {
+                            Ok(before.clone())
+                        }
+                        Some(SamplingFrame::After) => Ok(after.clone()),
+                        None => Err(unsupported("proof observation outside a state predicate")),
+                    };
+                }
                 return state.locals.get(id).cloned().ok_or_else(|| {
                     unsupported("local read before assignment or unsupported static local storage")
                 });

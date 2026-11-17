@@ -3,6 +3,7 @@
 #include "slang/ast/Compilation.h"
 #include "slang/ast/symbols/BlockSymbols.h"
 #include "slang/ast/symbols/SubroutineSymbols.h"
+#include "slang/ast/symbols/VariableSymbols.h"
 #include "slang/diagnostics/DiagnosticEngine.h"
 #include "slang/syntax/AllSyntax.h"
 #include <algorithm>
@@ -222,6 +223,17 @@ ParsedModel parseModel(Compilation &compilation, SourceManager &sources,
     if (member->kind == SyntaxKind::FunctionDeclaration) {
       attributes(*member, {});
       helperScope.addMembers(*member);
+    } else if (member->kind == SyntaxKind::DataDeclaration) {
+      const auto &decl = member->as<DataDeclarationSyntax>();
+      auto attrs = attributes(*member, {"vig_observe", "vig_of"});
+      if (!attrs.contains("vig_observe") || !attrs.contains("vig_of"))
+        throw std::runtime_error("model members must be annotated property declarations, observation aliases or pure automatic functions");
+      stringAttribute(attrs, "vig_observe");
+      stringAttribute(attrs, "vig_of");
+      if (!decl.modifiers.empty() || decl.declarators.size() != 1 ||
+          decl.declarators[0]->initializer || !decl.declarators[0]->dimensions.empty())
+        throw std::runtime_error("observation aliases require one uninitialized packed variable");
+      helperScope.addMembers(*member);
     } else if (member->kind != SyntaxKind::PropertyDeclaration) {
       throw std::runtime_error("model members must be annotated property declarations or pure automatic functions");
     }
@@ -229,12 +241,30 @@ ParsedModel parseModel(Compilation &compilation, SourceManager &sources,
   std::set<const SubroutineSymbol *> helpers;
   std::set<std::string_view> helperNames;
   for (auto &member : helperScope.members()) {
-    if (member.kind != SymbolKind::Subroutine ||
-        !helperNames.insert(member.name).second || result.scope->find(member.name))
+    if (!helperNames.insert(member.name).second || result.scope->find(member.name))
       throw std::runtime_error("duplicate model helper or collision with an RTL declaration");
+    if (member.kind == SymbolKind::Variable) {
+      const auto &variable = member.as<VariableSymbol>();
+      if (!variable.getType().isIntegral() || variable.getType().isSigned())
+        throw std::runtime_error("observation aliases require unsigned integral types");
+      continue;
+    }
+    if (member.kind != SymbolKind::Subroutine)
+      throw std::runtime_error("unsupported proof declaration");
     auto &fn = member.as<SubroutineSymbol>();
     helpers.insert(&fn);
     result.functions.push_back(&fn);
+  }
+  for (auto *member : module.members) {
+    if (member->kind != SyntaxKind::DataDeclaration) continue;
+    const auto &decl = member->as<DataDeclarationSyntax>();
+    auto attrs = attributes(*member, {"vig_observe", "vig_of"});
+    const auto *symbol = helperScope.find(decl.declarators[0]->name.valueText());
+    if (!symbol || symbol->kind != SymbolKind::Variable)
+      throw std::runtime_error("invalid observation alias");
+    result.observations.push_back({stringAttribute(attrs, "vig_observe"),
+                                   stringAttribute(attrs, "vig_of"),
+                                   &symbol->as<VariableSymbol>()});
   }
   std::set<const SubroutineSymbol *> active;
   StateExpressionVisitor validator(helpers, active);
@@ -242,7 +272,8 @@ ParsedModel parseModel(Compilation &compilation, SourceManager &sources,
     validator.function(*fn);
   ASTContext context(helperScope, LookupLocation::max);
   for (auto *member : module.members) {
-    if (member->kind == SyntaxKind::FunctionDeclaration)
+    if (member->kind == SyntaxKind::FunctionDeclaration ||
+        member->kind == SyntaxKind::DataDeclaration)
       continue;
     if (member->kind != SyntaxKind::PropertyDeclaration)
       throw std::runtime_error(
@@ -253,12 +284,12 @@ ParsedModel parseModel(Compilation &compilation, SourceManager &sources,
           "model properties cannot declare arguments or local variables");
     auto props = attributes(prop, {"vig_node", "vig_initial", "vig_edge",
                                    "vig_from", "vig_to", "vig_require", "vig_transitions",
-                                   "vig_rank", "vig_region"});
+                                   "vig_rank", "vig_region", "vig_invariant", "vig_on"});
     ModelEntry entry;
     entry.name = prop.name.valueText();
     if (helperNames.contains(entry.name))
       throw std::runtime_error("model property collides with a helper name");
-    for (auto role : {"vig_node", "vig_edge", "vig_require", "vig_rank"}) {
+    for (auto role : {"vig_node", "vig_edge", "vig_require", "vig_rank", "vig_invariant"}) {
       if (props.contains(role)) {
         if (!flagAttribute(props, role) || !entry.role.empty())
           throw std::runtime_error(
@@ -269,6 +300,11 @@ ParsedModel parseModel(Compilation &compilation, SourceManager &sources,
     if (entry.role.empty())
       throw std::runtime_error(
           "each model property must select exactly one active role");
+    if (entry.role == "vig_invariant") {
+      entry.on = stringAttribute(props, "vig_on");
+    } else if (props.contains("vig_on")) {
+      throw std::runtime_error("node bindings require vig_invariant");
+    }
     if (entry.role == "vig_rank") {
       entry.region = stringAttribute(props, "vig_region");
     } else if (props.contains("vig_region")) {

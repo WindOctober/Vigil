@@ -75,6 +75,9 @@ pub struct Graph {
     pub(crate) outgoing: Vec<Vec<usize>>,
     pub(crate) contract: Contract,
     pub(crate) ranks: Vec<RankCertificate>,
+    pub(crate) observations: Vec<Observation>,
+    /// Original region predicates, before attaching checked invariants.
+    pub(crate) regions: Vec<ExprId>,
 }
 
 /// A numeric state expression bound to a complete goal-avoiding SCC.
@@ -87,7 +90,21 @@ pub struct RankCertificate {
     pub source: Option<SourceSpan>,
 }
 
+#[derive(Clone, Debug)]
+pub struct Observation {
+    pub variable: crate::vir::VariableId,
+    pub kind: String,
+    pub target: String,
+}
+
 impl Graph {
+    pub fn observations(&self) -> &[Observation] {
+        &self.observations
+    }
+    pub fn region_predicate(&self, node: NodeId) -> ExprId {
+        self.regions[node.0]
+    }
+
     pub fn ranks(&self) -> &[RankCertificate] {
         &self.ranks
     }
@@ -96,6 +113,7 @@ impl Graph {
         self.nodes
             .iter()
             .map(|n| n.predicate)
+            .chain(self.regions.iter().copied())
             .chain(self.edges.iter().map(|e| e.guard))
             .chain(
                 self.contract

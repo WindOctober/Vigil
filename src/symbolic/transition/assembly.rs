@@ -74,6 +74,8 @@ impl Builder<'_> {
             event_inputs: self.event_inputs,
             updates,
             histories: self.histories,
+            observations_bound: self.observations.is_empty(),
+            observations: self.observations,
             events,
             transitions,
             combinational: self.comb,

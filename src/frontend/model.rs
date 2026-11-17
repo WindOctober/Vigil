@@ -2,6 +2,14 @@ use super::*;
 use crate::abstraction::{Edge, Graph, Node, NodeId, RankCertificate, TransitionSelection};
 use crate::environment::{Condition, Contract};
 
+fn integral_four_state(ty: &VirType) -> Result<bool> {
+    match ty {
+        VirType::Integral { four_state, .. } => Ok(*four_state),
+        VirType::PackedArray { element, .. } => integral_four_state(element),
+        _ => Err(FrontendError("node predicates must be integral".into())),
+    }
+}
+
 impl Lowerer {
     pub(super) fn abstraction(&mut self) -> Result<Graph> {
         let model = self.session.pin_mut().model()?;
@@ -9,6 +17,32 @@ impl Lowerer {
             .scopes
             .get(&model.scope)
             .ok_or_else(|| FrontendError("model scope was not lowered".into()))?;
+        let observer_scope =
+            self.design
+                .add_scope(ScopeId::ROOT, ScopeKind::Block, "$proof_observers");
+        let mut observations = Vec::new();
+        for observer in &model.observations {
+            let raw = self.session.pin_mut().symbol(observer.symbol)?;
+            let ty = self.ty(raw.ty)?;
+            let source = self.source(&raw.source);
+            let id = self.design.add_variable(Variable {
+                id: VariableId(0),
+                name: raw.name,
+                scope: observer_scope,
+                ty,
+                lifetime: VariableLifetime::Static,
+                is_const: false,
+                initializer: None,
+                source,
+            });
+            self.design.mark_observation(id);
+            self.bindings.insert(observer.symbol, Binding::Variable(id));
+            observations.push(crate::abstraction::Observation {
+                variable: id,
+                kind: observer.kind.clone(),
+                target: observer.target.clone(),
+            });
+        }
         // Model helpers are declarations in a separate non-hardware scope.
         if !model.functions.is_empty() {
             let helper_scope =
@@ -31,6 +65,8 @@ impl Lowerer {
             outgoing: Vec::new(),
             contract: Contract::default(),
             ranks: Vec::new(),
+            observations,
+            regions: Vec::new(),
         };
         if !model.target.is_empty() {
             let candidates: Vec<_> = self
@@ -77,7 +113,10 @@ impl Lowerer {
                     source: self.source(&entry.source),
                 });
                 graph.outgoing.push(Vec::new());
-            } else if entry.role != "vig_edge" && entry.role != "vig_rank" {
+            } else if entry.role != "vig_edge"
+                && entry.role != "vig_rank"
+                && entry.role != "vig_invariant"
+            {
                 let condition = Condition {
                     name: entry.name.clone(),
                     expression: self.expression(
@@ -122,7 +161,7 @@ impl Lowerer {
         }
         for entry in model
             .entries
-            .into_iter()
+            .iter()
             .filter(|entry| entry.role == "vig_edge")
         {
             let endpoint = |name: &str| {
@@ -137,7 +176,7 @@ impl Lowerer {
             let to = endpoint(&entry.to)?;
             graph.outgoing[from.0].push(graph.edges.len());
             graph.edges.push(Edge {
-                name: entry.name,
+                name: entry.name.clone(),
                 from,
                 to,
                 transitions: if entry.transitions.is_empty() {
@@ -148,6 +187,33 @@ impl Lowerer {
                 guard: self.expression(entry.expr, scope, ExprContext::ExplicitClockOnly)?,
                 source: self.source(&entry.source),
             });
+        }
+        graph.regions = graph.nodes.iter().map(|node| node.predicate).collect();
+        for entry in model.entries.iter().filter(|e| e.role == "vig_invariant") {
+            let invariant = self.expression(entry.expr, scope, ExprContext::ExplicitClockOnly)?;
+            for name in entry.on.split(',').map(str::trim) {
+                let id = *nodes
+                    .get(name)
+                    .ok_or_else(|| FrontendError(format!("unknown invariant node: {name}")))?;
+                let previous = graph.nodes[id.0].predicate;
+                let source = self.source(&entry.source);
+                graph.nodes[id.0].predicate = self.design.add_expr(Expr {
+                    kind: ExprKind::Binary {
+                        op: BinaryOp::LogicalAnd,
+                        left: previous,
+                        right: invariant,
+                    },
+                    // Logical conjunction produces an unsigned scalar; either
+                    // operand can require four-state evaluation (IEEE 11.4.7).
+                    ty: VirType::Integral {
+                        width: BitWidth(1),
+                        signed: false,
+                        four_state: integral_four_state(&self.design.expression(previous).ty)?
+                            || integral_four_state(&self.design.expression(invariant).ty)?,
+                    },
+                    source,
+                });
+            }
         }
         Ok(graph)
     }

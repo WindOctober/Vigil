@@ -20,6 +20,16 @@ endmodule
 
 This fragment illustrates syntax, not a complete certificate.
 
+An unsigned integral declaration annotated with `vig_observe="kind"` and
+`vig_of="target"` names a read-only checker observation. It cannot initialize,
+shadow, or modify RTL state. Loading preserves the alias; verification requires
+its binding to checker-owned state and rejects unbound aliases.
+
+A one-bit property annotated with `vig_invariant, vig_on="NodeA,NodeB"` is
+conjoined with each named node predicate. It must satisfy initial and successor
+coverage, not an additional assumption. The original region predicates remain
+separate from these strengthened predicates.
+
 ## Attributes
 
 | Attribute | Meaning |

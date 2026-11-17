@@ -204,12 +204,20 @@ AstModel SlangSession::model() {
   AstModel result{};
   for (auto *fn : model.functions)
     result.functions.push_back(impl->symbols.add(fn));
+  for (const auto &observation : model.observations) {
+    AstObservation item{};
+    item.kind = text(observation.kind);
+    item.target = text(observation.target);
+    item.symbol = impl->symbols.add(observation.symbol);
+    result.observations.push_back(std::move(item));
+  }
   result.name = text(model.name);
   result.target = text(model.target);
   result.scope = impl->symbols.add(model.scope);
   for (const auto &entry : model.entries) {
     AstModelEntry item{};
     item.region = text(entry.region);
+    item.on = text(entry.on);
     item.name = text(entry.name);
     item.from = text(entry.from);
     item.to = text(entry.to);
