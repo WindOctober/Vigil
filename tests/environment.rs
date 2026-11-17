@@ -7,11 +7,11 @@ use vigil::symbolic::transition::TransitionSystem;
 fn load(top: &str, attributes: &str, members: &str) -> Result<LoweredModel, FrontendError> {
     lower_with_model(
         &CompileRequest {
-            allow_hierarchical_const: false,
             source_files: vec![format!(
                 "{}/tests/fixtures/source_environment.sv",
                 env!("CARGO_MANIFEST_DIR")
             )],
+            allow_hierarchical_const: false,
             include_dirs: vec![],
             defines: vec![],
             top_modules: vec![top.into()],
@@ -89,6 +89,73 @@ fn sampled_premises_use_old_values_only_on_matching_four_state_edges() {
 }
 
 #[test]
+fn single_sample_implication_matches_only_definitely_true_antecedents() {
+    let loaded = load("guarded_sampled_environment", "", "").unwrap();
+    let design = &loaded.design.design;
+    let mut system = TransitionSystem::with_options(
+        design,
+        &loaded.graph.state_expressions(),
+        vigil::symbolic::transition::TransitionOptions {
+            input_domain: vigil::symbolic::transition::InputDomain::FourState,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let premise = step_constraints(design, loaded.graph.contract(), &mut system).unwrap();
+    for guard in 0..4 {
+        for enable in 0..4 {
+            let mut assertions = vec![premise.clone()];
+            for input in &system.inputs {
+                let name = design.signal(input.signal).name.as_str();
+                for (after, value) in [(false, input.before.clone()), (true, input.sampled.clone())]
+                {
+                    let bits = match name {
+                        "clk" => u64::from(after),
+                        "guard" => {
+                            if after {
+                                1
+                            } else {
+                                guard
+                            }
+                        }
+                        "enable" => {
+                            if after {
+                                0
+                            } else {
+                                enable
+                            }
+                        }
+                        _ => unreachable!(),
+                    };
+                    let payload = system.formula.bits(1, bits & 1);
+                    let special = system.formula.bits(1, bits >> 1);
+                    assertions.push(system.formula.eq(value.payload(), payload));
+                    assertions.push(system.formula.eq(value.special(), special));
+                }
+            }
+            let expected = if guard == 1 && enable != 1 {
+                Status::Unsat
+            } else {
+                Status::Sat
+            };
+            for backend in Backend::ALL {
+                let mut config = Config::new(env!("CARGO_BIN_EXE_vigil"));
+                config.backends = vec![backend];
+                assert_eq!(
+                    Portfolio::new(config)
+                        .unwrap()
+                        .check(&Query::new(&assertions, &[]).unwrap())
+                        .unwrap()
+                        .status,
+                    expected,
+                    "{backend:?}: antecedent={guard}, consequent={enable}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
 fn progress_is_bound_to_the_target_clock_not_an_unrelated_event() {
     let matched = load("progress_environment", "(* vig_target=\"Target\" *)", "").unwrap();
     assert!(matched.graph.contract().clock_progress.is_some());
@@ -107,7 +174,6 @@ fn progress_is_bound_to_the_target_clock_not_an_unrelated_event() {
 fn unsupported_source_forms_and_certificate_premises_are_rejected() {
     for top in [
         "unsupported_temporal_environment",
-        "disabled_environment",
         "conditional_environment",
         "action_environment",
     ] {

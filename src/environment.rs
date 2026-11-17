@@ -13,7 +13,20 @@ pub struct Condition {
 #[derive(Clone, Debug)]
 pub struct SampledAssumption {
     pub condition: Condition,
+    /// A single-sample sequence antecedent; X/Z do not constitute a match.
+    pub trigger: Option<ExprId>,
     pub timing: TimingId,
+    pub disable: Option<ExprId>,
+}
+
+/// A source recurrence/response premise, never a per-step constraint.
+#[derive(Clone, Debug)]
+pub struct Fairness {
+    pub name: String,
+    pub timing: TimingId,
+    pub trigger: Option<ExprId>,
+    pub goal: ExprId,
+    pub disable: Option<ExprId>,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -22,6 +35,7 @@ pub struct Contract {
     pub assumptions: Vec<Condition>,
     pub sampled: Vec<SampledAssumption>,
     pub requirements: Vec<Condition>,
+    pub fairness: Vec<Fairness>,
     /// Source strong-next assumptions require continued sampling after a first event.
     pub clock_progress: Option<TimingId>,
 }
@@ -120,6 +134,34 @@ fn without_inactive_disable(design: &Design, temporal: TemporalId) -> TemporalId
     }
 }
 
+/// Recognize the current-state eventuality rule shared by assumptions and goals.
+/// Recognition alone does not establish progress or introduce an environment premise.
+pub(crate) fn eventuality(design: &Design, body: TemporalId) -> Option<(Option<ExprId>, ExprId)> {
+    let state = |id| match design.temporal(id).kind {
+        TemporalExprKind::Simple {
+            expression,
+            repetition: None,
+        } => Some(expression),
+        _ => None,
+    };
+    let (trigger, body) = match design.temporal(body).kind {
+        TemporalExprKind::Binary {
+            op: BinaryTemporalOp::OverlappedImplication,
+            left,
+            right,
+        } => (Some(state(left)?), right),
+        _ => (None, body),
+    };
+    match design.temporal(body).kind {
+        TemporalExprKind::Unary {
+            op: UnaryTemporalOp::SEventually,
+            operand,
+            range: None,
+        } => Some((trigger, state(operand)?)),
+        _ => None,
+    }
+}
+
 pub(crate) fn extract(design: &Design, target: Option<PropertyId>) -> Result<Contract, String> {
     let mut result = Contract {
         target,
@@ -154,7 +196,44 @@ pub(crate) fn extract(design: &Design, target: Option<PropertyId>) -> Result<Con
         };
         clock(design, timing)?;
         let expression = without_inactive_disable(design, expression);
-        match design.temporal(expression).kind {
+        let (disable, body) = match design.temporal(expression).kind {
+            TemporalExprKind::DisableIff {
+                condition,
+                expression,
+            } => (Some(condition), expression),
+            _ => (None, expression),
+        };
+        let (trigger, consequent) = match design.temporal(body).kind {
+            TemporalExprKind::Binary {
+                op: BinaryTemporalOp::OverlappedImplication,
+                left,
+                right,
+            } => {
+                let TemporalExprKind::Simple {
+                    expression,
+                    repetition: None,
+                } = design.temporal(left).kind
+                else {
+                    return Err(format!(
+                        "unsupported source fairness antecedent: {}",
+                        property.name
+                    ));
+                };
+                (Some(expression), right)
+            }
+            _ => (None, body),
+        };
+        if let Some((trigger, goal)) = eventuality(design, body) {
+            result.fairness.push(Fairness {
+                name: property.name.clone(),
+                timing,
+                trigger,
+                goal,
+                disable,
+            });
+            continue;
+        }
+        match design.temporal(consequent).kind {
             TemporalExprKind::Simple {
                 expression,
                 repetition: None,
@@ -165,14 +244,16 @@ pub(crate) fn extract(design: &Design, target: Option<PropertyId>) -> Result<Con
                         expression,
                         source: property.source,
                     },
+                    trigger,
                     timing,
+                    disable,
                 });
             }
             TemporalExprKind::Unary {
                 op: UnaryTemporalOp::SNextTime,
                 operand,
                 range: None,
-            } => {
+            } if disable.is_none() && trigger.is_none() => {
                 let TemporalExprKind::Simple {
                     expression,
                     repetition: None,
@@ -243,9 +324,26 @@ pub fn step_constraints(
         let event = crate::symbolic::transition::event_condition(&mut system.formula, &input, edge)
             .map_err(|e| e.to_string())?;
         let value = system.pre_expressions[&assumption.condition.expression].clone();
-        let holds = system.formula.is_true(value);
+        let mut holds = system.formula.is_true(value);
+        if let Some(trigger) = assumption.trigger {
+            let matched = system
+                .formula
+                .is_true(system.pre_expressions[&trigger].clone());
+            let not_matched = system.formula.not(matched);
+            holds = system.formula.or(not_matched, holds);
+        }
         let not_event = system.formula.not(event);
         let allowed = system.formula.or(not_event, holds);
+        // The predicate is sampled before execution; disable is unsampled and
+        // evaluated after the atomic update (including nonblocking assignments).
+        let allowed = if let Some(disable) = assumption.disable {
+            let cancelled = system
+                .formula
+                .is_true(system.post_expressions[&disable].clone());
+            system.formula.or(allowed, cancelled)
+        } else {
+            allowed
+        };
         result = system.formula.and(result, allowed);
     }
     Ok(result)

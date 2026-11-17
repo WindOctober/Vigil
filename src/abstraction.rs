@@ -122,7 +122,11 @@ impl Graph {
                     .chain(&self.contract.requirements)
                     .map(|c| c.expression),
             )
-            .chain(self.contract.sampled.iter().map(|a| a.condition.expression))
+            .chain(self.contract.sampled.iter().flat_map(|a| {
+                std::iter::once(a.condition.expression)
+                    .chain(a.trigger)
+                    .chain(a.disable)
+            }))
             .collect()
     }
     pub fn contract(&self) -> &Contract {

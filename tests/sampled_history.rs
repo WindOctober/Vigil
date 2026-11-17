@@ -79,6 +79,10 @@ fn input(s: &TransitionSystem, d: &Design, name: &str, after: bool) -> Logic {
     }
 }
 
+const STABLE: &str = r#"module dut(input bit clk, rst_n, input logic [1:0] x);
+    A: assume property (@(posedge clk) disable iff (!rst_n) $stable(x));
+endmodule"#;
+
 #[test]
 fn rose_and_fell_compare_sampled_lsbs_including_unknown_previous_values() {
     for function in ["$rose", "$fell"] {
@@ -111,6 +115,140 @@ fn rose_and_fell_compare_sampled_lsbs_including_unknown_previous_values() {
                 check(&assertions, expected);
             }
         }
+    }
+}
+
+#[test]
+fn sampled_disable_conditions_do_not_use_prospective_next_samples() {
+    let loaded = load(
+        r#"module dut(input bit clk, input logic x);
+        A: assume property (@(posedge clk)
+            disable iff ($stable(x, @(posedge clk))) 1'b1);
+    endmodule"#,
+    );
+    let error = TransitionSystem::with_expressions(
+        &loaded.design.design,
+        &loaded.graph.state_expressions(),
+    )
+    .unwrap_err();
+    assert!(error.to_string().contains("concurrent observation context"));
+}
+
+#[test]
+fn disabled_samples_are_retained_and_intervening_half_cycles_are_not_history() {
+    let loaded = load(STABLE);
+    let d = &loaded.design.design;
+    // The first rise samples 0 while disabled. Data changes to 1 during the
+    // following half-cycle and returns to 0 before the next rise.
+    for (last_sample, expected) in [("00", Status::Sat), ("01", Status::Unsat)] {
+        let boundaries = [
+            ("0", "0", "00"),
+            ("1", "0", "01"),
+            ("0", "1", last_sample),
+            ("1", "1", "11"),
+        ];
+        let mut prior: Option<TransitionSystem> = None;
+        let mut assertions = Vec::new();
+        for index in 0..3 {
+            let mut s = system(&loaded);
+            assertions.push(s.relation.clone());
+            if index == 0 {
+                assertions.push(
+                    s.initial_state(d, &InitialOptions::default())
+                        .unwrap()
+                        .predicate,
+                );
+            }
+            assertions.push(
+                vigil::environment::step_constraints(d, loaded.graph.contract(), &mut s).unwrap(),
+            );
+            for (after, (clk, reset, x)) in
+                [(false, boundaries[index]), (true, boundaries[index + 1])]
+            {
+                for (name, bits) in [("clk", clk), ("rst_n", reset), ("x", x)] {
+                    let v = input(&s, d, name, after);
+                    assertions.push(equal(&mut s, v, bits));
+                }
+            }
+            if let Some(previous) = &prior {
+                for (old, new) in previous.histories.iter().zip(&s.histories) {
+                    assertions.push(s.formula.same_value(old.after.clone(), new.before.clone()));
+                }
+                for (old, new) in previous.inputs.iter().zip(&s.inputs) {
+                    assertions.push(
+                        s.formula
+                            .same_value(old.sampled.clone(), new.before.clone()),
+                    );
+                }
+            }
+            prior = Some(s);
+        }
+        check(&assertions, expected);
+    }
+}
+
+#[test]
+fn scheduled_preparation_does_not_replace_the_previous_clock_sample() {
+    let loaded = load(STABLE);
+    let d = &loaded.design.design;
+    for (last_sample, expected) in [("00", Status::Sat), ("01", Status::Unsat)] {
+        // Disabled first rise samples 0. Between rises x changes to 1 and may
+        // return to 0. Preparation and the falling edge must not resample it.
+        let boundaries = [
+            ("0", "0", "00"),
+            ("0", "0", "00"),
+            ("1", "0", "00"),
+            ("1", "1", "01"),
+            ("0", "1", "01"),
+            ("0", "1", last_sample),
+            ("1", "1", last_sample),
+        ];
+        let mut prior: Option<TransitionSystem> = None;
+        let mut assertions = Vec::new();
+        for index in 0..6 {
+            let mut s = system(&loaded);
+            s.schedule_clocks(d, &["clk".into()]).unwrap();
+            assertions.push(s.relation.clone());
+            if index == 0 {
+                assertions.push(
+                    s.initial_state(d, &InitialOptions::default())
+                        .unwrap()
+                        .predicate,
+                );
+            }
+            assertions.push(
+                vigil::environment::step_constraints(d, loaded.graph.contract(), &mut s).unwrap(),
+            );
+            for (after, (clk, reset, x)) in
+                [(false, boundaries[index]), (true, boundaries[index + 1])]
+            {
+                for (name, bits) in [("clk", clk), ("rst_n", reset), ("x", x)] {
+                    let v = input(&s, d, name, after);
+                    assertions.push(equal(&mut s, v, bits));
+                }
+            }
+            if let Some(previous) = &prior {
+                for (old, new) in previous.histories.iter().zip(&s.histories) {
+                    assertions.push(s.formula.same_value(old.after.clone(), new.before.clone()));
+                }
+                for (old, new) in previous.inputs.iter().zip(&s.inputs) {
+                    assertions.push(
+                        s.formula
+                            .same_value(old.sampled.clone(), new.before.clone()),
+                    );
+                }
+                assertions.push(
+                    s.formula.eq(
+                        previous.clock_model.as_ref().unwrap().clocks[0]
+                            .next
+                            .clone(),
+                        s.clock_model.as_ref().unwrap().clocks[0].current.clone(),
+                    ),
+                );
+            }
+            prior = Some(s);
+        }
+        check(&assertions, expected);
     }
 }
 
@@ -263,7 +401,7 @@ fn startup_sequences_bind_history_across_steps_and_independent_initial_images() 
         wire setup1 = clk && !rst_n && x == 2;
         wire setup2 = !clk && rst_n && x == 3;
         wire other0 = !clk && !rst_n && x == 2;
-        A: assume property (@(posedge clk) $stable(x));
+        A: assume property (@(posedge clk) disable iff (!rst_n) $stable(x));
     endmodule"#,
     );
     let d = &mut loaded.design.design;

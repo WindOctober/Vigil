@@ -23,3 +23,7 @@ endmodule
 module action_environment(input logic enable);
     always_comb assume (enable) else $error;
 endmodule
+
+module guarded_sampled_environment(input logic clk, guard, enable);
+    Guarded: assume property (@(posedge clk) guard |-> enable);
+endmodule
