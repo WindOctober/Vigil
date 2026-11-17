@@ -24,6 +24,122 @@ fn check(assertions: &[BoolTerm], observations: &[Term], expected: &[String]) {
 }
 
 #[test]
+fn auxiliary_state_preserves_simultaneous_updates_unknown_bits_and_initial_freedom() {
+    use crate::verification::auxiliary::Auxiliary;
+    let mut f = Formula::default();
+    let event = f.bool_input("sample".into());
+    let a = f.logic_input("saved_a", 2, false, true);
+    let b = f.logic_input("saved_b", 2, false, true);
+    let next_a = f.logic_input("next_a", 2, false, true);
+    let next_b = f.logic_input("next_b", 2, false, true);
+    let valid = f.bool_input("valid".into());
+    let next_valid = f.bool_input("next_valid".into());
+    let update_a = f.logic_ite(event.clone(), b.clone(), a.clone());
+    let update_b = f.logic_ite(event.clone(), a.clone(), b.clone());
+    let update_valid = f.or(event.clone(), valid.clone());
+    let initial_a = f.logic_x(2, false);
+    let initial_valid = f.boolean(false);
+    let mut auxiliary = Auxiliary::new(&mut f);
+    auxiliary.define_logic(&mut f, &a, &next_a, &update_a, Some(&initial_a));
+    auxiliary.define_logic(&mut f, &b, &next_b, &update_b, None);
+    auxiliary.define(
+        &mut f,
+        valid.clone(),
+        next_valid.clone(),
+        update_valid,
+        Some(initial_valid),
+    );
+
+    // A simultaneous swap must not substitute an already updated value into
+    // the second cell. The two rails must also retain X versus Z on a hold.
+    let replaced = f.substitute(
+        &[a.payload(), a.special(), b.payload(), b.special()],
+        &auxiliary.updates,
+    );
+    let mut observed = vec![
+        next_a.payload(),
+        next_a.special(),
+        next_b.payload(),
+        next_b.special(),
+    ];
+    observed.extend(replaced);
+    observed.push(next_valid.into());
+    let values = [
+        (f.logic_known(2, 0, false), ["00", "00"]),
+        (f.logic_known(2, 3, false), ["11", "00"]),
+        (f.logic_x(2, false), ["00", "11"]),
+        (f.logic_z(2, false), ["11", "11"]),
+    ];
+    for (av, abits) in &values {
+        for (bv, bbits) in &values {
+            for sampled in [false, true] {
+                let selected = f.boolean(sampled);
+                let assertions = [
+                    auxiliary.relation.clone(),
+                    f.same_value(a.clone(), av.clone()),
+                    f.same_value(b.clone(), bv.clone()),
+                    f.eq(event.clone(), selected),
+                    f.not(valid.clone()),
+                ];
+                let (left, right) = if sampled {
+                    (bbits, abits)
+                } else {
+                    (abits, bbits)
+                };
+                let mut expected: Vec<String> = left
+                    .iter()
+                    .chain(right)
+                    .cycle()
+                    .take(8)
+                    .map(|s| (*s).into())
+                    .collect();
+                expected.push(sampled.to_string());
+                check(&assertions, &observed, &expected);
+            }
+        }
+    }
+    // Omitting B's initializer leaves every four-state value available; it
+    // does not mean zero, whereas A and valid have explicit initial values.
+    for (bv, bbits) in &values {
+        let premise = f.same_value(b.clone(), bv.clone());
+        check(
+            &[auxiliary.initial.clone(), premise],
+            &[
+                a.payload(),
+                a.special(),
+                b.payload(),
+                b.special(),
+                valid.clone().into(),
+            ],
+            &[
+                "00".into(),
+                "11".into(),
+                bbits[0].into(),
+                bbits[1].into(),
+                "false".into(),
+            ],
+        );
+    }
+    let wrong_a = f.same_value(a, values[0].0.clone());
+    let expected_next = f.same_value(next_a.clone(), update_a);
+    let wrong_next = f.not(expected_next);
+    for assertions in [
+        vec![auxiliary.initial.clone(), wrong_a],
+        vec![auxiliary.initial, valid],
+        vec![auxiliary.relation, wrong_next],
+    ] {
+        let query = super::Query::new(&assertions, &[]).unwrap();
+        let nodes = query.wire.validate().unwrap();
+        for backend in Backend::ALL {
+            let answer =
+                ffi::native_solve(backend.code(), &nodes, &query.wire.assertions, &[], 30_000)
+                    .unwrap();
+            assert_eq!(answer.status, 2, "{backend:?}: {}", answer.reason);
+        }
+    }
+}
+
+#[test]
 fn rank_order_requires_known_values_and_activated_unsigned_descent() {
     use crate::verification::rank::RankOrder;
     let mut f = Formula::default();

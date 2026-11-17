@@ -39,9 +39,8 @@ impl HistoryUpdate {
     }
 
     /// Sampling observes the source boundary; other global steps retain history.
-    pub(crate) fn update(&mut self, f: &mut Formula, event: BoolTerm) -> BoolTerm {
+    pub(crate) fn update(&mut self, f: &mut Formula, event: BoolTerm) {
         self.value = f.logic_ite(event, self.sampled.clone(), self.before.clone());
-        f.same_value(self.after.clone(), self.value.clone())
     }
 }
 
@@ -167,8 +166,7 @@ impl Builder<'_> {
     }
 
     pub(super) fn finish_histories(&mut self) -> Result<(BoolTerm, BoolTerm)> {
-        let mut relation = self.formula.boolean(true);
-        let mut initial = self.formula.boolean(true);
+        let mut auxiliary = crate::verification::auxiliary::Auxiliary::new(&mut self.formula);
         for history in &mut self.histories {
             let event = event_condition(
                 &mut self.formula,
@@ -176,14 +174,16 @@ impl Builder<'_> {
                 history.edge,
             )?;
             self.event_inputs.insert(history.clock);
-            let step = history.update(&mut self.formula, event);
-            relation = self.formula.and(relation, step);
-            let start = self
-                .formula
-                .same_value(history.before.clone(), history.initial.clone());
-            initial = self.formula.and(initial, start);
+            history.update(&mut self.formula, event);
+            auxiliary.define_logic(
+                &mut self.formula,
+                &history.before,
+                &history.after,
+                &history.value,
+                Some(&history.initial),
+            );
         }
-        Ok((relation, initial))
+        Ok((auxiliary.relation, auxiliary.initial))
     }
 
     pub(super) fn prepare_sample_defaults(&mut self) -> Result<()> {

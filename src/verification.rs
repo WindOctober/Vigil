@@ -1,4 +1,5 @@
 //! Coverage checking with source-aware initialization.
+pub(crate) mod auxiliary;
 mod coverage;
 pub(crate) mod rank;
 pub mod region;
