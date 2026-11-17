@@ -28,7 +28,7 @@ selected storage policy. Initial assumptions do not become persistent premises.
 
 `verification` exposes coverage, inductive-region, rank-order, and transition
 composition checks. These consume symbolic predicates and relations, not proof-file
-attributes. `liveness::normalize`, `acceptance`, and `tasks` retain logical
+attributes. `logic::normalize`, `logic::acceptance`, and `logic::tasks` retain logical
 normalization and CNF/acceptance planning without prescribing a certificate syntax.
 Producing a plan does not prove it: the current executable checker accepts only
 the recurrence rule described above. Response, persistence, finite-window, and

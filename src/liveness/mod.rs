@@ -1,10 +1,7 @@
 //! Conditional recurrence and regional ranking checks over RTL transitions.
-pub mod acceptance;
-pub mod normalize;
 mod progress;
 mod scc;
 mod target;
-pub mod tasks;
 pub(crate) use progress::prepare_with_initial;
 pub use progress::{ProgressCheck, ProgressReport, Verdict, prepare, verify_progress};
 

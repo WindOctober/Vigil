@@ -1,6 +1,6 @@
 use vigil::ffi::CompileRequest;
 use vigil::frontend;
-use vigil::liveness::normalize::{self, Formula, Predicate};
+use vigil::logic::normalize::{self, Formula, Predicate};
 use vigil::vir::*;
 
 fn request(path: &std::path::Path) -> CompileRequest {
@@ -40,7 +40,7 @@ fn prefix_and_cancellation_are_preserved_in_whole_tasks() {
     for (index, cancelled) in [(0, false), (1, true)] {
         let normalized = normalize::normalize(&design, design.properties()[index].id).unwrap();
         assert_eq!(normalized.disable.is_some(), cancelled);
-        let plan = vigil::liveness::tasks::Plan::cnf(&normalized).unwrap();
+        let plan = vigil::logic::tasks::Plan::cnf(&normalized).unwrap();
         let task = plan.select(None).unwrap();
         assert_eq!(task.id, "whole");
         assert_eq!(task.formula, normalized.formula);
@@ -51,7 +51,7 @@ fn prefix_and_cancellation_are_preserved_in_whole_tasks() {
         assert!(plan.select(Some("clause-001")).is_err());
     }
     let normalized = normalize::normalize(&design, design.properties()[2].id).unwrap();
-    let plan = vigil::liveness::tasks::Plan::cnf(&normalized).unwrap();
+    let plan = vigil::logic::tasks::Plan::cnf(&normalized).unwrap();
     assert!(
         plan.select(None).is_err(),
         "a conjunctive proof needs an explicit binding"
@@ -283,7 +283,7 @@ fn rewrites_and_bad_run_complements_preserve_infinite_trace_semantics() {
     for (property, spelling) in design.properties().iter().zip(properties) {
         let normalized = normalize::normalize(&design, property.id).unwrap();
         let bad = normalized.formula.negated();
-        let plan = vigil::liveness::tasks::Plan::cnf(&normalized).unwrap();
+        let plan = vigil::logic::tasks::Plan::cnf(&normalized).unwrap();
         let conjunction = Formula::And(plan.subtasks.iter().map(|t| t.formula.clone()).collect());
         for len in 1..=4 {
             for word in 0..(1 << (2 * len)) {

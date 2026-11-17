@@ -6,6 +6,7 @@ pub mod frontend;
 pub mod initialization;
 pub mod liveness;
 pub mod llm;
+pub mod logic;
 pub mod reporting;
 pub mod solver;
 pub mod symbolic;
