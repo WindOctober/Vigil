@@ -87,6 +87,15 @@ impl Design {
         id
     }
 
+    /// Resolve a static member's instance without crossing a child instance boundary.
+    pub fn instance_scope(&self, scope: ScopeId) -> Option<ScopeId> {
+        let mut scope = self.scope(scope);
+        while scope.kind == ScopeKind::Generate {
+            scope = self.scope(scope.parent?);
+        }
+        (scope.kind == ScopeKind::ModuleInstance).then_some(scope.id)
+    }
+
     /// Register a driver independently of procedural statement order.
     pub fn add_continuous_assign(&mut self, mut driver: ContinuousAssign) -> ContinuousAssignId {
         let mut scope = self.scope(driver.scope);

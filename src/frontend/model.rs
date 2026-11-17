@@ -38,7 +38,9 @@ impl Lowerer {
                 .properties()
                 .iter()
                 .filter(|p| {
-                    p.scope == scope && p.name == model.target && p.kind == PropertyKind::Assert
+                    self.design.instance_scope(p.scope) == Some(scope)
+                        && p.name == model.target
+                        && p.kind == PropertyKind::Assert
                 })
                 .collect();
             if candidates.len() != 1 {

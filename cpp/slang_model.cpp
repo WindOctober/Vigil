@@ -116,6 +116,7 @@ struct StateExpressionVisitor
       case ExpressionKind::IntegerLiteral:
       case ExpressionKind::UnbasedUnsizedIntegerLiteral:
       case ExpressionKind::NamedValue:
+      case ExpressionKind::HierarchicalValue:
       case ExpressionKind::UnaryOp:
       case ExpressionKind::BinaryOp:
       case ExpressionKind::ConditionalOp:
@@ -130,7 +131,8 @@ struct StateExpressionVisitor
         throw std::runtime_error("unsupported state expression: " +
                                  std::string(toString(expr.kind)));
       }
-      if constexpr (std::is_same_v<T, NamedValueExpression>) {
+      if constexpr (std::is_same_v<T, NamedValueExpression> ||
+                    std::is_same_v<T, HierarchicalValueExpression>) {
         if (current && (expr.symbol.kind != SymbolKind::FormalArgument ||
                         expr.symbol.getParentScope() != current))
           throw std::runtime_error("model helper state dependencies must be passed as arguments");

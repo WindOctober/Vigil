@@ -806,8 +806,8 @@ AstTemporal SlangSession::temporal(uint32_t id) {
   switch (t.kind) {
   case AssertionExprKind::Simple: {
     auto &a = t.as<SimpleAssertionExpr>();
-    if (a.isNullExpr)
-      throw std::runtime_error("null assertion expressions are not supported");
+    // isNullExpr denotes a constant-false sequence, not a missing expression.
+    // Preserve its ordinary expression and repetition just like any predicate.
     r.expr = p.expressions.add(&a.expr);
     if (a.repetition) {
       r.range = range(a.repetition->range);
