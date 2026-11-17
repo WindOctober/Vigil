@@ -5,9 +5,8 @@ mod progress;
 mod scc;
 mod target;
 pub mod tasks;
-pub use progress::{
-    ProgressCheck, ProgressReport, Verdict, prepare, prepare_with_options, verify_progress,
-};
+pub(crate) use progress::prepare_with_initial;
+pub use progress::{ProgressCheck, ProgressReport, Verdict, prepare, verify_progress};
 
 use crate::abstraction::Graph;
 use crate::initialization::InitialState;
@@ -32,25 +31,12 @@ pub fn verify(
     design: &Design,
     graph: &Graph,
     initial_state: InitialState,
+    clocks: &[crate::symbolic::transition::ClockSpec],
+    options: TransitionOptions,
     solver: &Portfolio,
 ) -> Result<Report> {
-    verify_with_options(
-        design,
-        graph,
-        initial_state,
-        TransitionOptions::default(),
-        solver,
-    )
-}
-
-pub fn verify_with_options(
-    design: &Design,
-    graph: &Graph,
-    initial_state: InitialState,
-    transition_options: TransitionOptions,
-    solver: &Portfolio,
-) -> Result<Report> {
-    let mut system = prepare_with_options(design, graph, transition_options)?;
+    let mut system =
+        prepare_with_initial(design, graph, clocks, options, initial_state.expressions())?;
     let options = initial_state.options(graph.contract().assumptions.iter().map(|c| c.expression));
     let initial = system
         .initial_state(design, &options)
@@ -60,7 +46,8 @@ pub fn verify_with_options(
         verdict: result.verdict,
         coverage: verification::Report {
             input_domain: system.input_domain,
-            net_semantics: system.net_semantics,
+            net_semantics: system.net_semantics.clone(),
+            clocking: system.clocking_info(design),
             verdict: result.coverage.verdict,
             initial_state,
             initialization: Some(initial.information),

@@ -6,11 +6,11 @@ use vigil::symbolic::transition::TransitionSystem;
 fn load(members: &str) -> Result<LoweredModel, FrontendError> {
     lower_with_model(
         &CompileRequest {
-            allow_hierarchical_const: false,
             source_files: vec![format!(
                 "{}/tests/fixtures/model_functions.sv",
                 env!("CARGO_MANIFEST_DIR")
             )],
+            allow_hierarchical_const: false,
             include_dirs: vec![],
             defines: vec![],
             top_modules: vec!["helper_design".into()],

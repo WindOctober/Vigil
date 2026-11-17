@@ -1,19 +1,23 @@
-//! Fixed verification tasks, independent of agent transport and workspace layout.
+//! Fixed verification tasks shared by direct checking and proof-search clients.
 use super::outcome::CheckResult;
 use crate::ffi::CompileRequest;
 use crate::frontend::{self, LoweredModel};
 use crate::initialization::InitialState;
 use crate::liveness;
 use crate::solver::Portfolio;
-use crate::symbolic::transition::{TransitionOptions, TransitionSystem};
+use crate::symbolic::transition::TransitionOptions;
 
 pub const MAX_CERTIFICATE_BYTES: usize = 1024 * 1024;
 
+/// Owns the target, initialization, clock contract, and environment for every
+/// candidate check. Proof-search clients cannot replace these inputs.
 pub struct Task {
-    options: TransitionOptions,
     request: CompileRequest,
     baseline: LoweredModel,
     initial: InitialState,
+    startup: Option<crate::initialization::Sequence>,
+    clocks: Vec<crate::symbolic::transition::ClockSpec>,
+    options: TransitionOptions,
     target: String,
     scope: String,
 }
@@ -23,15 +27,39 @@ impl Task {
         request: CompileRequest,
         target: String,
         initial: InitialState,
+        clocks: Vec<crate::symbolic::transition::ClockSpec>,
+        options: TransitionOptions,
     ) -> Result<Self, String> {
-        Self::with_options(request, target, initial, TransitionOptions::default())
+        let task = Self::load_configured(request, target, initial, clocks, options, None)?;
+        task.ensure_supported()?;
+        Ok(task)
     }
 
-    pub fn with_options(
+    /// Keep startup configuration fixed across every candidate elaboration.
+    pub fn from_configuration(
         request: CompileRequest,
         target: String,
-        initial: InitialState,
+        clocks: Vec<crate::symbolic::transition::ClockSpec>,
         options: TransitionOptions,
+        initialization: &crate::initialization::Initialization,
+    ) -> Result<Self, String> {
+        Self::load_configured(
+            request,
+            target,
+            InitialState::Auto,
+            clocks,
+            options,
+            Some(initialization),
+        )
+    }
+
+    fn load_configured(
+        request: CompileRequest,
+        target: String,
+        mut initial: InitialState,
+        clocks: Vec<crate::symbolic::transition::ClockSpec>,
+        options: TransitionOptions,
+        initialization: Option<&crate::initialization::Initialization>,
     ) -> Result<Self, String> {
         if target.is_empty()
             || !target
@@ -40,9 +68,20 @@ impl Task {
         {
             return Err("the fixed target requires a simple assertion identifier".into());
         }
-        // Resolve the assertion's elaborated instance before binding the proof.
-        // Bound monitors and generate blocks need not be in the top-level scope.
+        // Bound monitors are not in the top scope. Resolve the fixed assertion
+        // before constructing the host scaffold rather than asking the proof
+        // to relocate the target.
         let rtl = frontend::lower(&request).map_err(|e| e.to_string())?;
+        let startup = match initialization {
+            Some(crate::initialization::Initialization::Sequence(sequence)) => {
+                Some(sequence.clone())
+            }
+            Some(config) => {
+                initial = config.resolve(&rtl.design)?;
+                None
+            }
+            None => None,
+        };
         let matches: Vec<_> = rtl
             .design
             .properties()
@@ -72,27 +111,79 @@ impl Task {
              endmodule
 "#
         );
-        let baseline = frontend::lower_with_model(&request, &scaffold, "host-obligation.sva")
-            .map_err(|e| e.to_string())?;
-        // Refuse unsupported targets before spending an agent invocation.
-        crate::liveness::prepare_with_options(&baseline.design.design, &baseline.graph, options)
-            .map_err(|e| e.to_string())?;
+        let baseline = if let Some(sequence) = &startup {
+            let (loaded, bound) =
+                frontend::lower_with_startup(&request, &scaffold, "host-obligation.sva", sequence)
+                    .map_err(|e| e.to_string())?;
+            initial = InitialState::Sequence(std::sync::Arc::new(bound));
+            loaded
+        } else {
+            frontend::lower_with_model(&request, &scaffold, "host-obligation.sva")
+                .map_err(|e| e.to_string())?
+        };
         Ok(Self {
-            options,
             request,
             baseline,
             initial,
+            startup,
+            clocks,
+            options,
             target,
             scope,
         })
     }
 
+    /// Validate the fixed setup before invoking proof search.
+    pub fn ensure_supported(&self) -> Result<(), String> {
+        let mut system = liveness::prepare_with_initial(
+            &self.baseline.design.design,
+            &self.baseline.graph,
+            &self.clocks,
+            self.options,
+            self.initial.expressions(),
+        )
+        .map_err(|e| e.to_string())?;
+        system
+            .initial_state(
+                &self.baseline.design.design,
+                &self.initial.options(
+                    self.baseline
+                        .graph
+                        .contract()
+                        .assumptions
+                        .iter()
+                        .map(|c| c.expression),
+                ),
+            )
+            .map_err(|e| e.to_string())?;
+        Ok(())
+    }
+
     pub fn lower(&self, source: &str) -> Result<LoweredModel, String> {
+        self.lower_bound(source).map(|(loaded, _)| loaded)
+    }
+
+    fn lower_bound(&self, source: &str) -> Result<(LoweredModel, InitialState), String> {
         if source.len() > MAX_CERTIFICATE_BYTES || source.contains('\0') || source.contains('`') {
             return Err("certificate must be at most one MiB, without NUL or preprocessing".into());
         }
-        let loaded = frontend::lower_with_model(&self.request, source, "candidate.sva")
-            .map_err(|e| e.to_string())?;
+        let (loaded, initial) = if let Some(startup) = &self.startup {
+            // The protocol is fixed, but expression IDs belong to this candidate's
+            // elaboration and must be resolved together with its proof expressions.
+            let (loaded, sequence) =
+                frontend::lower_with_startup(&self.request, source, "candidate.sva", startup)
+                    .map_err(|e| e.to_string())?;
+            (
+                loaded,
+                InitialState::Sequence(std::sync::Arc::new(sequence)),
+            )
+        } else {
+            (
+                frontend::lower_with_model(&self.request, source, "candidate.sva")
+                    .map_err(|e| e.to_string())?,
+                self.initial.clone(),
+            )
+        };
         if loaded.rtl_design != self.baseline.rtl_design {
             return Err("fixed elaborated RTL changed during certificate checking".into());
         }
@@ -103,39 +194,46 @@ impl Task {
         }
         // The frontend derives assumptions from RTL, never from the certificate.
         // Candidate requirements must be statically true (checked by Slang), not premises.
-        Ok(loaded)
+        Ok((loaded, initial))
     }
 
     pub fn check(&self, source: &str, solver: &Portfolio) -> CheckResult {
-        let checked = self.lower(source).and_then(|loaded| {
-            liveness::verify_with_options(
+        let checked = self.lower_bound(source).and_then(|(loaded, initial)| {
+            liveness::verify(
                 &loaded.design.design,
                 &loaded.graph,
-                self.initial,
+                initial,
+                &self.clocks,
                 self.options,
                 solver,
             )
+            .map(|report| CheckResult::Proof(Box::new(report)))
             .map_err(|e| e.to_string())
         });
-        match checked {
-            Ok(report) => CheckResult::Proof(Box::new(report)),
-            Err(error) => CheckResult::Rejected(error),
-        }
+        checked.unwrap_or_else(CheckResult::Rejected)
     }
 
     pub fn describe(&self) -> Description<'_> {
+        let mut requested = self.baseline.graph.state_expressions();
+        requested.extend_from_slice(self.initial.expressions());
+        let transitions = crate::symbolic::transition::TransitionSystem::with_options(
+            &self.baseline.design.design,
+            &requested,
+            self.options,
+        )
+        .and_then(|mut system| {
+            system.schedule_clocks(&self.baseline.design.design, &self.clocks)?;
+            Ok(system)
+        })
+        .map_err(|e| e.to_string());
         Description {
             target: &self.target,
             scope: &self.scope,
             initial: &self.initial,
+            startup: self.startup.as_ref(),
             request: &self.request,
             baseline: &self.baseline,
-            transitions: TransitionSystem::with_options(
-                &self.baseline.design.design,
-                &self.baseline.graph.state_expressions(),
-                self.options,
-            )
-            .map_err(|e| e.to_string()),
+            transitions,
         }
     }
 
@@ -144,11 +242,13 @@ impl Task {
     }
 }
 
+/// Read-only setup for presentation adapters; no planning or filesystem effects.
 pub struct Description<'a> {
     pub target: &'a str,
     pub scope: &'a str,
     pub initial: &'a InitialState,
+    pub startup: Option<&'a crate::initialization::Sequence>,
     pub request: &'a CompileRequest,
     pub baseline: &'a LoweredModel,
-    pub transitions: Result<TransitionSystem, String>,
+    pub transitions: Result<crate::symbolic::transition::TransitionSystem, String>,
 }

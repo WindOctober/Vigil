@@ -1,4 +1,4 @@
-//! Coverage checking with source-aware initialization.
+//! Fixed verification tasks, coverage checks, and shared proof machinery.
 mod coverage;
 pub(crate) mod observers;
 pub mod outcome;
@@ -16,7 +16,7 @@ use crate::abstraction::Graph;
 use crate::initialization::InitialState;
 use crate::solver::{Error, Portfolio, Result};
 use crate::symbolic::transition::{
-    Initialization, InputDomain, NetSemantics, TransitionOptions, TransitionSystem,
+    ClockingInfo, Initialization, InputDomain, NetSemantics, TransitionOptions, TransitionSystem,
 };
 use crate::vir::Design;
 
@@ -26,6 +26,7 @@ pub struct Report {
     pub net_semantics: NetSemantics,
     pub verdict: Verdict,
     pub initial_state: InitialState,
+    pub clocking: Option<ClockingInfo>,
     pub initialization: Option<Initialization>,
     pub persistent_assumptions: Vec<String>,
     pub sampled_assumptions: Vec<String>,
@@ -38,37 +39,28 @@ pub fn verify(
     design: &Design,
     graph: &Graph,
     initial_state: InitialState,
+    clocks: &[crate::symbolic::transition::ClockSpec],
+    options: TransitionOptions,
     solver: &Portfolio,
 ) -> Result<Report> {
-    verify_with_options(
-        design,
-        graph,
-        initial_state,
-        TransitionOptions::default(),
-        solver,
-    )
-}
-
-pub fn verify_with_options(
-    design: &Design,
-    graph: &Graph,
-    initial_state: InitialState,
-    transition_options: TransitionOptions,
-    solver: &Portfolio,
-) -> Result<Report> {
-    let mut system =
-        TransitionSystem::with_options(design, &graph.state_expressions(), transition_options)
-            .map_err(|e| Error(format!("transition construction: {e}")))?;
+    let mut expressions = graph.state_expressions();
+    expressions.extend_from_slice(initial_state.expressions());
+    let mut system = TransitionSystem::with_options(design, &expressions, options)
+        .map_err(|e| Error(format!("transition construction: {e}")))?;
+    system
+        .schedule_clocks(design, clocks)
+        .map_err(|e| Error(e.to_string()))?;
     let options = initial_state.options(graph.contract().assumptions.iter().map(|c| c.expression));
     let initial = system
         .initial_state(design, &options)
         .map_err(|e| Error(format!("initial-state construction: {e}")))?;
     let coverage = verify_coverage(design, graph, &mut system, initial.predicate, solver)?;
     Ok(Report {
+        net_semantics: system.net_semantics.clone(),
         input_domain: system.input_domain,
-        net_semantics: system.net_semantics,
         verdict: coverage.verdict,
         initial_state,
+        clocking: system.clocking_info(design),
         initialization: Some(initial.information),
         persistent_assumptions: coverage.persistent_assumptions,
         sampled_assumptions: coverage.sampled_assumptions,

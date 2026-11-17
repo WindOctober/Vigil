@@ -27,7 +27,14 @@ fn fixed_obligations_bind_monitor_instances_and_reject_ambiguous_targets() {
         top_modules: vec!["dut".into()],
         parameters: vec![],
     };
-    let problem = Task::new(request.clone(), "Goal".into(), InitialState::Auto).unwrap();
+    let problem = Task::new(
+        request.clone(),
+        "Goal".into(),
+        InitialState::Auto,
+        vec!["clk".into()],
+        Default::default(),
+    )
+    .unwrap();
     let context = dir.path().join("context");
     vigil::workspace::write_context(&problem, &context).unwrap();
     let context = std::fs::read_to_string(context.join("obligation.txt")).unwrap();
@@ -52,8 +59,14 @@ fn fixed_obligations_bind_monitor_instances_and_reject_ambiguous_targets() {
         ),
     )
     .unwrap();
-    let error = Task::new(request, "Goal".into(), InitialState::Auto)
-        .err()
-        .unwrap();
+    let error = Task::new(
+        request,
+        "Goal".into(),
+        InitialState::Auto,
+        vec!["clk".into()],
+        Default::default(),
+    )
+    .err()
+    .unwrap();
     assert!(error.contains("exactly one RTL assertion"), "{error}");
 }

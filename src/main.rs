@@ -70,6 +70,12 @@ struct Cli {
     #[arg(long)]
     show_transitions: bool,
 
+    /// Clock input name or JSON clock contract; cases specify clocks in their configuration.
+    #[arg(long = "clock", value_name = "SIGNAL_OR_JSON", conflicts_with = "case",
+        required_if_eq_any = [("verify_liveness", "true"), ("verify_abstraction", "true"),
+            ("check_transition", "true"), ("show_transitions", "true")])]
+    clocks: Vec<vigil::symbolic::transition::ClockSpec>,
+
     /// Prove initial and successor coverage of the abstraction graph (not liveness).
     #[arg(long)]
     verify_abstraction: bool,
@@ -78,7 +84,7 @@ struct Cli {
     #[arg(long, conflicts_with = "verify_abstraction")]
     verify_liveness: bool,
 
-    /// Independently check a native SVA certificate for a single configured target.
+    /// Check one certificate against a fixed configured target.
     #[arg(long, requires = "case")]
     certificate: Option<PathBuf>,
 
@@ -151,18 +157,22 @@ fn run(cli: Cli) -> Result<ExitCode, String> {
     }
     if cli.check_transition || cli.show_transitions {
         let expressions = result.graph.state_expressions();
-        let system = vigil::symbolic::transition::TransitionSystem::with_options(
+        let mut system = vigil::symbolic::transition::TransitionSystem::with_options(
             &result.design.design,
             &expressions,
             options,
         )
         .map_err(|error| format!("transition construction failed: {error}"))?;
+        system
+            .schedule_clocks(&result.design.design, &cli.clocks)
+            .map_err(|e| e.to_string())?;
         if cli.show_transitions {
             print!("{}", system.describe_transitions(&result.design.design));
         }
         if cli.check_transition {
             use vigil::solver::{Config, Portfolio, Query, Status};
-            let query = Query::new(&[system.relation], &[]).map_err(|e| e.to_string())?;
+            let (_, schedule) = system.clock_constraints();
+            let query = Query::new(&[system.relation, schedule], &[]).map_err(|e| e.to_string())?;
             let mut config = Config::new(std::env::current_exe().map_err(|e| e.to_string())?);
             config.timeout = std::time::Duration::from_millis(cli.solver_timeout_ms);
             let answer = Portfolio::new(config)
@@ -196,7 +206,7 @@ fn run(cli: Cli) -> Result<ExitCode, String> {
     let contract = result.graph.contract();
     if let Some(target) = contract.target {
         println!(
-            "Target: {}; {} persistent assumptions, {} initial assumptions, {} checked configuration requirements; clock progress: {}",
+            "Target: {}; {} persistent assumptions, {} sampled assumptions, {} checked configuration requirements; source clock-progress premise: {}",
             result.design.design.property(target).name,
             contract.assumptions.len(),
             contract.sampled.len(),
@@ -205,10 +215,11 @@ fn run(cli: Cli) -> Result<ExitCode, String> {
         );
     }
     if cli.verify_liveness {
-        let report = vigil::liveness::verify_with_options(
+        let report = vigil::liveness::verify(
             &result.design.design,
             &result.graph,
             vigil::initialization::InitialState::Auto,
+            &cli.clocks,
             options,
             &make_solver()?,
         )
@@ -231,10 +242,11 @@ fn run(cli: Cli) -> Result<ExitCode, String> {
         let mut config = Config::new(std::env::current_exe().map_err(|e| e.to_string())?);
         config.timeout = std::time::Duration::from_millis(cli.solver_timeout_ms);
         let solver = Portfolio::new(config).map_err(|e| e.to_string())?;
-        let report = vigil::verification::verify_with_options(
+        let report = vigil::verification::verify(
             &result.design.design,
             &result.graph,
             vigil::initialization::InitialState::Auto,
+            &cli.clocks,
             options,
             &solver,
         )
@@ -299,6 +311,7 @@ fn run(cli: Cli) -> Result<ExitCode, String> {
 fn print_initialization(report: &vigil::verification::Report) {
     eprintln!("Undriven nets: {:?}", report.net_semantics);
     eprintln!("External input domain: {:?}", report.input_domain);
+    eprintln!("Clock schedule: {:?}", report.clocking);
     if let Some(initialization) = &report.initialization {
         eprintln!("Initial-state source: {:?}", initialization.source);
         eprintln!(
@@ -319,13 +332,10 @@ fn print_initialization(report: &vigil::verification::Report) {
 fn run_case(cli: &Cli) -> Result<ExitCode, String> {
     use vigil::llm::{Config, session};
     use vigil::verification::outcome::Verdict;
-    use vigil::verification::task::Task;
     use vigil::workspace::read_candidate;
     let case = vigil::case::Case::read(cli.case.as_ref().unwrap())?;
-    let options = case.transition_options();
     let design = vigil::frontend::lower(&case.request).map_err(|e| e.to_string())?;
     let targets = case.targets.select(&design.design)?;
-    let initial_state = case.initialization.resolve(&design.design)?;
     if cli.certificate.is_some() && targets.len() != 1 {
         return Err("--certificate requires exactly one selected target".into());
     }
@@ -334,8 +344,9 @@ fn run_case(cli: &Cli) -> Result<ExitCode, String> {
     config.timeout = std::time::Duration::from_millis(cli.solver_timeout_ms);
     let solver = vigil::solver::Portfolio::new(config).map_err(|e| e.to_string())?;
     if let Some(path) = &cli.certificate {
-        let problem = Task::with_options(case.request, targets[0].clone(), initial_state, options)?;
-        let result = problem.check(&read_candidate(path)?, &solver);
+        let task = case.task(targets[0].clone())?;
+        task.ensure_supported()?;
+        let result = task.check(&read_candidate(path)?, &solver);
         println!(
             "{}",
             serde_json::to_string_pretty(&result).map_err(|e| e.to_string())?
@@ -357,18 +368,16 @@ fn run_case(cli: &Cli) -> Result<ExitCode, String> {
     let mut targets_report = Vec::new();
     let mut all_proven = true;
     for (index, target) in targets.iter().enumerate() {
-        let outcome =
-            Task::with_options(case.request.clone(), target.clone(), initial_state, options)
-                .and_then(|problem| {
-                    session::run(
-                        &problem,
-                        &agent_config,
-                        &solver,
-                        &executable,
-                        &run_dir.join(format!("assertion-{index}")),
-                        cli.max_checks as usize,
-                    )
-                });
+        let outcome = case.task(target.clone()).and_then(|task| {
+            session::run(
+                &task,
+                &agent_config,
+                &solver,
+                &executable,
+                &run_dir.join(format!("assertion-{index}")),
+                cli.max_checks as usize,
+            )
+        });
         let result = match outcome {
             Ok(report) => {
                 all_proven &= report.verdict == Verdict::Proven;

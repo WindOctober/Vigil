@@ -13,7 +13,6 @@ fn input_domain_controls_startup_and_steps_without_changing_internal_four_state_
         r#"
         module dut(input logic clk, d, input bit binary, output logic q);
             always @(posedge clk) q <= d;
-            Progress: assume property (@(posedge clk) s_nexttime 1'b1);
             Goal: assert property (@(posedge clk) s_eventually !$isunknown(d));
         endmodule
     "#,
@@ -84,7 +83,7 @@ fn input_domain_controls_startup_and_steps_without_changing_internal_four_state_
                 );
             }
         }
-        // Exercise case -> certificate -> sampled reconstruction -> report.
+        // Exercise the same input policy through case loading and checking.
         let output = Command::new(env!("CARGO_BIN_EXE_vigil"))
             .args([
                 "--case",
@@ -98,8 +97,7 @@ fn input_domain_controls_startup_and_steps_without_changing_internal_four_state_
         assert_eq!(
             report["conditional_on"]["input_domain"],
             domain.unwrap_or("two_state"),
-            "{report}; stderr: {}",
-            String::from_utf8_lossy(&output.stderr)
+            "{report}"
         );
         assert_eq!(
             report["verdict"] == "Proven",

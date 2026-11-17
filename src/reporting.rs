@@ -23,6 +23,7 @@ pub fn feedback(report: &liveness::Report) -> Value {
         "conditional_on": {
             "input_domain": report.coverage.input_domain,
             "net_semantics": report.coverage.net_semantics,
+            "clocking": report.coverage.clocking,
             "initial_boundary":format!("{:?}",report.coverage.initial_state),
             "initialization": report.coverage.initialization.as_ref().map(|init| json!({
                 "source": format!("{:?}", init.source),
@@ -36,7 +37,7 @@ pub fn feedback(report: &liveness::Report) -> Value {
             })),
             "sampled_assumptions":report.coverage.sampled_assumptions,
             "persistent_assumptions":report.coverage.persistent_assumptions,
-            "clock_progress":"RTL strong-next premise requires continued target-clock sampling after the first event",
+            "clock_progress":"configured clock advancement or a source strong-next premise requires continued target-clock sampling",
             "execution_model":"atomic settled-input steps",
             "fair_environment_nonemptiness":"not established"
         },
@@ -45,7 +46,10 @@ pub fn feedback(report: &liveness::Report) -> Value {
             "checks":report.coverage.checks.iter().map(|c| json!({
                 "name":c.name, "transition":c.transition.map(|t| t.to_string()),
                 "obligation":format!("{:?}",c.obligation), "status":c.answer.status,
-                "winner":c.answer.winner, "local_witness":witness(&c.witness)
+                "winner":c.answer.winner, "local_witness":witness(&c.witness),
+                "proof_observations":c.proof_witness.iter().map(|v| json!({
+                    "name":v.name, "frame":format!("{:?}",v.frame), "bits":v.bits
+                })).collect::<Vec<_>>()
             })).collect::<Vec<_>>()
         },
         "components":report.components,

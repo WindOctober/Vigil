@@ -15,9 +15,25 @@ fn lower_with_model(
     )
 }
 use vigil::initialization::InitialState;
-use vigil::liveness::{Verdict, verify};
+use vigil::liveness::Verdict;
 use vigil::solver::{Backend, Config, Portfolio, Status};
 use vigil::verification::Frame;
+
+fn verify(
+    design: &vigil::vir::Design,
+    graph: &vigil::abstraction::Graph,
+    initial: InitialState,
+    solver: &Portfolio,
+) -> vigil::solver::Result<vigil::liveness::Report> {
+    vigil::liveness::verify(
+        design,
+        graph,
+        initial,
+        &common::fixture_clocks(design),
+        Default::default(),
+        solver,
+    )
+}
 
 fn solver(backend: Option<Backend>) -> Portfolio {
     let mut config = Config::new(env!("CARGO_BIN_EXE_vigil"));
@@ -25,6 +41,51 @@ fn solver(backend: Option<Backend>) -> Portfolio {
         config.backends = vec![backend];
     }
     Portfolio::new(config).unwrap()
+}
+
+#[test]
+fn unsupported_temporal_rules_do_not_fall_back_to_recurrence_proofs() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("design.sv");
+    for target in [
+        "s_eventually always a",
+        "a |-> s_eventually b",
+        "s_eventually (a ##1 b)",
+        "(s_eventually a) or (s_eventually always b)",
+    ] {
+        std::fs::write(&path, format!(
+            "module dut(input bit clk, a, b); Goal: assert property (@(posedge clk) {target}); endmodule"
+        )).unwrap();
+        let loaded = vigil::frontend::lower_with_model(
+            &CompileRequest {
+                source_files: vec![path.display().to_string()],
+                top_modules: vec!["dut".into()],
+                include_dirs: vec![],
+                defines: vec![],
+                parameters: vec![],
+                allow_hierarchical_const: false,
+            },
+            r#"(* vig_target="Goal" *) module Proof;
+                (* vig_node, vig_initial *) property Any; 1'b1; endproperty
+                (* vig_edge, vig_from="Any", vig_to="Any" *) property Step; 1'b1; endproperty
+            endmodule"#,
+            "proof.sva",
+        )
+        .unwrap();
+        let error = vigil::liveness::verify(
+            &loaded.design.design,
+            &loaded.graph,
+            InitialState::Auto,
+            &["clk".into()],
+            Default::default(),
+            &solver(Some(Backend::Z3)),
+        )
+        .unwrap_err();
+        assert!(
+            error.to_string().contains("unsupported liveness target"),
+            "{target}: {error}"
+        );
+    }
 }
 
 fn load_lfsr(model: &str) -> LoweredModel {
@@ -384,16 +445,18 @@ fn sampled_success_allows_rank_reset_but_waiting_does_not() {
 }
 
 #[test]
-fn missing_fairness_and_active_disable_cannot_silently_prove_recurrence() {
+fn unconfigured_clocks_and_active_disable_cannot_silently_prove_recurrence() {
     let missing = fixture("progress", "", false);
-    let error = verify(
+    let error = vigil::liveness::verify(
         &missing.design.design,
         &missing.graph,
         InitialState::Declarations,
+        &[],
+        Default::default(),
         &solver(None),
     )
     .unwrap_err();
-    assert!(error.to_string().contains("progress of the target clock"));
+    assert!(error.to_string().contains("clock"));
     let loaded = fixture("progress", "", true);
     let report = verify(
         &loaded.design.design,
@@ -490,7 +553,13 @@ fn bad_suffix_reachability_may_pass_through_a_goal_node() {
 #[test]
 fn vacuous_initial_domain_never_becomes_a_liveness_proof() {
     let loaded = fixture("trivial_goal", "", true);
-    let mut system = vigil::liveness::prepare(&loaded.design.design, &loaded.graph).unwrap();
+    let mut system = vigil::liveness::prepare(
+        &loaded.design.design,
+        &loaded.graph,
+        &common::fixture_clocks(&loaded.design.design),
+        Default::default(),
+    )
+    .unwrap();
     let initial = system.formula.boolean(false);
     let report = vigil::liveness::verify_progress(
         &loaded.design.design,

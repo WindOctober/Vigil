@@ -1,5 +1,6 @@
 use vigil::ffi::CompileRequest;
 use vigil::frontend::{LoweredModel, lower_with_model};
+use vigil::initialization::InitialState;
 use vigil::solver::{Backend, Config, Portfolio, Query, Status};
 use vigil::symbolic::formula::{BoolTerm, Formula};
 use vigil::symbolic::logic::Logic;
@@ -269,6 +270,112 @@ fn four_global_steps_complete_a_single_clock_cycle() {
 }
 
 #[test]
+fn single_time_base_progress_reaches_the_checker_without_an_extra_premise() {
+    for edge in ["posedge", "negedge"] {
+        let (dir, request, loaded) = load(&format!(
+            r#"module test(input logic clk);
+            bit [1:0] q = 0;
+            always_ff @({edge} clk) q <= q + 1'b1;
+            Goal: assert property (@({edge} clk) s_eventually (q == 0));
+        endmodule"#
+        ));
+        assert!(loaded.graph.contract().clock_progress.is_none());
+        for backend in Backend::ALL {
+            let report = vigil::liveness::verify(
+                &loaded.design.design,
+                &loaded.graph,
+                InitialState::Auto,
+                &["clk".into()],
+                Default::default(),
+                &solver(backend),
+            )
+            .unwrap();
+            assert_eq!(
+                report.verdict,
+                vigil::liveness::Verdict::Proven,
+                "{report:?}"
+            );
+        }
+        let error = vigil::liveness::prepare(
+            &loaded.design.design,
+            &loaded.graph,
+            &[],
+            Default::default(),
+        )
+        .unwrap_err();
+        assert!(error.to_string().contains("specify the clock"));
+        let mut raw = TransitionSystem::with_expressions(
+            &loaded.design.design,
+            &loaded.graph.state_expressions(),
+        )
+        .unwrap();
+        let initial = raw.declaration_initial.clone();
+        let error = vigil::liveness::verify_progress(
+            &loaded.design.design,
+            &loaded.graph,
+            &mut raw,
+            initial,
+            &solver(Backend::Z3),
+        )
+        .unwrap_err();
+        assert!(error.to_string().contains("configured clock"));
+        // The fixed host problem and diagnostic context use the same policy.
+        let problem = vigil::verification::task::Task::new(
+            request.clone(),
+            "Goal".into(),
+            InitialState::Auto,
+            vec!["clk".into()],
+            Default::default(),
+        )
+        .unwrap();
+        let context = dir.path().join("context");
+        vigil::workspace::write_context(&problem, &context).unwrap();
+        assert!(
+            std::fs::read_to_string(context.join("obligation.txt"))
+                .unwrap()
+                .contains("progress: false")
+        );
+        let feedback = serde_json::to_value(problem.check(MODEL, &solver(Backend::Z3))).unwrap();
+        assert_eq!(feedback["verdict"], "Proven");
+        assert_eq!(
+            feedback["conditional_on"]["clocking"]["clocks"][0]["progress"],
+            false
+        );
+        if edge == "posedge" {
+            let certificate = dir.path().join("proof.sva");
+            std::fs::write(&certificate, MODEL).unwrap();
+            let config_path = dir.path().join("case.json");
+            let mut config = serde_json::json!({
+                "top":"test", "files":["design.sv"], "targets":["Goal"]
+            });
+            for clock in ["clk", "missing"] {
+                config["clocks"] = serde_json::json!([clock]);
+                std::fs::write(&config_path, config.to_string()).unwrap();
+                let output = std::process::Command::new(env!("CARGO_BIN_EXE_vigil"))
+                    .arg("--case")
+                    .arg(&config_path)
+                    .arg("--certificate")
+                    .arg(&certificate)
+                    .output()
+                    .unwrap();
+                if clock == "clk" {
+                    assert!(
+                        output.status.success(),
+                        "{}",
+                        String::from_utf8_lossy(&output.stderr)
+                    );
+                    let result: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+                    assert_eq!(result["verdict"], "Proven");
+                } else {
+                    assert!(!output.status.success());
+                    assert!(String::from_utf8_lossy(&output.stderr).contains("input not found"));
+                }
+            }
+        }
+    }
+}
+
+#[test]
 fn reset_prefix_uses_raw_events_and_only_the_released_boundary_gets_scheduled() {
     let (_, _, loaded) = load(
         r#"module test(input logic clk, rst_n);
@@ -319,6 +426,53 @@ fn reset_prefix_uses_raw_events_and_only_the_released_boundary_gets_scheduled() 
 }
 
 #[test]
+fn independent_clocks_are_not_silently_locked_together() {
+    let (_, _, loaded) = load(
+        r#"module test(input bit clk, other);
+        bit [1:0] q;
+        bit aux;
+        always_ff @(posedge clk) q <= q + 1'b1;
+        always_ff @(posedge other) aux <= ~aux;
+        Goal: assert property (@(posedge clk) s_eventually (q == 0));
+        ClockProgress: assume property (@(posedge clk) s_nexttime 1'b1);
+    endmodule"#,
+    );
+    let d = &loaded.design.design;
+    let mut s = vigil::liveness::prepare(
+        d,
+        &loaded.graph,
+        &["clk".into(), "other".into()],
+        Default::default(),
+    )
+    .unwrap();
+    // Source fairness on clk must not authorize scheduling the unrelated input.
+    let error = vigil::liveness::prepare(d, &loaded.graph, &["other".into()], Default::default())
+        .unwrap_err();
+    assert!(
+        error
+            .to_string()
+            .contains("target sampling clock must be configured")
+    );
+    let (c0, c1) = input(&s, d, "clk");
+    let (o0, o1) = input(&s, d, "other");
+    let (_, schedule) = s.clock_constraints();
+    // One clock may stay unchanged while the other rises; simultaneous edges also remain legal.
+    for new_other in [0, 1] {
+        status(
+            &[
+                s.relation.clone(),
+                schedule.clone(),
+                equal(&mut s.formula, c0.clone(), 0),
+                equal(&mut s.formula, c1.clone(), 1),
+                equal(&mut s.formula, o0.clone(), 0),
+                equal(&mut s.formula, o1.clone(), new_other),
+            ],
+            Status::Sat,
+        );
+    }
+}
+
+#[test]
 fn clock_names_bind_to_real_inputs_without_discovery_or_fallback() {
     let (_, _, loaded) = load(
         r#"module test(input logic tick, input logic [1:0] data);
@@ -334,8 +488,18 @@ fn clock_names_bind_to_real_inputs_without_discovery_or_fallback() {
         (vec!["q".into()], "input not found"),
         (vec!["data".into()], "scalar external input"),
     ] {
-        let mut s = TransitionSystem::from_design(d).unwrap();
-        let error = s.schedule_clocks(d, &names).unwrap_err();
+        let error =
+            vigil::liveness::prepare(d, &loaded.graph, &names, Default::default()).unwrap_err();
         assert!(error.to_string().contains(message), "{error}");
     }
+    let report = vigil::liveness::verify(
+        d,
+        &loaded.graph,
+        InitialState::Auto,
+        &[serde_json::from_value(serde_json::json!({"signal":"tick","progress":true})).unwrap()],
+        Default::default(),
+        &solver(Backend::Z3),
+    )
+    .unwrap();
+    assert_eq!(report.verdict, vigil::liveness::Verdict::Proven);
 }

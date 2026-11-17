@@ -1,5 +1,7 @@
 use vigil::ffi::CompileRequest;
 use vigil::frontend::{LoweredModel, lower_with_model};
+use vigil::initialization::InitialState;
+use vigil::liveness::Verdict;
 use vigil::solver::{Backend, Config, Portfolio, Query, Status};
 use vigil::symbolic::formula::{BoolTerm, Formula};
 use vigil::symbolic::transition::{ClockSpec, TransitionSystem};
@@ -21,6 +23,12 @@ fn load(source: &str, proof: &str) -> LoweredModel {
         "proof.sva",
     )
     .unwrap()
+}
+
+fn solver() -> Portfolio {
+    let mut config = Config::new(env!("CARGO_BIN_EXE_vigil"));
+    config.backends = vec![Backend::Z3];
+    Portfolio::new(config).unwrap()
 }
 
 fn check(assertions: &[BoolTerm], expected: Status) {
@@ -257,5 +265,143 @@ fn single_clock_advances_from_every_legal_initial_phase() {
             moving.push(holds);
             check(&moving, Status::Unsat);
         }
+    }
+}
+
+#[test]
+fn global_ranking_accepts_unbounded_interleaving_but_not_silent_clock_fairness() {
+    let loaded = load(
+        r#"module dut(input bit a, b);
+        bit [1:0] q = 2;
+        bit other = 0;
+        always_ff @(posedge a) if(q != 0) q <= q - 1'b1;
+        always_ff @(posedge b) other <= ~other;
+        Goal: assert property (@(posedge a) s_eventually (q == 0));
+    endmodule"#,
+        r#"(* vig_target="Goal" *) module Proof;
+        (* vig_node, vig_initial *) property Any; 1'b1; endproperty
+        (* vig_edge, vig_from="Any", vig_to="Any" *) property Loop; 1'b1; endproperty
+        (* vig_rank, vig_region="Any" *) property Rank; q; endproperty
+    endmodule"#,
+    );
+    for progress in [false, true] {
+        let clocks = specs(serde_json::json!([
+            {"signal":"a", "progress":progress}, "b"
+        ]));
+        let result = vigil::liveness::verify(
+            &loaded.design.design,
+            &loaded.graph,
+            InitialState::Auto,
+            &clocks,
+            Default::default(),
+            &solver(),
+        );
+        if progress {
+            let report = result.unwrap();
+            assert_eq!(report.verdict, Verdict::Proven, "{report:?}");
+        } else {
+            assert!(
+                result
+                    .unwrap_err()
+                    .to_string()
+                    .contains("progress of the target clock")
+            );
+        }
+    }
+}
+
+#[test]
+fn shared_clock_group_uses_global_checks_and_rejects_a_false_rank() {
+    for broken in [false, true] {
+        let loaded = load(
+            &format!(
+                r#"module dut(input bit a, b);
+            bit [1:0] q = 2;
+            bit other;
+            always_ff @(posedge a) if(q != 0) q <= {};
+            always_ff @(posedge b) other <= ~other;
+            Goal: assert property (@(posedge a) s_eventually (q == 0));
+        endmodule"#,
+                if broken { "q" } else { "q - 1'b1" }
+            ),
+            r#"(* vig_target="Goal" *) module Proof;
+            (* vig_node, vig_initial *) property Any; 1'b1; endproperty
+            (* vig_edge, vig_from="Any", vig_to="Any" *) property Loop; 1'b1; endproperty
+            (* vig_rank, vig_region="Any" *) property Rank; q; endproperty
+        endmodule"#,
+        );
+        let clocks = specs(serde_json::json!([
+            {"signal":"a", "advance_group":"bus", "period":4, "low_ticks":2},
+            {"signal":"b", "advance_group":"bus", "period":7, "low_ticks":3}
+        ]));
+        let report = vigil::liveness::verify(
+            &loaded.design.design,
+            &loaded.graph,
+            InitialState::Auto,
+            &clocks,
+            Default::default(),
+            &solver(),
+        )
+        .unwrap();
+        assert_eq!(
+            report.verdict,
+            if broken {
+                Verdict::CertificateRejected
+            } else {
+                Verdict::Proven
+            },
+            "{report:?}"
+        );
+    }
+}
+
+#[test]
+fn histories_update_only_on_their_own_sampling_event() {
+    let source = RTL.replace(
+        "Goal:",
+        "StableA: assume property (@(posedge a) $stable(da));\nGoal:",
+    );
+    let loaded = load(&source, PROOF);
+    let d = &loaded.design.design;
+    let mut s = TransitionSystem::with_expressions(d, &loaded.graph.state_expressions()).unwrap();
+    s.schedule_clocks(d, &["a".into(), "b".into()]).unwrap();
+    let schedule = s.clock_constraints().1;
+    let clocks = s.clock_model.as_ref().unwrap().clocks.clone();
+    let history = s.histories[0].clone();
+    let data = s
+        .inputs
+        .iter()
+        .find(|i| d.signal(i.signal).name == "da")
+        .unwrap()
+        .before
+        .clone();
+    let f = &mut s.formula;
+    let zero = f.logic_known(1, 0, false);
+    let one = f.logic_known(1, 1, false);
+    let old = f.same_value(history.before, zero.clone());
+    let sampled = f.same_value(data, one.clone());
+    let phase = f.bits(2, 1);
+    let pa = f.eq(clocks[0].current.clone(), phase.clone());
+    let pb = f.eq(clocks[1].current.clone(), phase);
+    for advances in [false, true] {
+        let mut assertions = vec![
+            s.relation.clone(),
+            schedule.clone(),
+            old.clone(),
+            sampled.clone(),
+            pa.clone(),
+            pb.clone(),
+            clocks[1].advance.clone(),
+        ];
+        assertions.push(if advances {
+            clocks[0].advance.clone()
+        } else {
+            f.not(clocks[0].advance.clone())
+        });
+        check(&assertions, Status::Sat);
+        let expected = if advances { one.clone() } else { zero.clone() };
+        let correct = f.same_value(history.after.clone(), expected);
+        assertions.push(f.not(correct));
+        check(&assertions, Status::Unsat);
     }
 }

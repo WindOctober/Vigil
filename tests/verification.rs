@@ -4,8 +4,24 @@ use vigil::initialization::InitialState;
 use vigil::solver::{Backend, Config, Portfolio, Status};
 use vigil::symbolic::formula::BoolTerm;
 use vigil::symbolic::transition::{TransitionId, TransitionSystem};
-use vigil::verification::{Frame, Obligation, Report, Verdict, verify};
+use vigil::verification::{Frame, Obligation, Report, Verdict};
 mod common;
+fn verify(
+    design: &vigil::vir::Design,
+    graph: &vigil::abstraction::Graph,
+    initial: InitialState,
+    solver: &Portfolio,
+) -> vigil::solver::Result<Report> {
+    vigil::verification::verify(
+        design,
+        graph,
+        initial,
+        &common::fixture_clocks(design),
+        Default::default(),
+        solver,
+    )
+}
+
 fn solver() -> Portfolio {
     Portfolio::new(Config::new(env!("CARGO_BIN_EXE_vigil"))).unwrap()
 }

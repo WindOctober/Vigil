@@ -15,12 +15,28 @@ goal retention until sampling, and inactive `disable iff`.
 
 All proofs are conditional on the selected initial boundary, persistent premises,
 continued target-clock sampling after a first event, and the atomic settled-input
-transition model. The sampling premise comes from an RTL strong-next assumption;
-without any sampling event, the target has no assertion attempts. Fair-environment nonemptiness is not established. Unsupported SVA is
+transition model. Progress follows from the configured clock schedule or a source
+strong-next assumption; independent clocks require explicit progress when the
+schedule alone does not guarantee it. Without any sampling event, the target has
+no assertion attempts. Fair-environment nonemptiness is not established. Unsupported SVA is
 rejected. SAT coverage/rank witnesses and abstract SCCs are not certified infinite
 RTL counterexamples; UNKNOWN or exhausted budgets never establish a proof.
 The [initial-state interface](initialization.md) preserves source effects and the
 selected storage policy. Initial assumptions do not become persistent premises.
+
+## Component Boundaries
+
+`verification` exposes coverage, inductive-region, rank-order, and transition
+composition checks. These consume symbolic predicates and relations, not proof-file
+attributes. `liveness::normalize`, `acceptance`, and `tasks` retain logical
+normalization and CNF/acceptance planning without prescribing a certificate syntax.
+Producing a plan does not prove it: the current executable checker accepts only
+the recurrence rule described above. Response, persistence, finite-window, and
+joint-acceptance proof adapters are not connected. Unsupported targets are rejected.
+
+The SVA graph loader is an adapter. Read-only observation declarations require a
+trusted component binding before verification; parsing an alias does not establish
+its initialization or update semantics.
 
 ## SVA Rank Properties
 

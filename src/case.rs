@@ -1,4 +1,5 @@
 //! Machine-readable benchmark compilation and target selection.
+use crate::initialization::Initialization;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -7,7 +8,6 @@ use serde::Deserialize;
 use serde_json::Value;
 
 use crate::ffi::CompileRequest;
-use crate::initialization::Initialization;
 use crate::symbolic::transition::{InputDomain, TransitionOptions, UndrivenNets};
 use crate::vir::{Design, PropertyKind};
 
@@ -63,6 +63,9 @@ struct Frontend {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct RunConfiguration {
+    /// Upstream requirements that have not yet been represented by executable inputs.
+    #[serde(default)]
+    unsupported_requirements: Vec<String>,
     #[serde(default)]
     input_domain: InputDomain,
     #[serde(default)]
@@ -103,12 +106,24 @@ pub struct Case {
 }
 
 impl Case {
+    /// Prepare one fixed verification task from this configuration.
+    pub fn task(&self, target: String) -> Result<crate::verification::task::Task, String> {
+        crate::verification::task::Task::from_configuration(
+            self.request.clone(),
+            target,
+            self.clocks.clone(),
+            self.transition_options(),
+            &self.initialization,
+        )
+    }
+
     pub fn transition_options(&self) -> TransitionOptions {
         TransitionOptions {
             input_domain: self.input_domain,
             undriven_nets: self.undriven_nets,
         }
     }
+
     pub fn read(path: &Path) -> Result<Self, String> {
         let path = path.canonicalize().map_err(|e| e.to_string())?;
         let value: Value =
@@ -119,6 +134,12 @@ impl Case {
         let descriptor: Descriptor = if local_paths {
             let config: RunConfiguration = serde_json::from_value(value)
                 .map_err(|e| format!("invalid case configuration: {e}"))?;
+            if !config.unsupported_requirements.is_empty() {
+                return Err(format!(
+                    "case requires upstream setup not yet supported: {}",
+                    config.unsupported_requirements.join("; ")
+                ));
+            }
             Descriptor {
                 input_domain: config.input_domain,
                 undriven_nets: config.undriven_nets,

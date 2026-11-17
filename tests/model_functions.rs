@@ -6,11 +6,11 @@ use vigil::symbolic::transition::TransitionSystem;
 fn load(helpers: &str, expression: &str) -> Result<LoweredModel, vigil::frontend::FrontendError> {
     lower_with_model(
         &CompileRequest {
-            allow_hierarchical_const: false,
             source_files: vec![format!(
                 "{}/tests/fixtures/model_functions.sv",
                 env!("CARGO_MANIFEST_DIR")
             )],
+            allow_hierarchical_const: false,
             include_dirs: vec![],
             defines: vec![],
             top_modules: vec!["helper_design".into()],
@@ -148,15 +148,7 @@ fn nested_calls_use_fresh_arguments_and_procedural_if_takes_else_on_unknown() {
     )
     .unwrap();
     let expr = value_expression(&loaded);
-    let system = TransitionSystem::with_options(
-        &loaded.design.design,
-        &[expr],
-        vigil::symbolic::transition::TransitionOptions {
-            input_domain: vigil::symbolic::transition::InputDomain::FourState,
-            ..Default::default()
-        },
-    )
-    .unwrap();
+    let system = TransitionSystem::with_expressions(&loaded.design.design, &[expr]).unwrap();
     let input = system
         .inputs
         .iter()
@@ -188,6 +180,7 @@ fn model_helpers_cannot_have_side_effects_recursion_or_hidden_state_dependencies
         "function automatic logic [7:0] f(output logic a); return a; endfunction",
         "function automatic logic [7:0] f(input logic a); q = 0; return a; endfunction",
         "function automatic logic [7:0] f(input logic a); return q; endfunction",
+        "function automatic logic [7:0] f(input logic a); return helper_design.q; endfunction",
         "function automatic logic [7:0] f(input logic a); if (0) q = 0; return a; endfunction",
         "function automatic logic [7:0] f(input logic a); return f(a); endfunction",
         "function automatic logic [7:0] f(input logic a); #1; return a; endfunction",

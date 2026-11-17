@@ -25,7 +25,14 @@ fn request() -> (tempfile::TempDir, CompileRequest) {
 }
 fn problem() -> (tempfile::TempDir, Task) {
     let (source, request) = request();
-    let problem = Task::new(request, "Goal_A".into(), InitialState::Declarations).unwrap();
+    let problem = Task::new(
+        request,
+        "Goal_A".into(),
+        InitialState::Declarations,
+        vec!["clk".into()],
+        Default::default(),
+    )
+    .unwrap();
     (source, problem)
 }
 fn solver() -> Portfolio {
@@ -122,7 +129,14 @@ fn native_candidates_cannot_change_target_environment_or_hardware() {
 #[test]
 fn fixed_rtl_is_rechecked_before_each_candidate() {
     let (_source, req) = request();
-    let p = Task::new(req.clone(), "Goal_A".into(), InitialState::Declarations).unwrap();
+    let p = Task::new(
+        req.clone(),
+        "Goal_A".into(),
+        InitialState::Declarations,
+        vec!["clk".into()],
+        Default::default(),
+    )
+    .unwrap();
     let source = &req.source_files[0];
     let original = std::fs::read_to_string(source).unwrap();
     std::fs::write(

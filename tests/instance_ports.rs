@@ -189,9 +189,16 @@ fn model(source: &str) -> LoweredModel {
 fn bound_monitors_share_rtl_inputs_and_clocks_but_keep_their_own_state() {
     let loaded = model(DESIGN);
     let d = &loaded.design.design;
-    let mut system = TransitionSystem::from_design(d).unwrap();
+    let mut system =
+        vigil::liveness::prepare(d, &loaded.graph, &["clk".into()], Default::default()).unwrap();
     let child_q = signal(d, "dut.m.u.remaining");
     let seen = signal(d, "dut.m.u.mon.seen");
+    let reset = vigil::initialization::Initialization::Reset {
+        signal: "rst_n".into(),
+        active_level: 0,
+    }
+    .resolve(d)
+    .unwrap();
     assert!(system.updates.iter().any(|u| u.signal == child_q));
     assert!(system.updates.iter().any(|u| u.signal == seen));
     assert!(
@@ -229,6 +236,43 @@ fn bound_monitors_share_rtl_inputs_and_clocks_but_keep_their_own_state() {
     let was_zero = f.binary_logic(BinaryOp::Equal, q, zero).unwrap();
     let expected = f.same_value(observed, was_zero);
     prove(&mut system, premises, expected);
+    for backend in Backend::ALL {
+        // This checks the bound monitor's transition coverage, independent of
+        // a liveness rule for cancelling attempts during a later reset.
+        let report = vigil::verification::verify(
+            d,
+            &loaded.graph,
+            reset.clone(),
+            &["clk".into()],
+            Default::default(),
+            &solver(backend),
+        )
+        .unwrap();
+        assert_eq!(
+            report.verdict,
+            vigil::verification::Verdict::Proven,
+            "{backend:?}: {report:?}"
+        );
+    }
+    let broken = model(&DESIGN.replace("remaining <= remaining - 1'b1", "remaining <= remaining"));
+    let report = vigil::liveness::verify(
+        &broken.design.design,
+        &broken.graph,
+        vigil::initialization::Initialization::Reset {
+            signal: "rst_n".into(),
+            active_level: 0,
+        }
+        .resolve(&broken.design.design)
+        .unwrap(),
+        &["clk".into()],
+        Default::default(),
+        &solver(Backend::Z3),
+    )
+    .unwrap();
+    assert_eq!(
+        report.verdict,
+        vigil::liveness::Verdict::CertificateRejected
+    );
 }
 
 #[test]
@@ -243,6 +287,45 @@ fn hierarchy_does_not_silently_admit_bidirectional_open_or_derived_clock_connect
         "module child(input bit clk, output bit q); always @(posedge clk) q <= !q; endmodule module dut(input bit clk, output wire q); child u(!clk, q); endmodule",
     );
     assert!(TransitionSystem::from_design(&loaded.design).is_err());
+}
+
+#[test]
+fn original_fifo_bind_and_hierarchical_references_lower_without_source_rewriting() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("benchmark/Liveness");
+    let files = [
+        "autosva/upstream/quickstart/fifo.v",
+        "autosva/upstream/ft_fifo/sva/fifo_prop.sv",
+        "cases/LIV-000351/bind.sv",
+    ];
+    let request = CompileRequest {
+        source_files: files
+            .iter()
+            .map(|p| root.join(p).to_string_lossy().into_owned())
+            .collect(),
+        allow_hierarchical_const: true,
+        include_dirs: vec![],
+        defines: vec![],
+        parameters: vec![],
+        top_modules: vec!["fifo".into()],
+    };
+    let proof = r#"(* vig_scope="fifo.u_vigil_fifo_sva", vig_target="as__fifo_transid_eventual_response" *) module Proof;
+        (* vig_node, vig_initial *) property Any; 1'b1; endproperty
+        (* vig_edge, vig_from="Any", vig_to="Any" *) property Step; 1'b1; endproperty
+    endmodule"#;
+    let loaded = frontend::lower_with_model(&request, proof, "proof.sva").unwrap();
+    let d = &loaded.design.design;
+    let top_clock = signal(d, "fifo.clk");
+    let monitor_clock = signal(d, "fifo.u_vigil_fifo_sva.clk");
+    assert_eq!(d.resolve_input_alias(monitor_clock), Some(top_clock));
+    assert!(
+        d.instances()
+            .iter()
+            .find(|i| d.scope(i.scope).name == "u_vigil_fifo_sva")
+            .unwrap()
+            .ports
+            .iter()
+            .all(|p| matches!(p.connection, Some(PortConnection::Input(_))))
+    );
 }
 
 #[test]

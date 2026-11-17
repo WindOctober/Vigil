@@ -76,3 +76,11 @@ endmodule
     std::fs::write(&path, legacy.to_string()).unwrap();
     assert!(Case::read(&path).is_err());
 }
+
+#[test]
+fn original_fifo_inputs_pass_compilation_without_rewriting_hierarchical_constants() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("benchmark/Liveness");
+    let case = Case::read(&root.join("cases/LIV-000351/case.json")).unwrap();
+    let result = vigil::ffi::compile(&case.request).unwrap();
+    assert!(result.ok, "{:?}", result.diagnostics);
+}

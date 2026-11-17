@@ -53,12 +53,12 @@ endmodule
 
     fn config(&self) -> Value {
         json!({
-            "schema_version":1, "case_id":"config-regression", "top":"configured", "clocks":["clk"],
+            "schema_version":1, "case_id":"config-regression", "top":"configured",
             "configuration":{"kind":"source_files", "parameters":{"W":9}},
             "frontend":{"profile":"plain", "options":[], "defines":["ENABLE_TARGETS"],
                 "include_dirs":["include"]},
             "inputs":{"files":["child.sv","design.sv"]},
-            "targets":["Reach", "Safe"]
+            "targets":["Reach", "Safe"], "clocks":["clk"]
         })
     }
 

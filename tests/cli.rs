@@ -32,7 +32,10 @@ impl Inputs {
 
     fn command(&self) -> Command {
         let mut command = Command::new(env!("CARGO_BIN_EXE_vigil"));
-        command.arg(&self.source).arg(&self.model);
+        command
+            .arg(&self.source)
+            .arg(&self.model)
+            .args(["--clock", "clk"]);
         command
     }
 }

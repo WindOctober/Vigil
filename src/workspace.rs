@@ -4,6 +4,10 @@ use std::path::Path;
 pub fn write_context(task: &Task, directory: &Path) -> Result<(), String> {
     let description = task.describe();
     std::fs::create_dir(directory).map_err(|e| e.to_string())?;
+    if let Some(startup) = description.startup {
+        let json = serde_json::to_vec_pretty(startup).map_err(|e| e.to_string())?;
+        std::fs::write(directory.join("startup.json"), json).map_err(|e| e.to_string())?;
+    }
     let system = description.transitions?;
     let target = description
         .baseline
@@ -11,12 +15,13 @@ pub fn write_context(task: &Task, directory: &Path) -> Result<(), String> {
         .design
         .property(description.baseline.graph.contract().target.unwrap());
     let text = format!(
-        "Fixed target: {}\nFixed proof scope (vig_scope): {}\nInitial policy: {:?}\nParameters: {:?}\nDefines: {:?}\nTarget VIR: {target:#?}\n\n{}",
+        "Fixed target: {}\nFixed proof scope (vig_scope): {}\nInitial policy: {:?}\nParameters: {:?}\nDefines: {:?}\nClock schedule: {:?}\nTarget VIR: {target:#?}\n\n{}",
         description.target,
         description.scope,
         description.initial,
         description.request.parameters,
         description.request.defines,
+        system.clocking_info(&description.baseline.design.design),
         system.describe_transitions(&description.baseline.design.design)
     );
     std::fs::write(directory.join("obligation.txt"), text).map_err(|e| e.to_string())?;

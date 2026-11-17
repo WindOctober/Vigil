@@ -159,3 +159,15 @@ endmodule
         text
     })
 }
+
+/// Explicit clocks of the two fixture families used by verification regressions.
+pub fn fixture_clocks(design: &vigil::vir::Design) -> Vec<vigil::symbolic::transition::ClockSpec> {
+    vec![
+        if design.name == "prim_lfsr" {
+            "clk_i"
+        } else {
+            "clk"
+        }
+        .into(),
+    ]
+}

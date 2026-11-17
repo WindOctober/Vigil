@@ -44,22 +44,54 @@ pub struct ProgressReport {
 
 /// Build the symbolic frames needed by coverage and progress checks.
 /// Supply the paired design and graph from one frontend lowering result.
-pub fn prepare(design: &Design, graph: &Graph) -> Result<TransitionSystem> {
-    prepare_with_options(design, graph, TransitionOptions::default())
-}
-
-pub fn prepare_with_options(
+pub fn prepare(
     design: &Design,
     graph: &Graph,
+    clocks: &[crate::symbolic::transition::ClockSpec],
     options: TransitionOptions,
+) -> Result<TransitionSystem> {
+    prepare_with_initial(design, graph, clocks, options, &[])
+}
+
+pub(crate) fn prepare_with_initial(
+    design: &Design,
+    graph: &Graph,
+    clocks: &[crate::symbolic::transition::ClockSpec],
+    options: TransitionOptions,
+    initial: &[crate::vir::ExprId],
 ) -> Result<TransitionSystem> {
     let target = target::extract(design, graph)?;
     let mut requested = graph.state_expressions();
+    requested.extend_from_slice(initial);
     requested.push(target.goal);
     requested.extend(target.disable);
     requested.extend(graph.ranks().iter().map(|r| r.expression));
-    TransitionSystem::with_options(design, &requested, options)
-        .map_err(|e| Error(format!("liveness symbolic construction: {e}")))
+    let mut system = TransitionSystem::with_options(design, &requested, options)
+        .map_err(|e| Error(format!("liveness symbolic construction: {e}")))?;
+    system
+        .schedule_clocks(design, clocks)
+        .map_err(|e| Error(e.to_string()))?;
+    require_clock(&system, &target)?;
+    Ok(system)
+}
+
+fn require_clock(system: &TransitionSystem, target: &target::Target) -> Result<()> {
+    system
+        .clock_model
+        .as_ref()
+        .filter(|m| m.clock(target.clock).is_some())
+        .ok_or_else(|| {
+            Error(
+                "the target sampling clock must be configured: no matching configured clock input"
+                    .into(),
+            )
+        })?;
+    if !target.source_progress && !system.clock_progresses(target.clock) {
+        return Err(Error(
+            "liveness requires explicit progress of the target clock".into(),
+        ));
+    }
+    Ok(())
 }
 
 /// Prove conditional sampled recurrence from a trusted initial relation.
@@ -74,6 +106,7 @@ pub fn verify_progress(
     solver: &Portfolio,
 ) -> Result<ProgressReport> {
     let target = target::extract(design, graph)?;
+    require_clock(system, &target)?;
     let coverage = verification::verify_coverage(design, graph, system, initial, solver)?;
     let names = |component: Vec<usize>| {
         component

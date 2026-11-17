@@ -162,7 +162,6 @@ fn configured_net_semantics_reach_cli_proofs_and_are_reported() {
         r#"
         module dut(input bit clk);
             wire [1:0] choice;
-            Progress: assume property (@(posedge clk) s_nexttime 1'b1);
             Goal: assert property (@(posedge clk) s_eventually (choice === 2'bzz));
         endmodule
     "#,
@@ -225,4 +224,64 @@ fn symbolic_mode_does_not_hide_pull_nets_partial_drivers_or_combinational_cycles
             );
         }
     }
+}
+
+#[test]
+fn original_fifo_reaches_sampled_history_without_dropping_its_stability_assumption() {
+    let case = vigil::case::Case::read(std::path::Path::new(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/benchmark/Liveness/cases/LIV-000351/case.json"
+    )))
+    .unwrap();
+    let proof = r#"(* vig_scope="fifo.u_vigil_fifo_sva", vig_target="as__fifo_transid_eventual_response" *) module Proof;
+        (* vig_node, vig_initial *) property Any; 1'b1; endproperty
+        (* vig_edge, vig_from="Any", vig_to="Any" *) property Step; 1'b1; endproperty
+        endmodule"#;
+    let loaded = vigil::frontend::lower_with_model(&case.request, proof, "proof.sva").unwrap();
+    // The original RTL and its source stability premise both remain intact.
+    let s =
+        TransitionSystem::with_net_mode(&loaded.design.design, &[], case.undriven_nets).unwrap();
+    assert_eq!(
+        s.net_semantics.symbolic_signals,
+        ["fifo.u_vigil_fifo_sva.symb_in_transid"]
+    );
+    let mut s = TransitionSystem::with_options(
+        &loaded.design.design,
+        &loaded.graph.state_expressions(),
+        case.transition_options(),
+    )
+    .unwrap();
+    s.schedule_clocks(&loaded.design.design, &case.clocks)
+        .unwrap();
+    let h = s.histories[0].clone();
+    let environment = vigil::environment::step_constraints(
+        &loaded.design.design,
+        loaded.graph.contract(),
+        &mut s,
+    )
+    .unwrap();
+    let clock = s
+        .inputs
+        .iter()
+        .find(|i| i.signal == h.clock)
+        .unwrap()
+        .clone();
+    let rise =
+        vigil::symbolic::transition::event_condition(&mut s.formula, &clock, EdgeKind::PosEdge)
+            .unwrap();
+    let same = s.formula.same_value(h.before, h.sampled);
+    let changed = s.formula.not(same);
+    let reset = s
+        .inputs
+        .iter()
+        .find(|i| loaded.design.design.signal(i.signal).name == "rst_n")
+        .unwrap()
+        .sampled
+        .clone();
+    let released = s.formula.is_true(reset);
+    check(
+        &[environment.clone(), rise.clone(), released.clone()],
+        Status::Sat,
+    );
+    check(&[environment, rise, changed, released], Status::Unsat);
 }

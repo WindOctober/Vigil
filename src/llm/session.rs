@@ -98,6 +98,7 @@ pub fn run(
         .map_err(|e| e.to_string())?;
     let host_mailbox = PathBuf::from(format!("/proc/self/fd/{}", mailbox_handle.as_raw_fd()));
     workspace::write_context(task, &directory.join("context"))?;
+    task.ensure_supported()?;
     let check_command = format!(
         "{} --check-candidate {} candidate.sva",
         shell_quote(executable),

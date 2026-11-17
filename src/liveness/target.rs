@@ -7,6 +7,7 @@ pub(super) struct Target {
     pub disable: Option<ExprId>,
     pub clock: SignalId,
     pub edge: EdgeKind,
+    pub source_progress: bool,
 }
 
 pub(super) fn extract(design: &Design, graph: &Graph) -> Result<Target> {
@@ -25,11 +26,6 @@ pub(super) fn extract(design: &Design, graph: &Graph) -> Result<Target> {
             "unsupported liveness target: explicit outer clock required".into(),
         ));
     };
-    if contract.clock_progress != Some(timing) {
-        return Err(Error(
-            "liveness requires explicit progress of the target clock".into(),
-        ));
-    }
     let TimingControlKind::SignalEvent {
         edge: edge @ (EdgeKind::PosEdge | EdgeKind::NegEdge),
         expression: clock,
@@ -75,6 +71,7 @@ pub(super) fn extract(design: &Design, graph: &Graph) -> Result<Target> {
         disable,
         clock,
         edge,
+        source_progress: contract.clock_progress == Some(timing),
     })
 }
 

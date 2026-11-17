@@ -288,5 +288,17 @@ fn original_pwm_sources_build_transitions_with_old_counter_reads() {
         ];
         let conclusion = conjunction(f, checks);
         prove(f, premises, conclusion);
+        // This is frontend/transition admission, not a liveness proof.
+        vigil::verification::task::Task::new(
+            case.request,
+            "liveness_a".into(),
+            vigil::initialization::InitialState::Auto,
+            case.clocks,
+            vigil::symbolic::transition::TransitionOptions {
+                input_domain: case.input_domain,
+                undriven_nets: case.undriven_nets,
+            },
+        )
+        .unwrap();
     }
 }

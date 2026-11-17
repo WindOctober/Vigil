@@ -364,6 +364,37 @@ fn response_keeps_the_single_unanswered_request_and_simultaneity_is_preserved() 
 }
 
 #[test]
+fn neuralmc_property_families_normalize_from_the_actual_rtl() {
+    for case in [
+        "LIV-000001",
+        "LIV-000013",
+        "LIV-000053",
+        "LIV-000072",
+        "LIV-000154",
+    ] {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("benchmark/Liveness/cases")
+            .join(case)
+            .join("case.json");
+        let case_input = vigil::case::Case::read(&path).unwrap();
+        let lowered = frontend::lower(&case_input.request).unwrap();
+        let design = &lowered.design;
+        let target = design
+            .properties()
+            .iter()
+            .find(|p| p.name == "liveness_a")
+            .unwrap();
+        let normalized = normalize::normalize(design, target.id).unwrap();
+        assert!(
+            normalized.formula.is_acceptance(),
+            "{case}: {:?}",
+            normalized.formula
+        );
+        assert!(normalized.formula.negated().is_acceptance());
+    }
+}
+
+#[test]
 fn finite_sequences_keep_original_bounds_strength_and_source() {
     let design = load(&[
         "always s_eventually strong(p ##[0:3] q[*2:4])",
