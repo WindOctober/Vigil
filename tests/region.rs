@@ -4,8 +4,8 @@ use vigil::symbolic::formula::BoolTerm;
 use vigil::symbolic::transition::{
     InitialOptions, InputDomain, TransitionOptions, TransitionSystem,
 };
+use vigil::verification::region::{Region, uncancelled};
 use vigil::verification::step::PreparedStep;
-use vigil::verification::waiting::{Response, WaitingDomain, uncancelled};
 use vigil::vir::EdgeKind;
 
 const RTL: &str = r#"module dut(input bit clk, input logic request, done, rst_n);
@@ -118,23 +118,23 @@ impl Case {
         )
     }
 
-    fn response(&mut self, invariant: Option<&str>) -> WaitingDomain {
+    fn response(&mut self, invariant: Option<&str>) -> Region {
         let trigger = self.holds("Request", false);
         let goal = self.holds("Done", false);
         let uncancelled = self.enabled();
         let invariant = invariant.map(|name| (self.holds(name, false), self.holds(name, true)));
         let s = &mut self.step.system;
         let completed = s.formula.and(self.event.clone(), goal);
-        WaitingDomain::response(
+        let unfinished = s.formula.not(completed);
+        let continuation = s.formula.and(uncancelled, unfinished);
+        let entry = s.formula.and(self.event.clone(), trigger);
+        let entry = s.formula.and(entry, continuation.clone());
+        Region::new(
             &mut s.formula,
             self.step.domain.clone(),
             s.relation.clone(),
-            Response {
-                event: self.event.clone(),
-                trigger,
-                completed,
-                uncancelled,
-            },
+            entry,
+            continuation,
             invariant,
         )
     }
@@ -156,12 +156,12 @@ fn check(assertions: &[BoolTerm], expected: Status) {
 fn rtl_establishes_and_preserves_pending_but_not_the_trigger() {
     let mut c = Case::load(RTL);
     let valid = c.response(Some("Pending"));
-    check(std::slice::from_ref(&valid.activation), Status::Sat);
+    check(std::slice::from_ref(&valid.entry), Status::Sat);
     for violation in valid.closure_violations(&mut c.step.system.formula) {
         check(&[violation], Status::Unsat);
     }
     let no_request = c.input("request", false, '0');
-    check(&[valid.continuing, no_request], Status::Sat);
+    check(&[valid.step, no_request], Status::Sat);
     let wrong = c.response(Some("Request"));
     let [_, preservation] = wrong.closure_violations(&mut c.step.system.formula);
     // The environment can withdraw request between samples while RTL retains pending.
@@ -177,16 +177,13 @@ fn only_a_sampled_response_finishes_the_wait() {
     let domain = c.response(Some("Pending"));
     let done = c.input("done", false, '1');
     let idle = c.step.system.formula.not(c.event.clone());
-    check(
-        &[domain.continuing.clone(), done.clone(), idle],
-        Status::Sat,
-    );
-    check(&[domain.continuing, done, c.event.clone()], Status::Unsat);
+    check(&[domain.step.clone(), done.clone(), idle], Status::Sat);
+    check(&[domain.step, done, c.event.clone()], Status::Unsat);
     let domain = c.response(None);
     let no_request = c.input("request", false, '0');
-    check(&[domain.continuing, no_request], Status::Sat);
+    check(&[domain.step, no_request], Status::Sat);
     let idle = c.step.system.formula.not(c.event.clone());
-    check(&[domain.activation, idle], Status::Unsat);
+    check(&[domain.entry, idle], Status::Unsat);
 }
 
 #[test]
@@ -213,12 +210,9 @@ fn reset_between_events_cancels_and_nba_release_allows_new_attempts() {
     let domain = c.response(Some("Pending"));
     let old_disable = c.holds("Disabled", false);
     let release = c.input("rst_n", false, '1');
-    check(
-        &[domain.activation.clone(), old_disable, release],
-        Status::Sat,
-    );
+    check(&[domain.entry.clone(), old_disable, release], Status::Sat);
     let assert_reset = c.input("rst_n", false, '0');
-    check(&[domain.activation, assert_reset], Status::Unsat);
+    check(&[domain.entry, assert_reset], Status::Unsat);
 }
 
 #[test]
@@ -229,7 +223,7 @@ fn unknown_disable_is_not_a_cancellation_and_unknown_goal_is_not_success() {
         let reset = c.input("rst_n", false, value);
         let done = c.input("done", false, value);
         check(
-            &[domain.continuing.clone(), c.event.clone(), reset, done],
+            &[domain.step.clone(), c.event.clone(), reset, done],
             Status::Sat,
         );
     }
@@ -242,16 +236,16 @@ fn persistence_keeps_good_samples_in_the_transition_domain() {
     let s = &mut c.step.system;
     let bad = s.formula.not(good.clone());
     let bad_sample = s.formula.and(c.event.clone(), bad);
-    let domain = WaitingDomain::persistence(
+    let continuation = s.formula.boolean(true);
+    let domain = Region::new(
         &mut s.formula,
         c.step.domain.clone(),
         s.relation.clone(),
         bad_sample,
+        continuation,
+        None,
     );
-    check(
-        &[domain.continuing, c.event.clone(), good.clone()],
-        Status::Sat,
-    );
-    check(&[domain.activation.clone(), good], Status::Unsat);
-    check(&[domain.activation], Status::Sat);
+    check(&[domain.step, c.event.clone(), good.clone()], Status::Sat);
+    check(&[domain.entry.clone(), good], Status::Unsat);
+    check(&[domain.entry], Status::Sat);
 }
