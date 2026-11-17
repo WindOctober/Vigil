@@ -1,9 +1,10 @@
 use vigil::ffi::CompileRequest;
 use vigil::frontend::LoweredModel;
+use vigil::initialization::InitialState;
 use vigil::solver::{Backend, Config, Portfolio, Status};
 use vigil::symbolic::formula::BoolTerm;
 use vigil::symbolic::transition::{TransitionId, TransitionSystem};
-use vigil::verification::{Frame, InitialState, Obligation, Report, Verdict, verify};
+use vigil::verification::{Frame, Obligation, Report, Verdict, verify};
 mod common;
 fn solver() -> Portfolio {
     Portfolio::new(Config::new(env!("CARGO_BIN_EXE_vigil"))).unwrap()

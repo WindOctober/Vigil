@@ -58,3 +58,24 @@ pub fn feedback(report: &liveness::Report) -> Value {
         "witness_interpretation":"Local coverage/ranking failures do not establish reachability or an infinite RTL counterexample. SCCs are candidates, not validated lassos."
     })
 }
+
+impl serde::Serialize for crate::verification::outcome::CheckResult {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        use crate::verification::outcome::CheckResult;
+        let value = match self {
+            CheckResult::Proof(report) => feedback(report),
+            CheckResult::Rejected(error) => json!({
+                "verdict":"RejectedInput", "detail":error,
+                "classification":"invalid_or_unsupported_certificate_not_rtl_counterexample"
+            }),
+        };
+        value.serialize(serializer)
+    }
+}
+impl serde::Serialize for crate::verification::outcome::TaskResult {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        match self {
+            Self::Single(result) => result.serialize(serializer),
+        }
+    }
+}

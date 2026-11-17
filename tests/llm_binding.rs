@@ -1,7 +1,7 @@
 use vigil::ffi::CompileRequest;
-use vigil::llm::certificate::Problem;
+use vigil::initialization::InitialState;
 use vigil::solver::{Config, Portfolio};
-use vigil::verification::InitialState;
+use vigil::verification::task::Task;
 
 #[test]
 fn fixed_obligations_bind_monitor_instances_and_reject_ambiguous_targets() {
@@ -27,9 +27,9 @@ fn fixed_obligations_bind_monitor_instances_and_reject_ambiguous_targets() {
         top_modules: vec!["dut".into()],
         parameters: vec![],
     };
-    let problem = Problem::new(request.clone(), "Goal".into(), InitialState::Auto).unwrap();
+    let problem = Task::new(request.clone(), "Goal".into(), InitialState::Auto).unwrap();
     let context = dir.path().join("context");
-    problem.write_context(&context).unwrap();
+    vigil::workspace::write_context(&problem, &context).unwrap();
     let context = std::fs::read_to_string(context.join("obligation.txt")).unwrap();
     assert!(
         context.contains("Fixed proof scope (vig_scope): \"dut.mon\""),
@@ -40,7 +40,7 @@ fn fixed_obligations_bind_monitor_instances_and_reject_ambiguous_targets() {
         (* vig_edge, vig_from="Any", vig_to="Any" *) property Stay; 1'b1; endproperty
     endmodule"#;
     let solver = Portfolio::new(Config::new(env!("CARGO_BIN_EXE_vigil"))).unwrap();
-    let result = problem.check(proof, &solver);
+    let result = serde_json::to_value(problem.check(proof, &solver)).unwrap();
     assert_eq!(result["verdict"], "Proven", "{result}");
     assert!(problem.lower(&proof.replace("dut.mon", "dut")).is_err());
 
@@ -52,7 +52,7 @@ fn fixed_obligations_bind_monitor_instances_and_reject_ambiguous_targets() {
         ),
     )
     .unwrap();
-    let error = Problem::new(request, "Goal".into(), InitialState::Auto)
+    let error = Task::new(request, "Goal".into(), InitialState::Auto)
         .err()
         .unwrap();
     assert!(error.contains("exactly one RTL assertion"), "{error}");

@@ -1,7 +1,8 @@
 //! The mailbox carries diagnostic JSON, not bounded SVA certificate text.
 use std::io::Write;
 use std::time::{Duration, Instant};
-use vigil::llm::{certificate::MAX_CERTIFICATE_BYTES, session};
+use vigil::llm::session;
+use vigil::verification::task::MAX_CERTIFICATE_BYTES;
 
 #[test]
 fn checker_feedback_is_not_limited_by_certificate_size() {

@@ -14,9 +14,10 @@ fn lower_with_model(
         Some(&common::progress_environment("", true)),
     )
 }
+use vigil::initialization::InitialState;
 use vigil::liveness::{Verdict, verify};
 use vigil::solver::{Backend, Config, Portfolio, Status};
-use vigil::verification::{Frame, InitialState};
+use vigil::verification::Frame;
 
 fn solver(backend: Option<Backend>) -> Portfolio {
     let mut config = Config::new(env!("CARGO_BIN_EXE_vigil"));

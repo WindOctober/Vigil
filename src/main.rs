@@ -208,7 +208,7 @@ fn run(cli: Cli) -> Result<ExitCode, String> {
         let report = vigil::liveness::verify_with_options(
             &result.design.design,
             &result.graph,
-            vigil::verification::InitialState::Auto,
+            vigil::initialization::InitialState::Auto,
             options,
             &make_solver()?,
         )
@@ -216,7 +216,7 @@ fn run(cli: Cli) -> Result<ExitCode, String> {
         print_initialization(&report.coverage);
         println!(
             "{}",
-            serde_json::to_string_pretty(&vigil::llm::feedback::feedback(&report))
+            serde_json::to_string_pretty(&vigil::reporting::feedback(&report))
                 .map_err(|e| e.to_string())?
         );
         return Ok(if report.verdict == vigil::liveness::Verdict::Proven {
@@ -234,7 +234,7 @@ fn run(cli: Cli) -> Result<ExitCode, String> {
         let report = vigil::verification::verify_with_options(
             &result.design.design,
             &result.graph,
-            vigil::verification::InitialState::Auto,
+            vigil::initialization::InitialState::Auto,
             options,
             &solver,
         )
@@ -317,11 +317,10 @@ fn print_initialization(report: &vigil::verification::Report) {
 }
 
 fn run_case(cli: &Cli) -> Result<ExitCode, String> {
-    use vigil::llm::{
-        Config,
-        certificate::{Problem, read_candidate},
-        session,
-    };
+    use vigil::llm::{Config, session};
+    use vigil::verification::outcome::Verdict;
+    use vigil::verification::task::Task;
+    use vigil::workspace::read_candidate;
     let case = vigil::case::Case::read(cli.case.as_ref().unwrap())?;
     let options = case.transition_options();
     let design = vigil::frontend::lower(&case.request).map_err(|e| e.to_string())?;
@@ -335,14 +334,13 @@ fn run_case(cli: &Cli) -> Result<ExitCode, String> {
     config.timeout = std::time::Duration::from_millis(cli.solver_timeout_ms);
     let solver = vigil::solver::Portfolio::new(config).map_err(|e| e.to_string())?;
     if let Some(path) = &cli.certificate {
-        let problem =
-            Problem::with_options(case.request, targets[0].clone(), initial_state, options)?;
+        let problem = Task::with_options(case.request, targets[0].clone(), initial_state, options)?;
         let result = problem.check(&read_candidate(path)?, &solver);
         println!(
             "{}",
             serde_json::to_string_pretty(&result).map_err(|e| e.to_string())?
         );
-        return Ok(if result["verdict"] == "Proven" {
+        return Ok(if result.verdict() == Verdict::Proven {
             ExitCode::SUCCESS
         } else {
             ExitCode::from(2)
@@ -360,7 +358,7 @@ fn run_case(cli: &Cli) -> Result<ExitCode, String> {
     let mut all_proven = true;
     for (index, target) in targets.iter().enumerate() {
         let outcome =
-            Problem::with_options(case.request.clone(), target.clone(), initial_state, options)
+            Task::with_options(case.request.clone(), target.clone(), initial_state, options)
                 .and_then(|problem| {
                     session::run(
                         &problem,
@@ -372,10 +370,15 @@ fn run_case(cli: &Cli) -> Result<ExitCode, String> {
                     )
                 });
         let result = match outcome {
-            Ok(report) => report,
-            Err(error) => serde_json::json!({"verdict":"NotProven", "error":error}),
+            Ok(report) => {
+                all_proven &= report.verdict == Verdict::Proven;
+                serde_json::to_value(report).map_err(|e| e.to_string())?
+            }
+            Err(error) => {
+                all_proven = false;
+                serde_json::json!({"verdict":"NotProven", "error":error})
+            }
         };
-        all_proven &= result["verdict"] == "Proven";
         targets_report.push(serde_json::json!({"target":target, "result":result}));
     }
     let report =

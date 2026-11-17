@@ -29,3 +29,5 @@ impl std::fmt::Display for SymbolicError {
 impl std::error::Error for SymbolicError {}
 
 type Result<T> = std::result::Result<T, SymbolicError>;
+
+pub(crate) mod auxiliary;

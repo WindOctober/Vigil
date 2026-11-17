@@ -2,9 +2,10 @@ mod common;
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 use vigil::ffi::CompileRequest;
-use vigil::llm::{Config, certificate::Problem, session};
+use vigil::initialization::InitialState;
+use vigil::llm::{Config, session};
 use vigil::solver::{Config as SolverConfig, Portfolio};
-use vigil::verification::InitialState;
+use vigil::verification::task::Task;
 
 fn request() -> (tempfile::TempDir, CompileRequest) {
     common::source_request(
@@ -22,9 +23,9 @@ fn request() -> (tempfile::TempDir, CompileRequest) {
         &common::progress_environment("always_comb Enabled: assume (rst_n);", true),
     )
 }
-fn problem() -> (tempfile::TempDir, Problem) {
+fn problem() -> (tempfile::TempDir, Task) {
     let (source, request) = request();
-    let problem = Problem::new(request, "Goal_A".into(), InitialState::Declarations).unwrap();
+    let problem = Task::new(request, "Goal_A".into(), InitialState::Declarations).unwrap();
     (source, problem)
 }
 fn solver() -> Portfolio {
@@ -70,14 +71,17 @@ fn native_sva_helpers_and_checker_feedback_close_the_obligation() {
     let bad = candidate("3'd0");
     let good = candidate("distance(3'(q))");
     assert_eq!(
-        problem.check(&bad, &solver())["verdict"],
-        "CertificateRejected"
+        problem.check(&bad, &solver()).verdict(),
+        vigil::verification::outcome::Verdict::CertificateRejected
     );
-    assert_eq!(problem.check(&good, &solver())["verdict"], "Proven");
+    assert_eq!(
+        problem.check(&good, &solver()).verdict(),
+        vigil::verification::outcome::Verdict::Proven
+    );
     let no_edges = good.replace("vig_transitions=\"T0\"", "vig_transitions=\"none\"");
     assert_eq!(
-        problem.check(&no_edges, &solver())["verdict"],
-        "CoverageFailed"
+        problem.check(&no_edges, &solver()).verdict(),
+        vigil::verification::outcome::Verdict::CoverageFailed
     );
 }
 
@@ -118,7 +122,7 @@ fn native_candidates_cannot_change_target_environment_or_hardware() {
 #[test]
 fn fixed_rtl_is_rechecked_before_each_candidate() {
     let (_source, req) = request();
-    let p = Problem::new(req.clone(), "Goal_A".into(), InitialState::Declarations).unwrap();
+    let p = Task::new(req.clone(), "Goal_A".into(), InitialState::Declarations).unwrap();
     let source = &req.source_files[0];
     let original = std::fs::read_to_string(source).unwrap();
     std::fs::write(
@@ -153,13 +157,16 @@ sh -c "$check" > passed.json
     );
     let (_mock, config) = mock(&body);
     let dir = tempfile::tempdir().unwrap();
-    let report = session::run(
-        &problem().1,
-        &config,
-        &solver(),
-        Path::new(env!("CARGO_BIN_EXE_vigil")),
-        &dir.path().join("run"),
-        1025,
+    let report = serde_json::to_value(
+        session::run(
+            &problem().1,
+            &config,
+            &solver(),
+            Path::new(env!("CARGO_BIN_EXE_vigil")),
+            &dir.path().join("run"),
+            1025,
+        )
+        .unwrap(),
     )
     .unwrap();
     assert_eq!(report["verdict"], "Proven", "{report}");
@@ -169,7 +176,10 @@ sh -c "$check" > passed.json
     assert_eq!(checks[1]["verdict"], "Proven");
     assert!(report["agent_error"].is_null(), "{report}");
     let accepted = std::fs::read_to_string(report["certificate"].as_str().unwrap()).unwrap();
-    assert_eq!(problem().1.check(&accepted, &solver())["verdict"], "Proven");
+    assert_eq!(
+        serde_json::to_value(problem().1.check(&accepted, &solver())).unwrap()["verdict"],
+        "Proven"
+    );
 }
 
 #[test]
@@ -191,13 +201,16 @@ echo '{{"verdict":"Proven"}}' > report.json
     );
     let (_mock, config) = mock(&body);
     let dir = tempfile::tempdir().unwrap();
-    let report = session::run(
-        &problem().1,
-        &config,
-        &solver(),
-        Path::new(env!("CARGO_BIN_EXE_vigil")),
-        &dir.path().join("run"),
-        2,
+    let report = serde_json::to_value(
+        session::run(
+            &problem().1,
+            &config,
+            &solver(),
+            Path::new(env!("CARGO_BIN_EXE_vigil")),
+            &dir.path().join("run"),
+            2,
+        )
+        .unwrap(),
     )
     .unwrap();
     assert_eq!(checks(&report)[0]["verdict"], "Proven");
@@ -216,18 +229,21 @@ fn solver_failure_and_missing_final_file_never_prove() {
     cfg.timeout = std::time::Duration::from_millis(10);
     let solver = Portfolio::new(cfg).unwrap();
     assert_ne!(
-        problem().1.check(&candidate("distance(3'(q))"), &solver)["verdict"],
+        serde_json::to_value(problem().1.check(&candidate("distance(3'(q))"), &solver)).unwrap()["verdict"],
         "Proven"
     );
     let (_mock, config) = mock("echo 'I proved it'");
     let dir = tempfile::tempdir().unwrap();
-    let report = session::run(
-        &problem().1,
-        &config,
-        &solver,
-        Path::new(env!("CARGO_BIN_EXE_vigil")),
-        &dir.path().join("run"),
-        2,
+    let report = serde_json::to_value(
+        session::run(
+            &problem().1,
+            &config,
+            &solver,
+            Path::new(env!("CARGO_BIN_EXE_vigil")),
+            &dir.path().join("run"),
+            2,
+        )
+        .unwrap(),
     )
     .unwrap();
     assert_eq!(report["verdict"], "NotProven");
@@ -237,5 +253,5 @@ fn solver_failure_and_missing_final_file_never_prove() {
 fn symlink_candidates_are_rejected() {
     let dir = tempfile::tempdir().unwrap();
     std::os::unix::fs::symlink("/dev/null", dir.path().join("candidate.sva")).unwrap();
-    assert!(vigil::llm::certificate::read_candidate(&dir.path().join("candidate.sva")).is_err());
+    assert!(vigil::workspace::read_candidate(&dir.path().join("candidate.sva")).is_err());
 }

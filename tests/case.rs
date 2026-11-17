@@ -4,8 +4,8 @@ use serde_json::{Value, json};
 use std::path::Path;
 use std::process::Command;
 use vigil::case::Case;
+use vigil::initialization::InitialState;
 use vigil::solver::{Config, Portfolio};
-use vigil::verification::InitialState;
 
 fn case() -> Case {
     Case::read(Path::new(concat!(

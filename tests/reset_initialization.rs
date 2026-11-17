@@ -2,8 +2,8 @@ mod common;
 
 use std::path::Path;
 use vigil::case::Case;
+use vigil::initialization::InitialState;
 use vigil::solver::{Config, Portfolio};
-use vigil::verification::InitialState;
 
 fn case() -> Case {
     Case::read(Path::new(concat!(

@@ -166,7 +166,7 @@ impl Builder<'_> {
     }
 
     pub(super) fn finish_histories(&mut self) -> Result<(BoolTerm, BoolTerm)> {
-        let mut auxiliary = crate::verification::auxiliary::Auxiliary::new(&mut self.formula);
+        let mut auxiliary = crate::symbolic::auxiliary::Auxiliary::new(&mut self.formula);
         for history in &mut self.histories {
             let event = event_condition(
                 &mut self.formula,

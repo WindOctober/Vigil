@@ -1,5 +1,10 @@
 # Initial States
 
+Initialization policies live in `initialization`, independently of case-file
+parsing and LLM transport. `verification::task::Task` fixes the target and policy
+for both direct checks and agent sessions. `workspace` writes their context and
+reads certificate bytes; `reporting` serializes typed checker results.
+
 `TransitionSystem::initial_state` combines source effects, an explicitly supplied
 low-level protocol, and the unspecified-storage policy into one predicate `I`.
 The default policy uses source initialization with language defaults. A case can

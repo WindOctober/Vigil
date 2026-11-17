@@ -7,6 +7,7 @@ use serde::Deserialize;
 use serde_json::Value;
 
 use crate::ffi::CompileRequest;
+use crate::initialization::Initialization;
 use crate::symbolic::transition::{InputDomain, TransitionOptions, UndrivenNets};
 use crate::vir::{Design, PropertyKind};
 
@@ -99,46 +100,6 @@ pub struct Case {
     pub targets: Targets,
     pub initialization: Initialization,
     pub clocks: Vec<crate::symbolic::transition::ClockSpec>,
-}
-
-/// Trusted startup configuration, separate from agent-authored certificates.
-#[derive(Clone, Debug, Default, Deserialize)]
-#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
-pub enum Initialization {
-    #[default]
-    Source,
-    Reset {
-        signal: String,
-        active_level: u8,
-    },
-}
-
-impl Initialization {
-    pub fn resolve(&self, design: &Design) -> Result<crate::verification::InitialState, String> {
-        use crate::verification::InitialState;
-        match self {
-            Self::Source => Ok(InitialState::Auto),
-            Self::Reset {
-                signal,
-                active_level,
-            } => {
-                if *active_level > 1 {
-                    return Err("reset active_level must be 0 or 1".into());
-                }
-                let mut matches = design.signals().iter().filter(|s| &s.name == signal);
-                let found = matches
-                    .next()
-                    .ok_or_else(|| format!("reset signal not found: {signal}"))?;
-                if matches.next().is_some() {
-                    return Err(format!("reset signal must resolve uniquely: {signal}"));
-                }
-                Ok(InitialState::AfterReset {
-                    signal: found.id,
-                    active_level: *active_level == 1,
-                })
-            }
-        }
-    }
 }
 
 impl Case {

@@ -1,16 +1,15 @@
-//! Fixed RTL obligations with untrusted native SVA certificates.
+//! Fixed verification tasks, independent of agent transport and workspace layout.
+use super::outcome::CheckResult;
 use crate::ffi::CompileRequest;
 use crate::frontend::{self, LoweredModel};
+use crate::initialization::InitialState;
 use crate::liveness;
 use crate::solver::Portfolio;
 use crate::symbolic::transition::{TransitionOptions, TransitionSystem};
-use crate::verification::InitialState;
-use serde_json::{Value, json};
-use std::path::Path;
 
 pub const MAX_CERTIFICATE_BYTES: usize = 1024 * 1024;
 
-pub struct Problem {
+pub struct Task {
     options: TransitionOptions,
     request: CompileRequest,
     baseline: LoweredModel,
@@ -19,7 +18,7 @@ pub struct Problem {
     scope: String,
 }
 
-impl Problem {
+impl Task {
     pub fn new(
         request: CompileRequest,
         target: String,
@@ -107,7 +106,7 @@ impl Problem {
         Ok(loaded)
     }
 
-    pub fn check(&self, source: &str, solver: &Portfolio) -> Value {
+    pub fn check(&self, source: &str, solver: &Portfolio) -> CheckResult {
         let checked = self.lower(source).and_then(|loaded| {
             liveness::verify_with_options(
                 &loaded.design.design,
@@ -119,43 +118,25 @@ impl Problem {
             .map_err(|e| e.to_string())
         });
         match checked {
-            Ok(report) => super::feedback::feedback(&report),
-            Err(error) => json!({
-                "verdict":"RejectedInput", "detail":error,
-                "classification":"invalid_or_unsupported_certificate_not_rtl_counterexample"
-            }),
+            Ok(report) => CheckResult::Proof(Box::new(report)),
+            Err(error) => CheckResult::Rejected(error),
         }
     }
 
-    pub fn write_context(&self, directory: &Path) -> Result<(), String> {
-        std::fs::create_dir(directory).map_err(|e| e.to_string())?;
-        let system = TransitionSystem::with_options(
-            &self.baseline.design.design,
-            &self.baseline.graph.state_expressions(),
-            self.options,
-        )
-        .map_err(|e| e.to_string())?;
-        let target = self
-            .baseline
-            .design
-            .design
-            .property(self.baseline.graph.contract().target.unwrap());
-        let text = format!(
-            "Fixed target: {}\nFixed proof scope (vig_scope): {}\nInitial policy: {:?}\nParameters: {:?}\nDefines: {:?}\nTarget VIR: {target:#?}\n\n{}",
-            self.target,
-            self.scope,
-            self.initial,
-            self.request.parameters,
-            self.request.defines,
-            system.describe_transitions(&self.baseline.design.design)
-        );
-        std::fs::write(directory.join("obligation.txt"), text).map_err(|e| e.to_string())?;
-        for (index, source) in self.request.source_files.iter().enumerate() {
-            let bytes = std::fs::read(source).map_err(|e| e.to_string())?;
-            std::fs::write(directory.join(format!("source-{index}.sv")), bytes)
-                .map_err(|e| e.to_string())?;
+    pub fn describe(&self) -> Description<'_> {
+        Description {
+            target: &self.target,
+            scope: &self.scope,
+            initial: &self.initial,
+            request: &self.request,
+            baseline: &self.baseline,
+            transitions: TransitionSystem::with_options(
+                &self.baseline.design.design,
+                &self.baseline.graph.state_expressions(),
+                self.options,
+            )
+            .map_err(|e| e.to_string()),
         }
-        Ok(())
     }
 
     pub fn target(&self) -> &str {
@@ -163,24 +144,11 @@ impl Problem {
     }
 }
 
-pub fn read_candidate(path: &Path) -> Result<String, String> {
-    use std::io::Read;
-    use std::os::unix::fs::OpenOptionsExt;
-    let file = std::fs::OpenOptions::new()
-        .read(true)
-        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
-        .open(path)
-        .map_err(|e| format!("cannot read candidate: {e}"))?;
-    let metadata = file.metadata().map_err(|e| e.to_string())?;
-    if !metadata.is_file() || metadata.len() > MAX_CERTIFICATE_BYTES as u64 {
-        return Err("candidate must be a regular file of at most one MiB".into());
-    }
-    let mut bytes = Vec::new();
-    file.take(MAX_CERTIFICATE_BYTES as u64 + 1)
-        .read_to_end(&mut bytes)
-        .map_err(|e| e.to_string())?;
-    if bytes.len() > MAX_CERTIFICATE_BYTES {
-        return Err("candidate exceeds one MiB".into());
-    }
-    String::from_utf8(bytes).map_err(|_| "candidate is not UTF-8".into())
+pub struct Description<'a> {
+    pub target: &'a str,
+    pub scope: &'a str,
+    pub initial: &'a InitialState,
+    pub request: &'a CompileRequest,
+    pub baseline: &'a LoweredModel,
+    pub transitions: Result<TransitionSystem, String>,
 }

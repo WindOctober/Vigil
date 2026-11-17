@@ -10,9 +10,10 @@ pub use progress::{
 };
 
 use crate::abstraction::Graph;
+use crate::initialization::InitialState;
 use crate::solver::{Error, Portfolio, Result};
 use crate::symbolic::transition::TransitionOptions;
-use crate::verification::{self, InitialState};
+use crate::verification;
 use crate::vir::Design;
 
 #[derive(Clone, Debug)]
@@ -50,7 +51,7 @@ pub fn verify_with_options(
     solver: &Portfolio,
 ) -> Result<Report> {
     let mut system = prepare_with_options(design, graph, transition_options)?;
-    let options = initial_state.options(graph);
+    let options = initial_state.options(graph.contract().assumptions.iter().map(|c| c.expression));
     let initial = system
         .initial_state(design, &options)
         .map_err(|e| Error(format!("initial-state construction: {e}")))?;

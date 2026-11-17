@@ -25,7 +25,7 @@ fn check(assertions: &[BoolTerm], observations: &[Term], expected: &[String]) {
 
 #[test]
 fn auxiliary_state_preserves_simultaneous_updates_unknown_bits_and_initial_freedom() {
-    use crate::verification::auxiliary::Auxiliary;
+    use crate::symbolic::auxiliary::Auxiliary;
     let mut f = Formula::default();
     let event = f.bool_input("sample".into());
     let a = f.logic_input("saved_a", 2, false, true);

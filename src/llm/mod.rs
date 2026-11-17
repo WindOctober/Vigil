@@ -1,9 +1,7 @@
 //! Untrusted proposal transport. Model responses are never executable authority.
 
-pub mod certificate;
 pub mod codex;
 mod config;
-pub mod feedback;
 pub mod session;
 
 pub use config::Config;

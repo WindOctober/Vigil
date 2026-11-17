@@ -1,63 +1,21 @@
 //! Coverage checking with source-aware initialization.
-pub(crate) mod auxiliary;
 mod coverage;
+pub mod outcome;
 pub(crate) mod rank;
 pub mod region;
 pub mod step;
+pub mod task;
 pub use coverage::{
     Check, CoverageReport, Frame, Obligation, SignalValue, Verdict, verify_coverage,
 };
 
 use crate::abstraction::Graph;
+use crate::initialization::InitialState;
 use crate::solver::{Error, Portfolio, Result};
 use crate::symbolic::transition::{
-    InitialOptions, Initialization, InputDomain, NetSemantics, TransitionOptions, TransitionSystem,
-    Uninitialized,
+    Initialization, InputDomain, NetSemantics, TransitionOptions, TransitionSystem,
 };
-use crate::vir::{Design, SignalId};
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum InitialState {
-    /// Use the source initialization and language-default storage policy.
-    Auto,
-    /// Symbolic unspecified storage; source initialization and source premises remain enforced.
-    Symbolic,
-    /// Language defaults for unspecified storage; retain source initialization and source premises.
-    Declarations,
-    /// Execute an asynchronous reset pulse and release before the proof boundary.
-    AfterReset {
-        signal: SignalId,
-        active_level: bool,
-    },
-}
-
-impl InitialState {
-    pub(crate) fn options(self, graph: &Graph) -> InitialOptions {
-        let mut options = InitialOptions {
-            uninitialized: if self == Self::Symbolic {
-                Uninitialized::SymbolicBits
-            } else {
-                Uninitialized::LanguageDefault
-            },
-            assumptions: graph
-                .contract()
-                .assumptions
-                .iter()
-                .map(|c| c.expression)
-                .collect(),
-            ..Default::default()
-        };
-        if let Self::AfterReset {
-            signal,
-            active_level,
-        } = self
-        {
-            options.after_reset = Some(signal);
-            options.reset_active_level = Some(active_level);
-        }
-        options
-    }
-}
+use crate::vir::Design;
 
 #[derive(Clone, Debug)]
 pub struct Report {
@@ -98,7 +56,7 @@ pub fn verify_with_options(
     let mut system =
         TransitionSystem::with_options(design, &graph.state_expressions(), transition_options)
             .map_err(|e| Error(format!("transition construction: {e}")))?;
-    let options = initial_state.options(graph);
+    let options = initial_state.options(graph.contract().assumptions.iter().map(|c| c.expression));
     let initial = system
         .initial_state(design, &options)
         .map_err(|e| Error(format!("initial-state construction: {e}")))?;
