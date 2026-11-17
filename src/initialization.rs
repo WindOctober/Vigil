@@ -3,6 +3,33 @@ use crate::symbolic::transition::{InitialOptions, Uninitialized};
 use crate::vir::{Design, ExprId, SignalId};
 use serde::Deserialize;
 
+#[derive(Clone, Debug, Deserialize, serde::Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Boundary {
+    /// A non-temporal SV input predicate at this settled boundary.
+    pub assume: String,
+    /// Inputs held equal to their values at the preceding boundary.
+    #[serde(default)]
+    pub hold: Vec<String>,
+}
+
+#[derive(Clone, Debug, Deserialize, serde::Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Sequence {
+    /// Elaborated instance used for name lookup; defaults to the unique top.
+    pub scope: Option<String>,
+    #[serde(default)]
+    pub uninitialized: Uninitialized,
+    pub steps: Vec<Boundary>,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ResolvedSequence {
+    pub uninitialized: Uninitialized,
+    pub predicates: Vec<ExprId>,
+    pub holds: Vec<Vec<SignalId>>,
+}
+
 /// Trusted startup configuration, separate from agent-authored certificates.
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]

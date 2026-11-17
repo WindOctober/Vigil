@@ -1,5 +1,13 @@
 # Initial States
 
+`frontend::lower_with_startup` binds a `Sequence` alongside RTL and the proof
+in one Slang session. Each boundary's `assume` is a side-effect-free, one-bit
+SV expression, resolved in its configured instance scope. `hold` resolves
+top-level input names to signal IDs; it is invalid at the first boundary.
+The returned `ResolvedSequence` retains these predicates, hold bindings, and
+the unspecified-storage policy. The caller supplies them to initialization;
+binding alone neither executes the protocol nor adds RTL assumptions.
+
 Initialization policies live in `initialization`, independently of case-file
 parsing and LLM transport. `verification::task::Task` fixes the target and policy
 for both direct checks and agent sessions. `workspace` writes their context and

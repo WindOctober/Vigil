@@ -2,6 +2,7 @@
 mod declarations;
 mod expressions;
 mod model;
+mod startup;
 mod statements;
 mod temporal;
 mod types;
@@ -86,6 +87,48 @@ pub fn lower_with_model(
         graph,
         rtl_design,
     })
+}
+
+/// Bind trusted startup predicates independently of the agent's certificate.
+/// Both are lowered in the same session; startup expressions never become RTL assumptions.
+pub fn lower_with_startup(
+    request: &CompileRequest,
+    source: &str,
+    path: &str,
+    startup: &crate::initialization::Sequence,
+) -> Result<(LoweredModel, crate::initialization::ResolvedSequence)> {
+    let text = self::startup::source(startup).map_err(FrontendError)?;
+    let session = bridge::open_startup_session(request, source, path, &text)?;
+    let mut lowerer = lower_session(request, session)?;
+    let rtl_design = lowerer.design.clone();
+    let model = lowerer.session.pin_mut().startup()?;
+    if !model.functions.is_empty() || model.entries.len() != startup.steps.len() {
+        return Err(FrontendError(
+            "startup must contain only boundary predicates".into(),
+        ));
+    }
+    let scope = *lowerer
+        .scopes
+        .get(&model.scope)
+        .ok_or_else(|| FrontendError("startup scope was not lowered".into()))?;
+    let mut expressions = Vec::new();
+    for (i, entry) in model.entries.iter().enumerate() {
+        if entry.role != "vig_node" || entry.name != format!("Boundary{i}") {
+            return Err(FrontendError("invalid startup boundary".into()));
+        }
+        expressions.push(lowerer.expression(entry.expr, scope, ExprContext::ExplicitClockOnly)?);
+    }
+    let resolved =
+        self::startup::resolve(startup, &lowerer.design, expressions).map_err(FrontendError)?;
+    let graph = lowerer.abstraction()?;
+    Ok((
+        LoweredModel {
+            design: lowerer.finish(),
+            graph,
+            rtl_design,
+        },
+        resolved,
+    ))
 }
 
 fn lower_session(

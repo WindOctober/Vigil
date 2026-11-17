@@ -186,6 +186,13 @@ pub(crate) mod bridge {
             path: &str,
         ) -> Result<UniquePtr<SlangSession>>;
         fn model(self: Pin<&mut SlangSession>) -> Result<AstModel>;
+        fn open_startup_session(
+            request: &CompileRequest,
+            source: &str,
+            path: &str,
+            startup: &str,
+        ) -> Result<UniquePtr<SlangSession>>;
+        fn startup(self: Pin<&mut SlangSession>) -> Result<AstModel>;
         fn status(self: &SlangSession) -> FrontendResult;
         fn roots(self: Pin<&mut SlangSession>) -> Result<Vec<u32>>;
         fn symbol(self: Pin<&mut SlangSession>, id: u32) -> Result<AstSymbol>;

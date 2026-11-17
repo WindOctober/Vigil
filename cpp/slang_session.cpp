@@ -86,6 +86,7 @@ struct SlangSession::Impl {
   rust::Vec<rust::String> diagnostics;
   driver::Driver driver;
   std::optional<ParsedModel> model;
+  std::optional<ParsedModel> startup;
   std::unique_ptr<Compilation> compilation;
   std::unique_ptr<analysis::AnalysisManager> analysis;
   std::unordered_map<const ConcurrentAssertionStatement *,
@@ -130,6 +131,10 @@ SlangSession::SlangSession(const CompileRequest &request)
 
 SlangSession::SlangSession(const CompileRequest &request, rust::Str modelSource,
                           rust::Str modelPath)
+    : SlangSession(request, modelSource, modelPath, "") {}
+
+SlangSession::SlangSession(const CompileRequest &request, rust::Str modelSource,
+                          rust::Str modelPath, rust::Str startupSource)
     : impl(std::make_unique<Impl>()) {
   auto &driver = impl->driver;
   driver.addStandardArgs();
@@ -174,6 +179,13 @@ SlangSession::SlangSession(const CompileRequest &request, rust::Str modelSource,
     return;
   }
   // Bind before diagnostics are cached and before analysis freezes the AST.
+  if (parsed && !startupSource.empty()) {
+    impl->startup = parseModel(
+        *impl->compilation, driver.sourceManager,
+        std::string_view(startupSource.data(), startupSource.size()),
+        "case-startup.sva");
+    driver.diagEngine.issue(impl->startup->syntax->diagnostics());
+  }
   if (parsed && !modelPath.empty()) {
     impl->model = parseModel(
         *impl->compilation, driver.sourceManager,
@@ -198,9 +210,21 @@ std::unique_ptr<SlangSession> open_model_session(const CompileRequest &request,
 }
 
 AstModel SlangSession::model() {
-  if (!impl->ok || !impl->model)
+  return model_info(false);
+}
+AstModel SlangSession::startup() {
+  return model_info(true);
+}
+std::unique_ptr<SlangSession>
+open_startup_session(const CompileRequest &request, rust::Str source,
+                     rust::Str path, rust::Str startup) {
+  return std::make_unique<SlangSession>(request, source, path, startup);
+}
+AstModel SlangSession::model_info(bool startup) {
+  const auto &selected = startup ? impl->startup : impl->model;
+  if (!impl->ok || !selected)
     throw std::runtime_error("no valid abstraction model in this session");
-  const auto &model = *impl->model;
+  const auto &model = *selected;
   AstModel result{};
   for (auto *fn : model.functions)
     result.functions.push_back(impl->symbols.add(fn));

@@ -24,6 +24,8 @@ class SlangSession {
 public:
   explicit SlangSession(const CompileRequest &);
   SlangSession(const CompileRequest &, rust::Str source, rust::Str path);
+  SlangSession(const CompileRequest &, rust::Str source, rust::Str path,
+               rust::Str startup);
   ~SlangSession();
   FrontendResult status() const;
   rust::Vec<uint32_t> roots();
@@ -35,12 +37,18 @@ public:
   AstTiming timing(uint32_t);
   AstTemporal temporal(uint32_t);
   AstModel model();
+  AstModel startup();
 
 private:
   struct Impl;
   std::unique_ptr<Impl> impl;
+  AstModel model_info(bool startup);
 };
 std::unique_ptr<SlangSession> open_session(const CompileRequest &);
 std::unique_ptr<SlangSession> open_model_session(const CompileRequest &,
                                                rust::Str source, rust::Str path);
+std::unique_ptr<SlangSession> open_startup_session(const CompileRequest &,
+                                                 rust::Str source,
+                                                 rust::Str path,
+                                                 rust::Str startup);
 } // namespace vigil::frontend
