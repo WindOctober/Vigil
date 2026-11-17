@@ -4,7 +4,6 @@ pub mod environment;
 pub mod ffi;
 pub mod frontend;
 pub mod initialization;
-pub mod liveness;
 pub mod llm;
 pub mod logic;
 pub mod reporting;

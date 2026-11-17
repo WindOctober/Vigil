@@ -77,9 +77,9 @@ RTL macros are not inherited; use elaborated parameters. Existing
 
 Rank properties use the same expression grammar, but accept unsigned integral
 values wider than one bit. They are unasserted certificate declarations, not
-Boolean assumptions. Slang preserves the numeric operand; Vigil generates the
-descent obligations. Region bindings are checked during liveness verification;
-rank properties cannot filter concrete transitions. See [liveness](liveness.md).
+Boolean assumptions. Slang preserves the numeric operand and region metadata.
+A host proof rule must choose and justify the rank obligations; declarations do
+not select a rule or filter concrete transitions. See [proof components](proof-components.md).
 
 Model-local `function automatic` declarations may supply pure helpers. Functions
 take integral `input` arguments without defaults and return integral values through
@@ -94,7 +94,7 @@ explicit proof premises, not established facts. RTL supplies state updates; edge
 guards cannot discard concrete transitions. Loading does not prove initial or
 successor coverage, nor the progress obligations needed for liveness.
 
-See [native certificate search](liveness.md#native-certificate-search) for generation and checking.
+See [host checking](proof-components.md) for component checks and agent transport.
 
 ## RTL Environment and Verification
 
@@ -105,19 +105,16 @@ or `"all"`). Generated certificates are run artifacts and cannot add assumptions
 Straight-line `always_comb assume (...)` observers constrain settled boundaries.
 Simple `assume property (@(posedge clk) predicate)` constrains only its sampling
 event, using preponed values. Initial assumptions execute at their source position.
-Unsupported temporal assumptions, actions, or mixed imperative assumption blocks
-are rejected rather than ignored.
-
-A source `assume property (@(posedge clk) s_nexttime 1'b1)` requires a successor
-after every observed clock event. It supplies continued sampling for liveness;
-with no first event, no target assertion attempt exists. Clock declarations,
-names, and ordinary input restrictions do not imply this progress premise.
+Other temporal premises retain their original property IDs for the logical layer;
+coverage reports list them as deferred, not applied step constraints. In particular,
+strong-next premises do not automatically establish target-clock progress.
+Unsupported actions and mixed imperative assumption blocks are rejected.
 
 `--verify-abstraction` checks a nonempty [initial domain](initialization.md),
 initial coverage, and collective successor coverage for every node and concrete
 transition. Edge guards never remove concrete behavior. A SAT witness is local
 and need not be initial-state reachable. UNKNOWN cannot establish coverage.
-See [liveness](liveness.md) for SCC and ranking obligations.
+See [proof components](proof-components.md) for SCC and ranking obligations.
 
 ```sh
 cargo run --locked -- --case benchmark/Liveness/cases/LIV-000422/case.json

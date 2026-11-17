@@ -156,27 +156,32 @@ fn single_sample_implication_matches_only_definitely_true_antecedents() {
 }
 
 #[test]
-fn progress_is_bound_to_the_target_clock_not_an_unrelated_event() {
+fn temporal_premises_are_preserved_independently_of_target_selection() {
     let matched = load("progress_environment", "(* vig_target=\"Target\" *)", "").unwrap();
-    assert!(matched.graph.contract().clock_progress.is_some());
     let other = load(
         "progress_environment",
         "(* vig_target=\"OtherTarget\" *)",
         "",
     )
     .unwrap();
-    assert!(other.graph.contract().clock_progress.is_none());
     let no_target = load("progress_environment", "", "").unwrap();
-    assert!(no_target.graph.contract().clock_progress.is_none());
+    assert!(!matched.graph.contract().temporal.is_empty());
+    assert_eq!(
+        matched.graph.contract().temporal,
+        other.graph.contract().temporal
+    );
+    assert_eq!(
+        matched.graph.contract().temporal,
+        no_target.graph.contract().temporal
+    );
+    let retained = load("unsupported_temporal_environment", "", "").unwrap();
+    assert!(!retained.graph.contract().temporal.is_empty());
+    assert!(retained.graph.contract().sampled.is_empty());
 }
 
 #[test]
 fn unsupported_source_forms_and_certificate_premises_are_rejected() {
-    for top in [
-        "unsupported_temporal_environment",
-        "conditional_environment",
-        "action_environment",
-    ] {
+    for top in ["conditional_environment", "action_environment"] {
         assert!(load(top, "", "").is_err(), "{top}");
     }
     for member in [

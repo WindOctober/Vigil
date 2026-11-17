@@ -1,11 +1,9 @@
 use crate::abstraction::Graph;
 
 /// Structural SCCs are candidates only: labels can admit impossible transitions.
-pub(super) fn components(
-    graph: &Graph,
-    admitted: &[bool],
-    reachable_only: bool,
-) -> Vec<Vec<usize>> {
+/// `admitted` contains one entry per graph node. Reachability is computed before
+/// restricting to these nodes, so excluded prefix nodes do not hide a suffix.
+pub fn components(graph: &Graph, admitted: &[bool], reachable_only: bool) -> Vec<Vec<usize>> {
     let n = graph.nodes().len();
     let mut forward = vec![Vec::new(); n];
     let mut reverse = vec![Vec::new(); n];
@@ -82,7 +80,7 @@ pub(super) fn components(
     result
 }
 
-pub(super) fn cyclic(graph: &Graph, component: &[usize]) -> bool {
+pub fn cyclic(graph: &Graph, component: &[usize]) -> bool {
     component.len() > 1 || component.first().is_some_and(|&id| graph.edges().iter().any(|e|
         e.from.0 == id && e.to.0 == id && !matches!(&e.transitions, crate::abstraction::TransitionSelection::Only(ids) if ids.is_empty())))
 }

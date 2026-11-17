@@ -1,9 +1,7 @@
 //! Fixed verification tasks shared by direct checking and proof-search clients.
-use super::outcome::CheckResult;
 use crate::ffi::CompileRequest;
 use crate::frontend::{self, LoweredModel};
 use crate::initialization::InitialState;
-use crate::liveness;
 use crate::solver::Portfolio;
 use crate::symbolic::transition::TransitionOptions;
 
@@ -30,9 +28,7 @@ impl Task {
         clocks: Vec<crate::symbolic::transition::ClockSpec>,
         options: TransitionOptions,
     ) -> Result<Self, String> {
-        let task = Self::load_configured(request, target, initial, clocks, options, None)?;
-        task.ensure_supported()?;
-        Ok(task)
+        Self::load_configured(request, target, initial, clocks, options, None)
     }
 
     /// Keep startup configuration fixed across every candidate elaboration.
@@ -133,32 +129,6 @@ impl Task {
         })
     }
 
-    /// Validate the fixed setup before invoking proof search.
-    pub fn ensure_supported(&self) -> Result<(), String> {
-        let mut system = liveness::prepare_with_initial(
-            &self.baseline.design.design,
-            &self.baseline.graph,
-            &self.clocks,
-            self.options,
-            self.initial.expressions(),
-        )
-        .map_err(|e| e.to_string())?;
-        system
-            .initial_state(
-                &self.baseline.design.design,
-                &self.initial.options(
-                    self.baseline
-                        .graph
-                        .contract()
-                        .assumptions
-                        .iter()
-                        .map(|c| c.expression),
-                ),
-            )
-            .map_err(|e| e.to_string())?;
-        Ok(())
-    }
-
     pub fn lower(&self, source: &str) -> Result<LoweredModel, String> {
         self.lower_bound(source).map(|(loaded, _)| loaded)
     }
@@ -197,20 +167,22 @@ impl Task {
         Ok((loaded, initial))
     }
 
-    pub fn check(&self, source: &str, solver: &Portfolio) -> CheckResult {
-        let checked = self.lower_bound(source).and_then(|(loaded, initial)| {
-            liveness::verify(
-                &loaded.design.design,
-                &loaded.graph,
-                initial,
-                &self.clocks,
-                self.options,
-                solver,
-            )
-            .map(|report| CheckResult::Proof(Box::new(report)))
-            .map_err(|e| e.to_string())
-        });
-        checked.unwrap_or_else(CheckResult::Rejected)
+    /// Check only abstraction coverage, never the selected property's truth.
+    pub fn check_coverage(
+        &self,
+        source: &str,
+        solver: &Portfolio,
+    ) -> Result<super::Report, String> {
+        let (loaded, initial) = self.lower_bound(source)?;
+        super::verify(
+            &loaded.design.design,
+            &loaded.graph,
+            initial,
+            &self.clocks,
+            self.options,
+            solver,
+        )
+        .map_err(|e| e.to_string())
     }
 
     pub fn describe(&self) -> Description<'_> {

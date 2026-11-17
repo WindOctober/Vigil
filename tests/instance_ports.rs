@@ -190,7 +190,8 @@ fn bound_monitors_share_rtl_inputs_and_clocks_but_keep_their_own_state() {
     let loaded = model(DESIGN);
     let d = &loaded.design.design;
     let mut system =
-        vigil::liveness::prepare(d, &loaded.graph, &["clk".into()], Default::default()).unwrap();
+        TransitionSystem::with_expressions(d, &loaded.graph.state_expressions()).unwrap();
+    system.schedule_clocks(d, &["clk".into()]).unwrap();
     let child_q = signal(d, "dut.m.u.remaining");
     let seen = signal(d, "dut.m.u.mon.seen");
     let reset = vigil::initialization::Initialization::Reset {
@@ -254,25 +255,6 @@ fn bound_monitors_share_rtl_inputs_and_clocks_but_keep_their_own_state() {
             "{backend:?}: {report:?}"
         );
     }
-    let broken = model(&DESIGN.replace("remaining <= remaining - 1'b1", "remaining <= remaining"));
-    let report = vigil::liveness::verify(
-        &broken.design.design,
-        &broken.graph,
-        vigil::initialization::Initialization::Reset {
-            signal: "rst_n".into(),
-            active_level: 0,
-        }
-        .resolve(&broken.design.design)
-        .unwrap(),
-        &["clk".into()],
-        Default::default(),
-        &solver(Backend::Z3),
-    )
-    .unwrap();
-    assert_eq!(
-        report.verdict,
-        vigil::liveness::Verdict::CertificateRejected
-    );
 }
 
 #[test]

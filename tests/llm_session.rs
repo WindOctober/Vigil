@@ -9,7 +9,7 @@ fn checker_feedback_is_not_limited_by_certificate_size() {
     let dir = tempfile::tempdir().unwrap();
     let mailbox = dir.path().join("mailbox");
     std::fs::create_dir(&mailbox).unwrap();
-    let candidate = dir.path().join("candidate.sva");
+    let candidate = dir.path().join("candidate.txt");
     let source = "module Proof; endmodule";
     std::fs::write(&candidate, source).unwrap();
     let worker_mailbox = mailbox.clone();
@@ -43,7 +43,7 @@ fn checker_feedback_is_not_limited_by_certificate_size() {
     let id = name
         .strip_prefix("request-")
         .unwrap()
-        .strip_suffix(".sva")
+        .strip_suffix(".txt")
         .unwrap();
     let detail = "x".repeat(MAX_CERTIFICATE_BYTES + 1);
     let response =

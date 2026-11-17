@@ -106,6 +106,67 @@ fn neuralmc_case_local_assertions_compile_through_the_native_frontend() {
 }
 
 #[test]
+fn target_context_does_not_dispatch_a_temporal_proof_rule() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(
+        dir.path().join("design.sv"),
+        r#"
+        module dut(input bit clk, request, response);
+            Response: assert property (@(posedge clk) request |-> s_eventually response);
+            Persistence: assert property (@(posedge clk) s_eventually always response);
+            Impossible: assert property (@(posedge clk) s_eventually 1'b0);
+        endmodule
+    "#,
+    )
+    .unwrap();
+    let config = dir.path().join("case.json");
+    std::fs::write(
+        &config,
+        json!({
+            "top":"dut", "files":["design.sv"], "clocks":["clk"], "targets":"all"
+        })
+        .to_string(),
+    )
+    .unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_vigil"))
+        .arg("--case")
+        .arg(&config)
+        .arg("--output-dir")
+        .arg(dir.path().join("context"))
+        .env("VIGIL_CODEX_BIN", "/nonexistent/codex")
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert!(String::from_utf8_lossy(&output.stdout).contains("no property proof was performed"));
+    for name in ["Response", "Persistence", "Impossible"] {
+        assert!(
+            dir.path()
+                .join("context")
+                .join(name)
+                .join("obligation.txt")
+                .is_file()
+        );
+    }
+    let task = Case::read(&config)
+        .unwrap()
+        .task("Impossible".into())
+        .unwrap();
+    let graph = r#"(* vig_target="Impossible" *) module Graph;
+        (* vig_node, vig_initial *) property Any; 1'b1; endproperty
+        (* vig_edge, vig_from="Any", vig_to="Any" *) property Loop; 1'b1; endproperty
+    endmodule"#;
+    let solver = Portfolio::new(Config::new(env!("CARGO_BIN_EXE_vigil"))).unwrap();
+    let report = vigil::reporting::coverage(&task.check_coverage(graph, &solver).unwrap());
+    assert_eq!(report["verdict"], "Proven");
+    assert_eq!(report["component"], "abstraction_coverage");
+    assert_eq!(report["property_proved"], false);
+}
+
+#[test]
 fn case_certificate_is_checked_against_the_fixed_source_contract() {
     let dir = tempfile::tempdir().unwrap();
     let candidate = dir.path().join("candidate.sva");
@@ -117,6 +178,7 @@ fn case_certificate_is_checked_against_the_fixed_source_contract() {
                 env!("CARGO_MANIFEST_DIR"),
                 "/benchmark/Liveness/cases/LIV-000422/case.json"
             ),
+            "--verify-abstraction",
             "--certificate",
         ])
         .arg(&candidate)
@@ -130,103 +192,8 @@ fn case_certificate_is_checked_against_the_fixed_source_contract() {
     );
     let report: Value = serde_json::from_slice(&output.stdout).unwrap();
     assert_eq!(report["verdict"], "Proven");
-    let case = case();
-    let mut unrestricted = common::rtl("");
-    unrestricted.replacements.push((
-        "    NoExternalSeed: assume (seed_en_i === 1'b0);".into(),
-        "".into(),
-    ));
-    let loaded = common::lower(
-        &case.request,
-        common::lfsr_model(),
-        "candidate.sva",
-        Some(&unrestricted),
-    )
-    .unwrap();
-    let solver = Portfolio::new(Config::new(env!("CARGO_BIN_EXE_vigil"))).unwrap();
-    let checked = vigil::liveness::verify(
-        &loaded.design.design,
-        &loaded.graph,
-        case.initialization.resolve(&loaded.design.design).unwrap(),
-        &case.clocks,
-        vigil::symbolic::transition::TransitionOptions {
-            input_domain: case.input_domain,
-            undriven_nets: case.undriven_nets,
-        },
-        &solver,
-    )
-    .unwrap();
-    assert_ne!(checked.verdict, vigil::liveness::Verdict::Proven);
-}
-
-#[test]
-fn all_targets_reports_unsupported_properties_instead_of_silently_proving_a_subset() {
-    let dir = std::env::temp_dir().join(format!("vigil-all-targets-{}", std::process::id()));
-    std::fs::create_dir(&dir).unwrap();
-    let config = json!({
-        "schema_version": 1, "case_id": "all-target-test", "top": "task_targets",
-        "configuration": {"kind":"source_files", "parameters":{}},
-        "frontend": {"profile":"plain", "options":[], "defines":[], "include_dirs":[]},
-        "inputs": {"files":[concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/task_targets.sv")]},
-        "targets":"all", "clocks":["clk"]
-    });
-    let config_path = dir.join("case.json");
-    std::fs::write(&config_path, config.to_string()).unwrap();
-    use std::os::unix::fs::PermissionsExt;
-    let fake = dir.join("codex");
-    std::fs::write(
-        &fake,
-        r#"#!/bin/sh
-cat > /dev/null
-cat > candidate.sva <<'SVA'
-(* vig_target="Recurrence_A" *) module Model;
-(* vig_node, vig_initial *) property Any; 1'b1; endproperty
-(* vig_edge, vig_from="Any", vig_to="Any", vig_transitions="T0" *)
-property Step; 1'b1; endproperty
-endmodule
-SVA
-"#,
-    )
-    .unwrap();
-    std::fs::set_permissions(&fake, std::fs::Permissions::from_mode(0o700)).unwrap();
-    let output = Command::new(env!("CARGO_BIN_EXE_vigil"))
-        .arg("--case")
-        .arg(&config_path)
-        .args(["--max-checks", "1025"])
-        .env("VIGIL_CODEX_BIN", &fake)
-        .arg("--output-dir")
-        .arg(dir.join("runs"))
-        .output()
-        .unwrap();
-    assert_eq!(
-        output.status.code(),
-        Some(2),
-        "{}",
-        String::from_utf8_lossy(&output.stderr)
-    );
-    let report: Value = serde_json::from_slice(&output.stdout).unwrap();
-    assert_eq!(report["all_proven"], false);
-    let targets = report["targets"].as_array().unwrap();
-    assert!(
-        targets
-            .iter()
-            .any(|t| t["target"] == "Recurrence_A" && t["result"]["verdict"] == "Proven")
-    );
-    assert!(
-        targets
-            .iter()
-            .any(|t| t["target"] == "Safety_A" && t["result"]["verdict"] == "NotProven")
-    );
-    let mut forbidden = config;
-    forbidden["certificate"] = json!("model.sva");
-    std::fs::write(&config_path, forbidden.to_string()).unwrap();
-    assert!(
-        Case::read(&config_path)
-            .err()
-            .unwrap()
-            .contains("unsupported case field")
-    );
-    std::fs::remove_dir_all(dir).unwrap();
+    assert_eq!(report["component"], "abstraction_coverage");
+    assert_eq!(report["property_proved"], false);
 }
 
 #[test]
@@ -305,7 +272,8 @@ fn symbolic_case_policy_preserves_source_initialization_and_does_not_fix_unknown
             },
         )
         .unwrap();
-        let report = serde_json::to_value(problem.check(certificate, &solver)).unwrap();
+        let report =
+            vigil::reporting::coverage(&problem.check_coverage(certificate, &solver).unwrap());
         assert_eq!(report["verdict"], "Proven", "{report}");
         assert_eq!(report["conditional_on"]["initial_boundary"], "Symbolic");
         assert_eq!(
@@ -314,7 +282,7 @@ fn symbolic_case_policy_preserves_source_initialization_and_does_not_fix_unknown
         );
         let zero_only = certificate.replace("!$isunknown(q)", "q === 4'd0");
         assert_eq!(
-            serde_json::to_value(problem.check(&zero_only, &solver)).unwrap()["verdict"],
+            vigil::reporting::coverage(&problem.check_coverage(&zero_only, &solver).unwrap())["verdict"],
             "CoverageFailed"
         );
         // A symbolic policy cannot silently accept reset settings or certificate premises.
@@ -349,6 +317,7 @@ fn pwm_symbolic_startup_is_used_by_the_case_cli_certificate_checker() {
         let output = Command::new(env!("CARGO_BIN_EXE_vigil"))
             .arg("--case")
             .arg(path)
+            .arg("--verify-abstraction")
             .arg("--certificate")
             .arg(&candidate)
             .env("VIGIL_CODEX_BIN", "/nonexistent/codex")

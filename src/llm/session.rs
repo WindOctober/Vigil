@@ -1,10 +1,7 @@
 //! Host-owned checking with atomic file IPC confined to the proof workspace.
-//! Workspace feedback is advisory; only a fresh host final check accepts a proof.
+//! Workspace feedback is advisory; only a fresh host final check accepts a candidate.
 use super::Config;
-use crate::solver::Portfolio;
-use crate::verification::outcome::{CheckResult, TaskResult, Verdict};
-use crate::verification::task::Task;
-use crate::workspace::{self, read_candidate};
+use crate::workspace::read_candidate;
 use serde_json::{Value, json};
 use std::collections::HashSet;
 use std::io::Write;
@@ -37,7 +34,7 @@ pub fn check_workspace(mailbox: &Path, candidate: &Path) -> Result<Value, String
         .to_string_lossy()
         .trim_start_matches(".pending-")
         .to_owned();
-    let request = mailbox.join(format!("request-{id}.sva"));
+    let request = mailbox.join(format!("request-{id}.txt"));
     file.persist_noclobber(&request)
         .map_err(|e| e.to_string())?;
     let response = mailbox.join(format!("response-{id}.json"));
@@ -62,19 +59,26 @@ pub fn check_workspace(mailbox: &Path, candidate: &Path) -> Result<Value, String
     }
 }
 
+/// Result of a host-selected component check, not an intrinsic property verdict.
+#[derive(serde::Serialize)]
+pub struct CheckResult {
+    pub accepted: bool,
+    pub feedback: Value,
+}
+
 #[derive(serde::Serialize)]
 pub struct RunReport {
-    pub verdict: Verdict,
+    pub accepted: bool,
     pub certificate: Option<PathBuf>,
-    pub final_check: TaskResult,
+    pub final_check: CheckResult,
     pub agent_error: Option<String>,
     pub checks_path: PathBuf,
 }
 
 pub fn run(
-    task: &Task,
+    instructions: &str,
     config: &Config,
-    solver: &Portfolio,
+    check: &mut dyn FnMut(&str) -> CheckResult,
     executable: &Path,
     directory: &Path,
     max_checks: usize,
@@ -97,18 +101,13 @@ pub fn run(
         .open(&mailbox)
         .map_err(|e| e.to_string())?;
     let host_mailbox = PathBuf::from(format!("/proc/self/fd/{}", mailbox_handle.as_raw_fd()));
-    workspace::write_context(task, &directory.join("context"))?;
-    task.ensure_supported()?;
     let check_command = format!(
-        "{} --check-candidate {} candidate.sva",
+        "{} --check-candidate {} candidate.txt",
         shell_quote(executable),
         shell_quote(&mailbox)
     );
     let prompt = format!(
-        "{}\n\nFixed target: {}\nChecker command:\n{}\n\nContext: ../context/obligation.txt and ../context/source-*.sv\nMaximum checks: {max_checks}.\n",
-        include_str!("prompt.md"),
-        task.target(),
-        check_command
+        "{instructions}\n\nEdit candidate.txt only. Host feedback cannot be replaced by an agent-authored verdict.\nChecker command:\n{check_command}\nMaximum checks: {max_checks}.\n"
     );
     std::fs::write(directory.join("prompt.md"), &prompt).map_err(|e| e.to_string())?;
     let checks_path = directory.join("checks.jsonl");
@@ -131,7 +130,7 @@ pub fn run(
             let name = name.to_str().ok_or("invalid checker request name")?;
             let Some(id) = name
                 .strip_prefix("request-")
-                .and_then(|s| s.strip_suffix(".sva"))
+                .and_then(|s| s.strip_suffix(".txt"))
             else {
                 continue;
             };
@@ -142,19 +141,18 @@ pub fn run(
                 continue;
             }
             let mut response = if check_count >= max_checks {
-                json!({"verdict":"BudgetExhausted"})
+                json!({"accepted":false, "feedback":{"error":"check budget exhausted"}})
             } else {
                 match read_candidate(&entry.path()) {
                     Ok(source) => {
                         std::fs::write(
-                            directory.join(format!("check-{check_count:03}.sva")),
+                            directory.join(format!("check-{check_count:03}.txt")),
                             &source,
                         )
                         .map_err(|e| e.to_string())?;
-                        serde_json::to_value(task.check(&source, solver))
-                            .map_err(|e| e.to_string())?
+                        serde_json::to_value(check(&source)).map_err(|e| e.to_string())?
                     }
-                    Err(error) => json!({"verdict":"RejectedInput", "detail":error}),
+                    Err(error) => json!({"accepted":false, "feedback":{"error":error}}),
                 }
             };
             response["request_id"] = json!(id);
@@ -170,25 +168,24 @@ pub fn run(
     };
     let agent = super::codex::run(config, &workspace, &prompt, &directory, &mut service);
     // Diagnostic messages (even forged ones) never authorize final bytes.
-    let final_source = read_candidate(&workspace.join("candidate.sva"));
+    let final_source = read_candidate(&workspace.join("candidate.txt"));
     let final_check = match &final_source {
-        Ok(source) => TaskResult::Single(task.check(source, solver)),
-        Err(error) => TaskResult::Single(CheckResult::Rejected(error.clone())),
+        Ok(source) => check(source),
+        Err(error) => CheckResult {
+            accepted: false,
+            feedback: json!({"error":error}),
+        },
     };
-    let proven = final_check.verdict() == Verdict::Proven;
-    let certificate: Option<PathBuf> = if proven {
-        let path = directory.join("accepted.sva");
+    let accepted = final_check.accepted;
+    let certificate: Option<PathBuf> = if accepted {
+        let path = directory.join("accepted.txt");
         atomic_write(&path, final_source.as_ref().unwrap().as_bytes())?;
         Some(path)
     } else {
         None
     };
     let report = RunReport {
-        verdict: if proven {
-            Verdict::Proven
-        } else {
-            Verdict::NotProven
-        },
+        accepted,
         certificate,
         final_check,
         agent_error: agent.err().map(|e| e.to_string()),

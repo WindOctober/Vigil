@@ -1,6 +1,5 @@
 use vigil::ffi::CompileRequest;
 use vigil::frontend::{FrontendError, LoweredModel, lower_with_model};
-use vigil::liveness::{Verdict, verify_progress};
 use vigil::solver::{Backend, Config, Portfolio, Query, Status};
 use vigil::symbolic::transition::TransitionSystem;
 use vigil::vir::{TemporalExprKind, UnaryTemporalOp};
@@ -68,18 +67,6 @@ fn system(loaded: &LoweredModel) -> TransitionSystem {
     system
 }
 
-fn verdict(loaded: &LoweredModel, backend: Backend) -> Verdict {
-    let d = &loaded.design.design;
-    let mut system = system(loaded);
-    let initial = system
-        .initial_state(d, &Default::default())
-        .unwrap()
-        .predicate;
-    verify_progress(d, &loaded.graph, &mut system, initial, &solver(backend))
-        .unwrap()
-        .verdict
-}
-
 #[test]
 fn inactive_default_disable_reaches_assumptions_and_progress() {
     for condition in ["1'b0", "32'b0", "128'b0", "ZERO"] {
@@ -95,14 +82,7 @@ fn inactive_default_disable_reaches_assumptions_and_progress() {
         );
         let loaded = load(&source, "dut").unwrap();
         assert_eq!(loaded.graph.contract().sampled.len(), 1);
-        assert!(loaded.graph.contract().clock_progress.is_some());
-        for backend in Backend::ALL {
-            assert_eq!(
-                verdict(&loaded, backend),
-                Verdict::Proven,
-                "{condition} {backend:?}"
-            );
-        }
+        assert!(!loaded.graph.contract().temporal.is_empty());
     }
 }
 
@@ -118,7 +98,27 @@ fn explicit_inactive_disable_overrides_an_active_default() {
         "dut",
     )
     .unwrap();
-    assert_eq!(verdict(&loaded, Backend::Z3), Verdict::Proven);
+    let d = &loaded.design.design;
+    let body = d
+        .property(loaded.graph.contract().target.unwrap())
+        .expression;
+    let TemporalExprKind::Clocking { expression, .. } = d.temporal(body).kind else {
+        panic!("clock lost")
+    };
+    let TemporalExprKind::DisableIff { condition, .. } = d.temporal(expression).kind else {
+        panic!("explicit disable lost")
+    };
+    let vigil::vir::ExprKind::Constant(value) = &d.expression(condition).kind else {
+        panic!("disable is not a constant")
+    };
+    assert!(
+        value
+            .value
+            .iter()
+            .chain(&value.x_mask)
+            .chain(&value.z_mask)
+            .all(|v| *v == 0)
+    );
 }
 
 #[test]
@@ -132,11 +132,20 @@ fn cancellable_or_unknown_progress_is_not_promoted_to_unconditional_progress() {
             Progress: assume property (s_nexttime 1'b1);
         endmodule"#
         );
-        let error = load(&source, "dut").unwrap_err().to_string();
-        assert!(
-            error.contains("unsupported source assumption temporal form: Progress"),
-            "{error}"
-        );
+        let loaded = load(&source, "dut").unwrap();
+        let contract = loaded.graph.contract();
+        assert_eq!(contract.temporal.len(), 1);
+        assert!(contract.sampled.is_empty());
+        let d = &loaded.design.design;
+        let premise = d.property(contract.temporal[0]);
+        let TemporalExprKind::Clocking { expression, .. } = d.temporal(premise.expression).kind
+        else {
+            panic!("clock lost")
+        };
+        assert!(matches!(
+            d.temporal(expression).kind,
+            TemporalExprKind::DisableIff { .. }
+        ));
     }
 }
 
@@ -170,16 +179,7 @@ fn hierarchy(progress: &str, goal: &str) -> String {
 fn hierarchical_target_and_progress_share_the_top_clock_identity() {
     for progress in ["child", "top"] {
         let loaded = load(&hierarchy(progress, "1'b1"), "dut.m.u").unwrap();
-        assert!(loaded.graph.contract().clock_progress.is_some());
-        for backend in Backend::ALL {
-            assert_eq!(
-                verdict(&loaded, backend),
-                Verdict::Proven,
-                "{progress} {backend:?}"
-            );
-        }
-        let bad = load(&hierarchy(progress, "goal"), "dut.m.u").unwrap();
-        assert_ne!(verdict(&bad, Backend::Z3), Verdict::Proven);
+        assert!(!loaded.graph.contract().temporal.is_empty());
     }
 }
 
@@ -230,18 +230,24 @@ fn hierarchical_sampled_assumptions_constrain_ticks_not_stuttering() {
 fn nontransparent_or_opposite_edge_clocks_do_not_supply_progress() {
     let opposite =
         hierarchy("top", "1'b1").replace("@(posedge clk) s_nexttime", "@(negedge clk) s_nexttime");
-    assert!(
-        load(&opposite, "dut.m.u")
-            .unwrap()
-            .graph
-            .contract()
-            .clock_progress
-            .is_none()
-    );
+    let loaded = load(&opposite, "dut.m.u").unwrap();
+    let d = &loaded.design.design;
+    let premise = d.property(loaded.graph.contract().temporal[0]);
+    let TemporalExprKind::Clocking { timing, .. } = d.temporal(premise.expression).kind else {
+        panic!("clock lost")
+    };
+    assert!(matches!(
+        d.timing(timing).kind,
+        vigil::vir::TimingControlKind::SignalEvent {
+            edge: vigil::vir::EdgeKind::NegEdge,
+            ..
+        }
+    ));
     for actual in ["!clk", "bit'(clk)"] {
         let source = hierarchy("child", "1'b1")
             .replace("module dut(input bit clk", "module dut(input logic clk")
             .replace("middle m(clk, goal)", &format!("middle m({actual}, goal)"));
-        assert!(load(&source, "dut.m.u").is_err(), "{actual}");
+        let loaded = load(&source, "dut.m.u").unwrap();
+        assert!(!loaded.graph.contract().temporal.is_empty());
     }
 }

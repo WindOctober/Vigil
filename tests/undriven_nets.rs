@@ -155,7 +155,7 @@ fn undriven_inputs_change_per_step_without_overriding_connections_or_startup_dom
 }
 
 #[test]
-fn configured_net_semantics_reach_cli_proofs_and_are_reported() {
+fn configured_net_semantics_reach_cli_coverage_and_are_reported() {
     let dir = tempfile::tempdir().unwrap();
     std::fs::write(
         dir.path().join("design.sv"),
@@ -171,7 +171,7 @@ fn configured_net_semantics_reach_cli_proofs_and_are_reported() {
         dir.path().join("proof.sva"),
         r#"
         (* vig_target="Goal" *) module Proof;
-            (* vig_node, vig_initial *) property Any; 1'b1; endproperty
+            (* vig_node, vig_initial *) property Any; choice === 2'bzz; endproperty
             (* vig_edge, vig_from="Any", vig_to="Any" *) property Step; 1'b1; endproperty
         endmodule
     "#,
@@ -184,6 +184,7 @@ fn configured_net_semantics_reach_cli_proofs_and_are_reported() {
         let output = std::process::Command::new(env!("CARGO_BIN_EXE_vigil"))
             .arg("--case")
             .arg(dir.path().join("case.json"))
+            .arg("--verify-abstraction")
             .arg("--certificate")
             .arg(dir.path().join("proof.sva"))
             .output()

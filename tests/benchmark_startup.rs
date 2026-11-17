@@ -35,7 +35,7 @@ fn upstream_fifo_environment_fairness_has_a_reachable_stalled_lasso() {
         sequence,
     )
     .unwrap();
-    assert!(loaded.graph.contract().fairness.is_empty());
+    assert!(loaded.graph.contract().temporal.is_empty());
     let resolved = initial;
     let d = &loaded.design.design;
     let bad = loaded.graph.nodes()[1].predicate;

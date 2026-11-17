@@ -27,7 +27,7 @@ struct Cli {
     model: Option<PathBuf>,
 
     /// Benchmark case configuration; certificates are generated as run artifacts.
-    #[arg(long, conflicts_with_all = ["includes", "defines", "tops", "parameters", "verify_liveness", "verify_abstraction", "show_transitions", "check_transition"])]
+    #[arg(long, conflicts_with_all = ["includes", "defines", "tops", "parameters", "show_transitions", "check_transition"])]
     case: Option<PathBuf>,
 
     /// Root for generated case-run reports and checked certificates.
@@ -72,7 +72,7 @@ struct Cli {
 
     /// Clock input name or JSON clock contract; cases specify clocks in their configuration.
     #[arg(long = "clock", value_name = "SIGNAL_OR_JSON", conflicts_with = "case",
-        required_if_eq_any = [("verify_liveness", "true"), ("verify_abstraction", "true"),
+        required_if_eq_any = [
             ("check_transition", "true"), ("show_transitions", "true")])]
     clocks: Vec<vigil::symbolic::transition::ClockSpec>,
 
@@ -80,17 +80,9 @@ struct Cli {
     #[arg(long)]
     verify_abstraction: bool,
 
-    /// Check conditional sampled recurrence using a progress certificate.
-    #[arg(long, conflicts_with = "verify_abstraction")]
-    verify_liveness: bool,
-
-    /// Check one certificate against a fixed configured target.
-    #[arg(long, requires = "case")]
+    /// Check graph coverage against a fixed configuration (not the target property).
+    #[arg(long, requires_all = ["case", "verify_abstraction"])]
     certificate: Option<PathBuf>,
-
-    /// Maximum number of agent-requested diagnostic checks.
-    #[arg(long, default_value_t = 32, value_parser = clap::value_parser!(u32).range(1..))]
-    max_checks: u32,
 
     /// Wall-clock limit for a portfolio query, including formula construction in workers.
     #[arg(long, default_value_t = 30_000, value_parser = clap::value_parser!(u64).range(1..))]
@@ -146,12 +138,6 @@ fn run(cli: Cli) -> Result<ExitCode, String> {
     };
     let result = vigil::frontend::lower_with_model(&request, &model_text, &model.to_string_lossy())
         .map_err(|error| format!("Slang-to-VIR conversion failed: {error}"))?;
-    let make_solver = || {
-        let mut config =
-            vigil::solver::Config::new(std::env::current_exe().map_err(|e| e.to_string())?);
-        config.timeout = std::time::Duration::from_millis(cli.solver_timeout_ms);
-        vigil::solver::Portfolio::new(config).map_err(|e| e.to_string())
-    };
     for diagnostic in &result.design.diagnostics {
         eprintln!("{diagnostic}");
     }
@@ -206,35 +192,13 @@ fn run(cli: Cli) -> Result<ExitCode, String> {
     let contract = result.graph.contract();
     if let Some(target) = contract.target {
         println!(
-            "Target: {}; {} persistent assumptions, {} sampled assumptions, {} checked configuration requirements; source clock-progress premise: {}",
+            "Target: {}; {} persistent assumptions, {} sampled assumptions, {} checked configuration requirements; deferred temporal premises: {}",
             result.design.design.property(target).name,
             contract.assumptions.len(),
             contract.sampled.len(),
             contract.requirements.len(),
-            contract.clock_progress.is_some()
+            contract.temporal.len()
         );
-    }
-    if cli.verify_liveness {
-        let report = vigil::liveness::verify(
-            &result.design.design,
-            &result.graph,
-            vigil::initialization::InitialState::Auto,
-            &cli.clocks,
-            options,
-            &make_solver()?,
-        )
-        .map_err(|e| e.to_string())?;
-        print_initialization(&report.coverage);
-        println!(
-            "{}",
-            serde_json::to_string_pretty(&vigil::reporting::feedback(&report))
-                .map_err(|e| e.to_string())?
-        );
-        return Ok(if report.verdict == vigil::liveness::Verdict::Proven {
-            ExitCode::SUCCESS
-        } else {
-            ExitCode::from(2)
-        });
     }
     if cli.verify_abstraction {
         use vigil::solver::{Config, Portfolio, Status};
@@ -330,90 +294,54 @@ fn print_initialization(report: &vigil::verification::Report) {
 }
 
 fn run_case(cli: &Cli) -> Result<ExitCode, String> {
-    use vigil::llm::{Config, session};
-    use vigil::verification::outcome::Verdict;
-    use vigil::workspace::read_candidate;
     let case = vigil::case::Case::read(cli.case.as_ref().unwrap())?;
     let design = vigil::frontend::lower(&case.request).map_err(|e| e.to_string())?;
     let targets = case.targets.select(&design.design)?;
-    if cli.certificate.is_some() && targets.len() != 1 {
-        return Err("--certificate requires exactly one selected target".into());
-    }
-    let executable = std::env::current_exe().map_err(|e| e.to_string())?;
-    let mut config = vigil::solver::Config::new(executable.clone());
-    config.timeout = std::time::Duration::from_millis(cli.solver_timeout_ms);
-    let solver = vigil::solver::Portfolio::new(config).map_err(|e| e.to_string())?;
     if let Some(path) = &cli.certificate {
+        if targets.len() != 1 {
+            return Err("--certificate requires exactly one selected target".into());
+        }
         let task = case.task(targets[0].clone())?;
-        task.ensure_supported()?;
-        let result = task.check(&read_candidate(path)?, &solver);
+        let mut config =
+            vigil::solver::Config::new(std::env::current_exe().map_err(|e| e.to_string())?);
+        config.timeout = std::time::Duration::from_millis(cli.solver_timeout_ms);
+        let solver = vigil::solver::Portfolio::new(config).map_err(|e| e.to_string())?;
+        let report = task.check_coverage(&vigil::workspace::read_candidate(path)?, &solver)?;
         println!(
             "{}",
-            serde_json::to_string_pretty(&result).map_err(|e| e.to_string())?
+            serde_json::to_string_pretty(&vigil::reporting::coverage(&report))
+                .map_err(|e| e.to_string())?
         );
-        return Ok(if result.verdict() == Verdict::Proven {
+        return Ok(if report.verdict == vigil::verification::Verdict::Proven {
             ExitCode::SUCCESS
         } else {
             ExitCode::from(2)
         });
     }
-    std::fs::create_dir_all(&cli.output_dir).map_err(|e| e.to_string())?;
-    let run_dir = tempfile::Builder::new()
-        .prefix("run-")
-        .tempdir_in(&cli.output_dir)
-        .map_err(|e| e.to_string())?
-        .keep();
-    eprintln!("Run artifacts: {}", run_dir.display());
-    let agent_config = Config::from_env().map_err(|e| e.to_string())?;
-    let mut targets_report = Vec::new();
-    let mut all_proven = true;
-    for (index, target) in targets.iter().enumerate() {
-        let outcome = case.task(target.clone()).and_then(|task| {
-            session::run(
-                &task,
-                &agent_config,
-                &solver,
-                &executable,
-                &run_dir.join(format!("assertion-{index}")),
-                cli.max_checks as usize,
-            )
-        });
-        let result = match outcome {
-            Ok(report) => {
-                all_proven &= report.verdict == Verdict::Proven;
-                serde_json::to_value(report).map_err(|e| e.to_string())?
-            }
-            Err(error) => {
-                all_proven = false;
-                serde_json::json!({"verdict":"NotProven", "error":error})
-            }
-        };
-        targets_report.push(serde_json::json!({"target":target, "result":result}));
+    if cli.verify_abstraction {
+        return Err("--case --verify-abstraction requires --certificate".into());
     }
-    let report =
-        serde_json::json!({"case":case.id, "all_proven":all_proven, "targets":targets_report});
-    let text = serde_json::to_string_pretty(&report).map_err(|e| e.to_string())?;
-    std::fs::write(run_dir.join("report.json"), &text).map_err(|e| e.to_string())?;
-    println!("{text}");
-    Ok(if all_proven {
-        ExitCode::SUCCESS
-    } else {
-        ExitCode::from(2)
-    })
+    std::fs::create_dir_all(&cli.output_dir).map_err(|e| e.to_string())?;
+    for target in targets {
+        let task = case.task(target.clone())?;
+        vigil::workspace::write_context(&task, &cli.output_dir.join(&target))?;
+    }
+    println!("Prepared fixed verification context; no property proof was performed.");
+    Ok(ExitCode::SUCCESS)
 }
 
 fn main() -> ExitCode {
     let args: Vec<_> = std::env::args_os().collect();
     if args.get(1).is_some_and(|a| a == "--check-candidate") {
         if args.len() != 4 {
-            eprintln!("usage: vigil --check-candidate MAILBOX CANDIDATE.sva");
+            eprintln!("usage: vigil --check-candidate MAILBOX CANDIDATE.txt");
             return ExitCode::FAILURE;
         }
         return match vigil::llm::session::check_workspace(Path::new(&args[2]), Path::new(&args[3]))
         {
             Ok(report) => {
                 println!("{}", serde_json::to_string_pretty(&report).unwrap());
-                if report["verdict"] == "Proven" {
+                if report["accepted"] == true {
                     ExitCode::SUCCESS
                 } else {
                     ExitCode::from(2)

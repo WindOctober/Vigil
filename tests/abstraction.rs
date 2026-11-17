@@ -31,6 +31,34 @@ fn read(source: &str) -> Result<LoweredModel, vigil::frontend::FrontendError> {
 }
 
 #[test]
+fn scc_filtering_preserves_prefix_reachability_and_ignores_empty_transition_selections() {
+    let loaded = read(&model(r#"
+        (* vig_node, vig_initial *) property Prefix; 1'b1; endproperty
+        (* vig_node *) property A; 1'b1; endproperty
+        (* vig_node *) property B; 1'b1; endproperty
+        (* vig_node *) property Unreachable; 1'b1; endproperty
+        (* vig_edge, vig_from="Prefix", vig_to="A" *) property Enter; 1'b1; endproperty
+        (* vig_edge, vig_from="A", vig_to="B" *) property AB; 1'b1; endproperty
+        (* vig_edge, vig_from="B", vig_to="A" *) property BA; 1'b1; endproperty
+        (* vig_edge, vig_from="Unreachable", vig_to="Unreachable" *) property UU; 1'b1; endproperty
+        (* vig_edge, vig_from="A", vig_to="Unreachable", vig_transitions="none" *) property Empty; 1'b1; endproperty
+    "#)).unwrap();
+    let graph = &loaded.graph;
+    let admitted: Vec<_> = graph.nodes().iter().map(|n| n.name != "Prefix").collect();
+    let components = vigil::verification::scc::components(graph, &admitted, true);
+    let names: Vec<Vec<_>> = components
+        .iter()
+        .map(|c| {
+            c.iter()
+                .map(|&id| graph.nodes()[id].name.as_str())
+                .collect()
+        })
+        .collect();
+    assert_eq!(names, vec![vec!["A", "B"]]);
+    assert!(vigil::verification::scc::cyclic(graph, &components[0]));
+}
+
+#[test]
 fn transition_references_are_typed_and_restricted_to_edges() {
     use vigil::abstraction::TransitionSelection;
     use vigil::symbolic::transition::TransitionId;
@@ -287,7 +315,7 @@ fn real_lfsr_contract_preserves_target_clock_and_strong_eventuality() {
         else {
             panic!("clock lost")
         };
-        assert_eq!(contract.clock_progress, Some(timing));
+        assert!(!contract.temporal.is_empty());
         assert!(matches!(
             design.timing(timing).kind,
             TimingControlKind::SignalEvent {
@@ -340,7 +368,7 @@ fn contract_roles_remain_separate_and_configuration_checks_cannot_assume_symboli
     ));
     let lowered = read(&text).unwrap();
     assert!(lowered.graph.contract().target.is_none());
-    assert!(lowered.graph.contract().clock_progress.is_none());
+    assert!(lowered.graph.contract().temporal.is_empty());
     for body in ["W == 8", "enable", "1'bx"] {
         assert!(
             read(&model(&format!(

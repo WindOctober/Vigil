@@ -14,8 +14,16 @@ pub fn write_context(task: &Task, directory: &Path) -> Result<(), String> {
         .design
         .design
         .property(description.baseline.graph.contract().target.unwrap());
+    let temporal: Vec<_> = description
+        .baseline
+        .graph
+        .contract()
+        .temporal
+        .iter()
+        .map(|id| description.baseline.design.design.property(*id))
+        .collect();
     let text = format!(
-        "Fixed target: {}\nFixed proof scope (vig_scope): {}\nInitial policy: {:?}\nParameters: {:?}\nDefines: {:?}\nClock schedule: {:?}\nTarget VIR: {target:#?}\n\n{}",
+        "Fixed target: {}\nFixed proof scope (vig_scope): {}\nInitial policy: {:?}\nParameters: {:?}\nDefines: {:?}\nClock schedule: {:?}\nTarget VIR: {target:#?}\nDeferred temporal premises: {temporal:#?}\n\n{}",
         description.target,
         description.scope,
         description.initial,

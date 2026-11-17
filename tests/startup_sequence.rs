@@ -219,12 +219,14 @@ fn fixed_startup_is_shared_by_direct_cli_and_agent_checks() {
     std::fs::write(&path, config.to_string()).unwrap();
     let case = Case::read(&path).unwrap();
     let problem = case.task("Live".into()).unwrap();
-    problem.ensure_supported().unwrap();
     for backend in Backend::ALL {
         let mut config = Config::new(env!("CARGO_BIN_EXE_vigil"));
         config.backends = vec![backend];
-        let result =
-            serde_json::to_value(problem.check(PROOF, &Portfolio::new(config).unwrap())).unwrap();
+        let result = vigil::reporting::coverage(
+            &problem
+                .check_coverage(PROOF, &Portfolio::new(config).unwrap())
+                .unwrap(),
+        );
         assert_eq!(result["verdict"], "Proven", "{backend:?}: {result}");
     }
     let proof = directory.path().join("proof.sva");
@@ -232,6 +234,7 @@ fn fixed_startup_is_shared_by_direct_cli_and_agent_checks() {
     let output = std::process::Command::new(env!("CARGO_BIN_EXE_vigil"))
         .arg("--case")
         .arg(&path)
+        .arg("--verify-abstraction")
         .arg("--certificate")
         .arg(&proof)
         .output()
@@ -252,7 +255,7 @@ fn fixed_startup_is_shared_by_direct_cli_and_agent_checks() {
     std::fs::write(
         &executable,
         format!(
-            "#!/bin/sh\nset -eu\ncat >/dev/null\ncat > candidate.sva <<'PROOF'\n{PROOF}\nPROOF\n"
+            "#!/bin/sh\nset -eu\ncat >/dev/null\ncat > candidate.txt <<'PROOF'\n{PROOF}\nPROOF\n"
         ),
     )
     .unwrap();
@@ -263,9 +266,18 @@ fn fixed_startup_is_shared_by_direct_cli_and_agent_checks() {
     let solver = Portfolio::new(Config::new(env!("CARGO_BIN_EXE_vigil"))).unwrap();
     let report = serde_json::to_value(
         vigil::llm::session::run(
-            &problem,
+            "Propose an abstraction graph; the host checks coverage only.",
             &agent,
-            &solver,
+            &mut |source| match problem.check_coverage(source, &solver) {
+                Ok(report) => vigil::llm::session::CheckResult {
+                    accepted: report.verdict == vigil::verification::Verdict::Proven,
+                    feedback: vigil::reporting::coverage(&report),
+                },
+                Err(error) => vigil::llm::session::CheckResult {
+                    accepted: false,
+                    feedback: json!({"error":error}),
+                },
+            },
             std::path::Path::new(env!("CARGO_BIN_EXE_vigil")),
             &directory.path().join("agent-run"),
             1,
@@ -274,17 +286,21 @@ fn fixed_startup_is_shared_by_direct_cli_and_agent_checks() {
     )
     .unwrap();
     assert!(report["agent_error"].is_null(), "{report}");
-    assert_eq!(report["verdict"], "Proven", "{report}");
+    assert_eq!(report["accepted"], true, "{report}");
     assert_eq!(
-        report["final_check"]["conditional_on"]["initialization"],
+        report["final_check"]["feedback"]["conditional_on"]["initialization"],
         direct["conditional_on"]["initialization"]
     );
     let case = Case::read(&path).unwrap();
     let problem = case.task("Live".into()).unwrap();
-    let result = serde_json::to_value(problem.check(
-        PROOF,
-        &Portfolio::new(Config::new(env!("CARGO_BIN_EXE_vigil"))).unwrap(),
-    ))
-    .unwrap();
-    assert_ne!(result["verdict"], "Proven", "{result}");
+    let result = problem
+        .check_coverage(
+            PROOF,
+            &Portfolio::new(Config::new(env!("CARGO_BIN_EXE_vigil"))).unwrap(),
+        )
+        .unwrap();
+    assert_eq!(
+        result.verdict,
+        vigil::verification::Verdict::InconsistentInitial
+    );
 }

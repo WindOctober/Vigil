@@ -47,7 +47,7 @@ fn fixed_obligations_bind_monitor_instances_and_reject_ambiguous_targets() {
         (* vig_edge, vig_from="Any", vig_to="Any" *) property Stay; 1'b1; endproperty
     endmodule"#;
     let solver = Portfolio::new(Config::new(env!("CARGO_BIN_EXE_vigil"))).unwrap();
-    let result = serde_json::to_value(problem.check(proof, &solver)).unwrap();
+    let result = vigil::reporting::coverage(&problem.check_coverage(proof, &solver).unwrap());
     assert_eq!(result["verdict"], "Proven", "{result}");
     assert!(problem.lower(&proof.replace("dut.mon", "dut")).is_err());
 

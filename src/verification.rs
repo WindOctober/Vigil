@@ -1,8 +1,8 @@
 //! Fixed verification tasks, coverage checks, and shared proof machinery.
 mod coverage;
-pub mod outcome;
 pub mod rank;
 pub mod region;
+pub mod scc;
 pub mod step;
 pub mod task;
 pub(crate) mod witness;
@@ -29,6 +29,7 @@ pub struct Report {
     pub initialization: Option<Initialization>,
     pub persistent_assumptions: Vec<String>,
     pub sampled_assumptions: Vec<String>,
+    pub deferred_temporal_assumptions: Vec<String>,
     pub checks: Vec<Check>,
 }
 
@@ -63,6 +64,7 @@ pub fn verify(
         initialization: Some(initial.information),
         persistent_assumptions: coverage.persistent_assumptions,
         sampled_assumptions: coverage.sampled_assumptions,
+        deferred_temporal_assumptions: coverage.deferred_temporal_assumptions,
         checks: coverage.checks,
     })
 }

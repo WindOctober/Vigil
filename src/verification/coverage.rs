@@ -44,6 +44,8 @@ pub struct CoverageReport {
     pub verdict: Verdict,
     pub persistent_assumptions: Vec<String>,
     pub sampled_assumptions: Vec<String>,
+    /// Preserved source premises not applied by this local coverage component.
+    pub deferred_temporal_assumptions: Vec<String>,
     pub checks: Vec<Check>,
 }
 
@@ -199,6 +201,11 @@ pub fn verify_coverage_in_domain(
             .assumptions
             .iter()
             .map(|c| c.name.clone())
+            .collect(),
+        deferred_temporal_assumptions: contract
+            .temporal
+            .iter()
+            .map(|id| design.property(*id).name.clone())
             .collect(),
         sampled_assumptions: contract
             .sampled

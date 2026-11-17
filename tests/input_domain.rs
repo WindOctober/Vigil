@@ -19,7 +19,7 @@ fn input_domain_controls_startup_and_steps_without_changing_internal_four_state_
     )
     .unwrap();
     let proof = r#"(* vig_target="Goal" *) module Proof;
-        (* vig_node, vig_initial *) property Any; 1'b1; endproperty
+        (* vig_node, vig_initial *) property Any; !$isunknown(d); endproperty
         (* vig_edge, vig_from="Any", vig_to="Any" *) property Step; 1'b1; endproperty
     endmodule"#;
     std::fs::write(dir.path().join("proof.sva"), proof).unwrap();
@@ -88,6 +88,7 @@ fn input_domain_controls_startup_and_steps_without_changing_internal_four_state_
             .args([
                 "--case",
                 path.to_str().unwrap(),
+                "--verify-abstraction",
                 "--certificate",
                 dir.path().join("proof.sva").to_str().unwrap(),
             ])

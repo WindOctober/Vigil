@@ -64,6 +64,19 @@ fn mock(body: &str) -> (tempfile::TempDir, Config) {
     (dir, config)
 }
 
+fn check(problem: &Task, source: &str, solver: &Portfolio) -> session::CheckResult {
+    match problem.check_coverage(source, solver) {
+        Ok(report) => session::CheckResult {
+            accepted: report.verdict == vigil::verification::Verdict::Proven,
+            feedback: vigil::reporting::coverage(&report),
+        },
+        Err(error) => session::CheckResult {
+            accepted: false,
+            feedback: serde_json::json!({"error":error}),
+        },
+    }
+}
+
 fn checks(report: &serde_json::Value) -> Vec<serde_json::Value> {
     std::fs::read_to_string(report["checks_path"].as_str().unwrap())
         .unwrap()
@@ -73,23 +86,18 @@ fn checks(report: &serde_json::Value) -> Vec<serde_json::Value> {
 }
 
 #[test]
-fn native_sva_helpers_and_checker_feedback_close_the_obligation() {
+fn graph_coverage_is_independent_of_the_target_property_and_rank() {
     let (_source, problem) = problem();
-    let bad = candidate("3'd0");
-    let good = candidate("distance(3'(q))");
-    assert_eq!(
-        problem.check(&bad, &solver()).verdict(),
-        vigil::verification::outcome::Verdict::CertificateRejected
-    );
-    assert_eq!(
-        problem.check(&good, &solver()).verdict(),
-        vigil::verification::outcome::Verdict::Proven
-    );
-    let no_edges = good.replace("vig_transitions=\"T0\"", "vig_transitions=\"none\"");
-    assert_eq!(
-        problem.check(&no_edges, &solver()).verdict(),
-        vigil::verification::outcome::Verdict::CoverageFailed
-    );
+    let bad_rank = candidate("3'd0");
+    let good_rank = candidate("distance(3'(q))");
+    for source in [&bad_rank, &good_rank] {
+        let result = check(&problem, source, &solver());
+        assert!(result.accepted);
+        assert_eq!(result.feedback["component"], "abstraction_coverage");
+        assert_eq!(result.feedback["property_proved"], false);
+    }
+    let no_edges = good_rank.replace("vig_transitions=\"T0\"", "vig_transitions=\"none\"");
+    assert!(!check(&problem, &no_edges, &solver()).accepted);
 }
 
 #[test]
@@ -154,16 +162,16 @@ fn fixed_rtl_is_rechecked_before_each_candidate() {
 #[test]
 fn an_agent_can_edit_sva_and_call_the_host_checker() {
     let good = candidate("distance(3'(q))");
-    let bad = candidate("3'd0");
+    let bad = good.replace("vig_transitions=\"T0\"", "vig_transitions=\"none\"");
     let body = format!(
         r#"
-test ! -e candidate.sva
-cat > candidate.sva <<'CERT'
+test ! -e candidate.txt
+cat > candidate.txt <<'CERT'
 {bad}
 CERT
 check=$(sed -n '/^Checker command:$/{{n;p;}}' prompt.txt)
 sh -c "$check" > failed.json && exit 70
-cat > candidate.sva <<'CERT'
+cat > candidate.txt <<'CERT'
 {good}
 CERT
 sh -c "$check" > passed.json
@@ -173,9 +181,9 @@ sh -c "$check" > passed.json
     let dir = tempfile::tempdir().unwrap();
     let report = serde_json::to_value(
         session::run(
-            &problem().1,
+            "Propose a graph; only abstraction coverage is checked.",
             &config,
-            &solver(),
+            &mut |source| check(&problem().1, source, &solver()),
             Path::new(env!("CARGO_BIN_EXE_vigil")),
             &dir.path().join("run"),
             1025,
@@ -183,31 +191,28 @@ sh -c "$check" > passed.json
         .unwrap(),
     )
     .unwrap();
-    assert_eq!(report["verdict"], "Proven", "{report}");
+    assert_eq!(report["accepted"], true, "{report}");
     let checks = checks(&report);
     assert_eq!(checks.len(), 2);
-    assert_eq!(checks[0]["verdict"], "CertificateRejected");
-    assert_eq!(checks[1]["verdict"], "Proven");
+    assert_eq!(checks[0]["accepted"], false);
+    assert_eq!(checks[1]["accepted"], true);
     assert!(report["agent_error"].is_null(), "{report}");
     let accepted = std::fs::read_to_string(report["certificate"].as_str().unwrap()).unwrap();
-    assert_eq!(
-        serde_json::to_value(problem().1.check(&accepted, &solver())).unwrap()["verdict"],
-        "Proven"
-    );
+    assert!(check(&problem().1, &accepted, &solver()).accepted);
 }
 
 #[test]
 fn a_diagnostic_pass_cannot_authorize_modified_final_bytes_or_forged_reports() {
     let good = candidate("distance(3'(q))");
-    let bad = candidate("3'd0");
+    let bad = good.replace("vig_transitions=\"T0\"", "vig_transitions=\"none\"");
     let body = format!(
         r#"
-cat > candidate.sva <<'CERT'
+cat > candidate.txt <<'CERT'
 {good}
 CERT
 check=$(sed -n '/^Checker command:$/{{n;p;}}' prompt.txt)
 sh -c "$check" > passed.json
-cat > candidate.sva <<'CERT'
+cat > candidate.txt <<'CERT'
 {bad}
 CERT
 echo '{{"verdict":"Proven"}}' > report.json
@@ -217,9 +222,9 @@ echo '{{"verdict":"Proven"}}' > report.json
     let dir = tempfile::tempdir().unwrap();
     let report = serde_json::to_value(
         session::run(
-            &problem().1,
+            "Propose a graph; only abstraction coverage is checked.",
             &config,
-            &solver(),
+            &mut |source| check(&problem().1, source, &solver()),
             Path::new(env!("CARGO_BIN_EXE_vigil")),
             &dir.path().join("run"),
             2,
@@ -227,12 +232,15 @@ echo '{{"verdict":"Proven"}}' > report.json
         .unwrap(),
     )
     .unwrap();
-    assert_eq!(checks(&report)[0]["verdict"], "Proven");
-    assert_eq!(report["verdict"], "NotProven");
+    assert_eq!(checks(&report)[0]["accepted"], true);
+    assert_eq!(report["accepted"], false);
     assert!(report["certificate"].is_null());
-    assert_eq!(report["final_check"]["verdict"], "CertificateRejected");
     assert_eq!(
-        std::fs::read_to_string(dir.path().join("run/check-000.sva")).unwrap(),
+        report["final_check"]["feedback"]["verdict"],
+        "CoverageFailed"
+    );
+    assert_eq!(
+        std::fs::read_to_string(dir.path().join("run/check-000.txt")).unwrap(),
         format!("{good}\n")
     );
 }
@@ -242,17 +250,14 @@ fn solver_failure_and_missing_final_file_never_prove() {
     let mut cfg = SolverConfig::new("/nonexistent/solver");
     cfg.timeout = std::time::Duration::from_millis(10);
     let solver = Portfolio::new(cfg).unwrap();
-    assert_ne!(
-        serde_json::to_value(problem().1.check(&candidate("distance(3'(q))"), &solver)).unwrap()["verdict"],
-        "Proven"
-    );
+    assert!(!check(&problem().1, &candidate("distance(3\'(q))"), &solver).accepted);
     let (_mock, config) = mock("echo 'I proved it'");
     let dir = tempfile::tempdir().unwrap();
     let report = serde_json::to_value(
         session::run(
-            &problem().1,
+            "Propose a graph; only abstraction coverage is checked.",
             &config,
-            &solver,
+            &mut |source| check(&problem().1, source, &solver),
             Path::new(env!("CARGO_BIN_EXE_vigil")),
             &dir.path().join("run"),
             2,
@@ -260,12 +265,12 @@ fn solver_failure_and_missing_final_file_never_prove() {
         .unwrap(),
     )
     .unwrap();
-    assert_eq!(report["verdict"], "NotProven");
+    assert_eq!(report["accepted"], false);
 }
 
 #[test]
 fn symlink_candidates_are_rejected() {
     let dir = tempfile::tempdir().unwrap();
-    std::os::unix::fs::symlink("/dev/null", dir.path().join("candidate.sva")).unwrap();
-    assert!(vigil::workspace::read_candidate(&dir.path().join("candidate.sva")).is_err());
+    std::os::unix::fs::symlink("/dev/null", dir.path().join("candidate.txt")).unwrap();
+    assert!(vigil::workspace::read_candidate(&dir.path().join("candidate.txt")).is_err());
 }
