@@ -23,6 +23,8 @@ pub struct InitialOptions {
     pub reset_active_level: Option<bool>,
     /// Input predicates at consecutive settled boundaries, including boundary zero.
     pub sequence: Vec<ExprId>,
+    /// Per-boundary input equalities to the preceding boundary (empty at boundary zero).
+    pub sequence_holds: Vec<Vec<SignalId>>,
     /// Trusted premises at the final proof boundary, not at every protocol step.
     pub assumptions: Vec<ExprId>,
     pub stable_event_inputs: bool,
@@ -111,6 +113,19 @@ impl TransitionSystem {
         if !options.sequence.is_empty() && !(2..=257).contains(&options.sequence.len()) {
             return Err(unsupported(
                 "initialization sequence requires 2..257 consecutive boundary predicates",
+            ));
+        }
+        if !options.sequence_holds.is_empty()
+            && (options.sequence_holds.len() != options.sequence.len()
+                || !options.sequence_holds[0].is_empty()
+                || options
+                    .sequence_holds
+                    .iter()
+                    .flatten()
+                    .any(|id| !self.inputs.iter().any(|input| input.signal == *id)))
+        {
+            return Err(unsupported(
+                "startup holds require external inputs and matching sequence boundaries",
             ));
         }
         Ok(())
@@ -243,6 +258,15 @@ impl TransitionSystem {
             if index != 0 {
                 let next_state = self.fresh_storage(design, fresh, index)?;
                 let next_inputs = self.fresh_inputs(design, fresh, index)?;
+                if let Some(holds) = options.sequence_holds.get(index) {
+                    for signal in holds {
+                        let equal = self.formula.same_value(
+                            current_inputs[signal].clone(),
+                            next_inputs[signal].clone(),
+                        );
+                        predicate = self.formula.and(predicate, equal);
+                    }
+                }
                 let next_history = self.fresh_history(fresh, index);
                 source_map = self.boundary_map(&current_state, &current_inputs, &current_history);
                 for u in &self.updates {

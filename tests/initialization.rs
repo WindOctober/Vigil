@@ -16,12 +16,12 @@ struct Setup<'a> {
 
 fn request(top: &str) -> CompileRequest {
     CompileRequest {
-        allow_hierarchical_const: false,
         source_files: vec![format!(
             "{}/tests/fixtures/initialization.sv",
             env!("CARGO_MANIFEST_DIR")
         )],
         top_modules: vec![top.into()],
+        allow_hierarchical_const: false,
         include_dirs: vec![],
         defines: vec![],
         parameters: vec![],
@@ -74,6 +74,7 @@ fn prepare(
                 .id
         }),
         sequence: expressions[1..1 + setup.frames.len()].to_vec(),
+        sequence_holds: vec![],
         assumptions: if setup.boundary.is_some() {
             vec![*expressions.last().unwrap()]
         } else {
