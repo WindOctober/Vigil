@@ -1,16 +1,15 @@
 //! Fixed verification tasks, coverage checks, and shared proof machinery.
 mod coverage;
-pub(crate) mod observers;
 pub mod outcome;
 pub mod rank;
 pub mod region;
 pub mod step;
 pub mod task;
+pub(crate) mod witness;
 pub use coverage::{
-    Check, CoverageReport, Frame, Obligation, SignalValue, Verdict, verify_coverage,
-    verify_coverage_in_domain,
+    Check, CoverageReport, Obligation, Verdict, verify_coverage, verify_coverage_in_domain,
 };
-pub use observers::ProofValue;
+pub use witness::{Frame, ProofValue, SignalValue};
 
 use crate::abstraction::Graph;
 use crate::initialization::InitialState;

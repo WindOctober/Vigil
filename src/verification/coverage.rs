@@ -4,11 +4,13 @@
 use std::collections::BTreeMap;
 
 use crate::abstraction::{Graph, NodeId, TransitionSelection};
-use crate::solver::{Answer, Error, ModelValue, Portfolio, Query, Result, Status};
+use crate::solver::{Answer, Error, Portfolio, Result, Status};
 use crate::symbolic::formula::{BoolTerm, Formula};
 use crate::symbolic::logic::Logic;
 use crate::symbolic::transition::{TransitionId, TransitionSystem};
-use crate::vir::{Design, ExprId, SignalId};
+use crate::vir::{Design, ExprId};
+
+use super::SignalValue;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Verdict {
@@ -22,24 +24,7 @@ pub enum Verdict {
 pub enum Obligation {
     InitialFeasibility,
     InitialCoverage,
-    /// Diagnostic: an empty step domain is not a failed safety obligation.
-    NodeStepFeasibility(NodeId),
     SuccessorCoverage(NodeId),
-}
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum Frame {
-    Before,
-    After,
-}
-
-#[derive(Clone, Debug)]
-pub struct SignalValue {
-    pub signal: SignalId,
-    pub name: String,
-    pub frame: Frame,
-    /// Exact-width, most-significant-first digits in {0, 1, x, z}.
-    pub bits: String,
 }
 
 #[derive(Clone, Debug)]
@@ -65,13 +50,8 @@ pub struct CoverageReport {
 impl Check {
     pub fn outcome(&self) -> &'static str {
         match (self.obligation, self.answer.status) {
-            (Obligation::InitialFeasibility | Obligation::NodeStepFeasibility(_), Status::Sat) => {
-                "nonempty"
-            }
-            (
-                Obligation::InitialFeasibility | Obligation::NodeStepFeasibility(_),
-                Status::Unsat,
-            ) => "empty",
+            (Obligation::InitialFeasibility, Status::Sat) => "nonempty",
+            (Obligation::InitialFeasibility, Status::Unsat) => "empty",
             (_, Status::Unsat) => "proved",
             (_, Status::Sat) => "counterexample",
             _ => "inconclusive",
@@ -98,7 +78,7 @@ pub fn verify_coverage(
     verify_coverage_in_domain(design, graph, system, initial, domain, environment, solver)
 }
 
-pub(crate) fn validate_transitions(graph: &Graph, system: &TransitionSystem) -> Result<()> {
+fn validate_transitions(graph: &Graph, system: &TransitionSystem) -> Result<()> {
     for edge in graph.edges() {
         if let TransitionSelection::Only(ids) = &edge.transitions {
             for id in ids {
@@ -183,21 +163,14 @@ pub fn verify_coverage_in_domain(
                 successors = f.or(successors, allowed);
             }
             // No edge guard is a premise: disabled/missing edges must not hide a step.
-            let mut premises = vec![
+            let escapes = vec![
                 a_pre.clone(),
                 a_post.clone(),
                 pre[&node.predicate].clone(),
                 transition.relation.clone(),
+                environment.clone(),
+                f.not(successors),
             ];
-            premises.push(environment.clone());
-            tasks.push((
-                Obligation::NodeStepFeasibility(id),
-                Some(transition.id),
-                format!("{} step domain", node.name),
-                premises.clone(),
-            ));
-            let mut escapes = premises;
-            escapes.push(f.not(successors));
             tasks.push((
                 Obligation::SuccessorCoverage(id),
                 Some(transition.id),
@@ -209,53 +182,14 @@ pub fn verify_coverage_in_domain(
     let mut checks = Vec::new();
     for (obligation, transition, name, assertions) in tasks {
         let observe_post = matches!(obligation, Obligation::SuccessorCoverage(_));
-        let observations = observations(design, system, observe_post);
-        let mut terms: Vec<_> = observations
-            .iter()
-            .flat_map(|(_, _, _, value)| [value.payload(), value.special()])
-            .collect();
-        let rtl_terms = terms.len();
-        terms.extend(super::observers::terms(system, observe_post));
-        let query = Query::new(&assertions, &terms)?;
-        let answer = solver.check(&query)?;
-        let mut witness = Vec::new();
-        if answer.status == Status::Sat {
-            for ((signal, name, frame, _), rails) in
-                observations.into_iter().zip(answer.model.chunks_exact(2))
-            {
-                let [ModelValue::Bits(payload), ModelValue::Bits(special)] = rails else {
-                    return Err(Error("expected a two-rail bit-vector observation".into()));
-                };
-                let bits = payload
-                    .bytes()
-                    .zip(special.bytes())
-                    .map(|(p, s)| match (s, p) {
-                        (b'0', b'0') => '0',
-                        (b'0', b'1') => '1',
-                        (b'1', b'0') => 'x',
-                        _ => 'z',
-                    })
-                    .collect();
-                witness.push(SignalValue {
-                    signal,
-                    name,
-                    frame,
-                    bits,
-                });
-            }
-        }
-        let proof_witness = if answer.status == Status::Sat {
-            super::observers::decode(design, system, observe_post, &answer.model[rtl_terms..])?
-        } else {
-            Vec::new()
-        };
+        let result = super::witness::check(design, system, solver, &assertions, observe_post)?;
         checks.push(Check {
-            proof_witness,
+            proof_witness: result.proof_witness,
             obligation,
             transition,
             name,
-            answer,
-            witness,
+            answer: result.answer,
+            witness: result.witness,
         });
     }
     let verdict = classify(&checks);
@@ -290,39 +224,6 @@ fn conjunction(f: &mut Formula, terms: impl IntoIterator<Item = BoolTerm>) -> Bo
     result
 }
 
-fn observations(
-    design: &Design,
-    system: &TransitionSystem,
-    post: bool,
-) -> Vec<(SignalId, String, Frame, Logic)> {
-    let mut result = Vec::new();
-    for update in &system.updates {
-        let name = design.signal(update.signal).name.clone();
-        result.push((
-            update.signal,
-            name.clone(),
-            Frame::Before,
-            update.before.clone(),
-        ));
-        if post {
-            result.push((update.signal, name, Frame::After, update.after.clone()));
-        }
-    }
-    for input in &system.inputs {
-        let name = design.signal(input.signal).name.clone();
-        result.push((
-            input.signal,
-            name.clone(),
-            Frame::Before,
-            input.before.clone(),
-        ));
-        if post {
-            result.push((input.signal, name, Frame::After, input.sampled.clone()));
-        }
-    }
-    result
-}
-
 fn classify(checks: &[Check]) -> Verdict {
     let initial = checks
         .iter()
@@ -344,7 +245,6 @@ fn classify(checks: &[Check]) -> Verdict {
         return Verdict::CoverageFailed;
     }
     if initial.answer.status == Status::Sat
-        && checks.iter().all(|c| c.answer.status.is_definite())
         && coverage.iter().all(|c| c.answer.status == Status::Unsat)
     {
         Verdict::Proven

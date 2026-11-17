@@ -19,8 +19,9 @@ AND NOT OR_edges[guard(s) AND destination(s')]
 
 Only edges selecting T participate in the union. Edge guards never filter the
 concrete premise. Missing edges and self-loops remain proof obligations.
-Overlapping nodes are allowed. Empty step domains are diagnostic, not proof
-failures; an empty initial domain cannot produce success.
+Overlapping and empty nodes are allowed. An empty step domain satisfies successor
+coverage vacuously; no separate feasibility query is needed for each node. The
+initial domain must still be nonempty.
 
 Coverage requires UNSAT violation queries and a SAT initial-feasibility query.
 UNKNOWN or worker failure remains inconclusive. SAT witnesses preserve four-state

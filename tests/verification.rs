@@ -239,7 +239,7 @@ fn overlapping_predicates_and_redundant_edges_are_valid_overapproximations() {
         report
             .checks
             .iter()
-            .any(|c| c.name == "Empty step domain" && c.answer.status == Status::Unsat)
+            .any(|c| c.name == "Empty successor coverage" && c.answer.status == Status::Unsat)
     );
 }
 
@@ -279,13 +279,6 @@ fn real_lfsr_graph_is_a_conditional_overapproximation_on_every_backend() {
         )
         .unwrap();
         assert_eq!(report.verdict, Verdict::Proven, "{backend:?}: {report:?}");
-        assert!(
-            report
-                .checks
-                .iter()
-                .filter(|c| matches!(c.obligation, Obligation::NodeStepFeasibility(_)))
-                .all(|c| c.answer.status == Status::Sat)
-        );
     }
 }
 
