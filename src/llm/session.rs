@@ -41,7 +41,8 @@ pub fn check_workspace(mailbox: &Path, candidate: &Path) -> Result<Value, String
     let response = mailbox.join(format!("response-{id}.json"));
     let deadline = Instant::now() + Duration::from_secs(3600);
     loop {
-        match read_candidate(&response) {
+        // Host diagnostics can exceed the SVA certificate size limit.
+        match std::fs::read_to_string(&response) {
             Ok(text) => {
                 let value: Value = serde_json::from_str(&text).map_err(|e| e.to_string())?;
                 if value["request_id"] != id {
@@ -49,8 +50,8 @@ pub fn check_workspace(mailbox: &Path, candidate: &Path) -> Result<Value, String
                 }
                 return Ok(value);
             }
-            Err(_) if !response.exists() => {}
-            Err(error) => return Err(error),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => return Err(error.to_string()),
         }
         if Instant::now() >= deadline {
             return Err("host checker response timed out".into());

@@ -16,6 +16,7 @@ pub struct Problem {
     baseline: LoweredModel,
     initial: InitialState,
     target: String,
+    scope: String,
 }
 
 impl Problem {
@@ -40,8 +41,32 @@ impl Problem {
         {
             return Err("the fixed target requires a simple assertion identifier".into());
         }
+        // Resolve the assertion's elaborated instance before binding the proof.
+        // Bound monitors and generate blocks need not be in the top-level scope.
+        let rtl = frontend::lower(&request).map_err(|e| e.to_string())?;
+        let matches: Vec<_> = rtl
+            .design
+            .properties()
+            .iter()
+            .filter(|p| p.name == target && p.kind == crate::vir::PropertyKind::Assert)
+            .collect();
+        if matches.len() != 1 {
+            return Err("the fixed target must resolve to exactly one RTL assertion".into());
+        }
+        let instance = rtl
+            .design
+            .instance_scope(matches[0].scope)
+            .ok_or("the fixed target must be a static instance or generate assertion")?;
+        let mut scope = rtl.design.scope(instance);
+        let mut path = Vec::new();
+        while scope.id != crate::vir::ScopeId::ROOT {
+            path.push(scope.name.clone());
+            scope = rtl.design.scope(scope.parent.unwrap());
+        }
+        path.reverse();
+        let scope = serde_json::to_string(&path.join(".")).map_err(|e| e.to_string())?;
         let scaffold = format!(
-            r#"(* vig_target="{target}" *) module Certificate;
+            r#"(* vig_scope={scope}, vig_target="{target}" *) module Certificate;
              (* vig_node, vig_initial *) property Any; 1'b1; endproperty
              (* vig_edge, vig_from="Any", vig_to="Any", vig_transitions="*" *)
              property Step; 1'b1; endproperty
@@ -59,6 +84,7 @@ impl Problem {
             baseline,
             initial,
             target,
+            scope,
         })
     }
 
@@ -115,8 +141,9 @@ impl Problem {
             .design
             .property(self.baseline.graph.contract().target.unwrap());
         let text = format!(
-            "Fixed target: {}\nInitial policy: {:?}\nParameters: {:?}\nDefines: {:?}\nTarget VIR: {target:#?}\n\n{}",
+            "Fixed target: {}\nFixed proof scope (vig_scope): {}\nInitial policy: {:?}\nParameters: {:?}\nDefines: {:?}\nTarget VIR: {target:#?}\n\n{}",
             self.target,
+            self.scope,
             self.initial,
             self.request.parameters,
             self.request.defines,
