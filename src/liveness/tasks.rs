@@ -1,5 +1,6 @@
 //! Proof tasks and the default exact CNF decomposition over GF/FG atoms.
-//! Decomposition is a planning rule; local checkers consume compiled acceptance.
+//! Decomposition is a planning rule, not a proof. Consumers must separately
+//! justify the compiled acceptance condition; this module selects no checker.
 use super::acceptance::RabinTerm;
 use super::normalize::{Formula, NormalizedProperty, Predicate};
 use crate::solver::{Error, Result};
@@ -68,10 +69,10 @@ impl Plan {
                 .subtasks
                 .iter()
                 .find(|task| task.id == id)
-                .ok_or_else(|| Error(format!("unknown vig_subtask: {id}"))),
+                .ok_or_else(|| Error(format!("unknown plan branch: {id}"))),
             None if self.subtasks.len() == 1 => Ok(&self.subtasks[0]),
             None => Err(Error(
-                "conjunctive target requires vig_subtask; consult tasks.md".into(),
+                "multiple plan branches require an explicit selection".into(),
             )),
         }
     }

@@ -6,6 +6,7 @@
 //! Rust equality compares representations and symbol identities; it does not
 //! implement SystemVerilog equality or discharge a solver equality constraint.
 
+pub(crate) mod auxiliary;
 pub mod formula;
 mod initialization;
 pub mod logic;
@@ -29,5 +30,3 @@ impl std::fmt::Display for SymbolicError {
 impl std::error::Error for SymbolicError {}
 
 type Result<T> = std::result::Result<T, SymbolicError>;
-
-pub(crate) mod auxiliary;

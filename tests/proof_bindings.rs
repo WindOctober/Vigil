@@ -216,3 +216,30 @@ fn proof_declarations_reject_writes_shadowing_and_invalid_node_bindings() {
         assert!(load(&proof(extra)).is_err(), "{extra}");
     }
 }
+
+#[test]
+fn unimplemented_certificate_extensions_are_rejected_not_ignored() {
+    for attribute in ["vig_subtask", "vig_witness"] {
+        let source =
+            proof("").replace("module Proof;", &format!("(* {attribute} *) module Proof;"));
+        let error = load(&source).unwrap_err();
+        assert!(error.contains("unsupported model attribute"), "{error}");
+    }
+    for attribute in [
+        "vig_event",
+        "vig_activate",
+        "vig_fairness",
+        "vig_obligation",
+        "vig_phase",
+        "vig_compare",
+        "vig_recurrent",
+        "vig_input",
+        "vig_signal",
+    ] {
+        let source = proof(&format!(
+            "(* {attribute} *) property Extra; 1'b1; endproperty"
+        ));
+        let error = load(&source).unwrap_err();
+        assert!(error.contains("unsupported model attribute"), "{error}");
+    }
+}

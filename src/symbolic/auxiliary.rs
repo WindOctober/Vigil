@@ -1,4 +1,4 @@
-//! Shared assembly of host-derived proof state. This is not a certificate API:
+//! Shared assembly of derived symbolic state. This is not a certificate API:
 //! the caller must justify each definition and any temporal acceptance condition.
 use std::collections::HashMap;
 

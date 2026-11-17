@@ -5,7 +5,7 @@ use crate::solver::{Error, Result};
 use crate::symbolic::formula::{BoolTerm, Formula};
 use crate::symbolic::logic::Logic;
 
-pub(crate) struct RankOrder {
+pub struct RankOrder {
     pub known_before: BoolTerm,
     pub known_after: BoolTerm,
     pub nonincreasing: BoolTerm,

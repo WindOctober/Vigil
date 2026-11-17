@@ -1,13 +1,16 @@
 //! Coverage checking with source-aware initialization.
 mod coverage;
+pub(crate) mod observers;
 pub mod outcome;
-pub(crate) mod rank;
+pub mod rank;
 pub mod region;
 pub mod step;
 pub mod task;
 pub use coverage::{
     Check, CoverageReport, Frame, Obligation, SignalValue, Verdict, verify_coverage,
+    verify_coverage_in_domain,
 };
+pub use observers::ProofValue;
 
 use crate::abstraction::Graph;
 use crate::initialization::InitialState;

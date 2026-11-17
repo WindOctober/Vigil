@@ -51,6 +51,7 @@ pub struct Check {
     pub answer: Answer,
     /// SAT witness; a coverage witness is local, not necessarily reachable.
     pub witness: Vec<SignalValue>,
+    pub proof_witness: Vec<super::ProofValue>,
 }
 
 #[derive(Clone, Debug)]
@@ -91,11 +92,13 @@ pub fn verify_coverage(
     initial: BoolTerm,
     solver: &Portfolio,
 ) -> Result<CoverageReport> {
-    if !system.observations_bound {
-        return Err(Error(
-            "proof observations require the liveness monitor binding".into(),
-        ));
-    }
+    let environment =
+        crate::environment::step_constraints(design, graph.contract(), system).map_err(Error)?;
+    let (domain, _) = system.clock_constraints();
+    verify_coverage_in_domain(design, graph, system, initial, domain, environment, solver)
+}
+
+pub(crate) fn validate_transitions(graph: &Graph, system: &TransitionSystem) -> Result<()> {
     for edge in graph.edges() {
         if let TransitionSelection::Only(ids) = &edge.transitions {
             for id in ids {
@@ -108,10 +111,26 @@ pub fn verify_coverage(
             }
         }
     }
-    let contract = graph.contract();
-    let environment =
-        crate::environment::step_constraints(design, contract, system).map_err(Error)?;
-    let (clock_domain, _) = system.clock_constraints();
+    Ok(())
+}
+
+/// Check coverage in a caller-supplied model and domain. The initial relation,
+/// clock domain, environment, and observation bindings are trusted inputs:
+/// this component proves coverage relative to them, not their correspondence
+/// to a source property. Untrusted certificates cannot supply these predicates.
+pub fn verify_coverage_in_domain(
+    design: &Design,
+    graph: &Graph,
+    system: &mut TransitionSystem,
+    initial: BoolTerm,
+    clock_domain: BoolTerm,
+    environment: BoolTerm,
+    solver: &Portfolio,
+) -> Result<CoverageReport> {
+    if !system.observations_bound {
+        return Err(Error("proof observations require a trusted binding".into()));
+    }
+    validate_transitions(graph, system)?;
     let f = &mut system.formula;
     let pre = truths(f, &system.pre_expressions);
     let post = truths(f, &system.post_expressions);
@@ -191,10 +210,12 @@ pub fn verify_coverage(
     for (obligation, transition, name, assertions) in tasks {
         let observe_post = matches!(obligation, Obligation::SuccessorCoverage(_));
         let observations = observations(design, system, observe_post);
-        let terms: Vec<_> = observations
+        let mut terms: Vec<_> = observations
             .iter()
             .flat_map(|(_, _, _, value)| [value.payload(), value.special()])
             .collect();
+        let rtl_terms = terms.len();
+        terms.extend(super::observers::terms(system, observe_post));
         let query = Query::new(&assertions, &terms)?;
         let answer = solver.check(&query)?;
         let mut witness = Vec::new();
@@ -223,7 +244,13 @@ pub fn verify_coverage(
                 });
             }
         }
+        let proof_witness = if answer.status == Status::Sat {
+            super::observers::decode(design, system, observe_post, &answer.model[rtl_terms..])?
+        } else {
+            Vec::new()
+        };
         checks.push(Check {
+            proof_witness,
             obligation,
             transition,
             name,
