@@ -1,5 +1,6 @@
 //! Coverage checking with source-aware initialization.
 mod coverage;
+pub(crate) mod rank;
 pub mod region;
 pub mod step;
 pub use coverage::{

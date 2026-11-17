@@ -24,6 +24,53 @@ fn check(assertions: &[BoolTerm], observations: &[Term], expected: &[String]) {
 }
 
 #[test]
+fn rank_order_requires_known_values_and_activated_unsigned_descent() {
+    use crate::verification::rank::RankOrder;
+    let mut f = Formula::default();
+    let mut assertions = Vec::new();
+    let mut observations = Vec::new();
+    let mut expected = Vec::new();
+    // Include equality, increases, zero underflow, the unsigned high bit, and
+    // X/Z on either side. The activation input remains a symbolic Boolean.
+    let values = [
+        f.logic_known(8, 0, false),
+        f.logic_known(8, 1, false),
+        f.logic_known(8, 128, false),
+        f.logic_known(8, 255, false),
+        f.logic_x(8, false),
+        f.logic_z(8, false),
+    ];
+    for (i, before_value) in values.iter().enumerate() {
+        for (j, after_value) in values.iter().enumerate() {
+            let before = f.logic_input(&format!("rank_before_{i}_{j}"), 8, false, true);
+            let after = f.logic_input(&format!("rank_after_{i}_{j}"), 8, false, true);
+            assertions.push(f.same_value(before.clone(), before_value.clone()));
+            assertions.push(f.same_value(after.clone(), after_value.clone()));
+            let order = RankOrder::new(&mut f, &before, &after).unwrap();
+            for strict in [false, true] {
+                let active = f.bool_input(format!("active_{i}_{j}_{strict}"));
+                let value = f.boolean(strict);
+                assertions.push(f.eq(active.clone(), value));
+                observations.push(order.holds(&mut f, active).into());
+                expected.push((i < 4 && j < 4 && if strict { j < i } else { j <= i }).to_string());
+            }
+        }
+    }
+    check(&assertions, &observations, &expected);
+
+    let unsigned = f.logic_known(8, 1, false);
+    let signed = f.logic_known(8, 1, true);
+    let wider = f.logic_known(9, 1, false);
+    for (before, after) in [
+        (&signed, &unsigned),
+        (&unsigned, &signed),
+        (&unsigned, &wider),
+    ] {
+        assert!(RankOrder::new(&mut f, before, after).is_err());
+    }
+}
+
+#[test]
 fn typed_boolean_substitution_preserves_mixed_dag_semantics() {
     use std::collections::HashMap;
     let mut f = Formula::default();

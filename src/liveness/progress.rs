@@ -230,10 +230,8 @@ pub fn verify_progress(
         }
         let before = system.pre_expressions[&certificate.expression].clone();
         let after = system.post_expressions[&certificate.expression].clone();
-        if before.signed() || after.signed() {
-            return Err(Error("rank expressions must be unsigned".into()));
-        }
         let f = &mut system.formula;
+        let order = crate::verification::rank::RankOrder::new(f, &before, &after)?;
         let mut region = f.boolean(false);
         let mut region_after = f.boolean(false);
         for id in &certificate.region {
@@ -249,10 +247,12 @@ pub fn verify_progress(
         let internal = f.and(internal, region_after);
         let internal = f.and(internal, not_goal.clone());
         let internal = f.and(internal, not_goal_after.clone());
-        let known_before = f.is_known(before.clone());
-        let known_after = f.is_known(after.clone());
-        let decreases = f.bv_compare("bvult", after.payload(), before.payload());
-        let nonincreasing = f.bv_compare("bvule", after.payload(), before.payload());
+        let known_before = order.known_before.clone();
+        let known_after = order.known_after.clone();
+        let strict = f.boolean(true);
+        let decreases = order.holds(f, strict);
+        let relaxed = f.boolean(false);
+        let nonincreasing = order.holds(f, relaxed);
         // Any infinite bad abstract path eventually stays in one finite SCC.
         // Check ALL concrete internal steps, not just an agent-selected edge.
         // Exits and successful states are exempt; internal target ticks decrease
