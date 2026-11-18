@@ -19,7 +19,7 @@ impl Default for Config {
     fn default() -> Self {
         Self {
             executable: "codex".into(),
-            model: Some("gpt-6.1-sol".into()),
+            model: Some("gpt-6.2-sol".into()),
             profile: None,
             effort: "medium".into(),
             timeout: Duration::from_secs(900),

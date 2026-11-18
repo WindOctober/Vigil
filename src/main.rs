@@ -85,16 +85,28 @@ struct Cli {
     certificate: Option<PathBuf>,
 
     /// Display fixed AP bindings and original LTL; no RTL property is proved.
-    #[arg(long, requires = "case", conflicts_with_all = ["certificate", "verify_abstraction", "check_reduction"])]
+    #[arg(long, requires = "case", conflicts_with_all = ["certificate", "verify_abstraction", "check_reduction", "propose_reduction"])]
     describe_logic: bool,
 
     /// Check an agent's history definitions and GF/FG reduction, not RTL liveness.
     #[arg(long, value_name = "REDUCTION.json", requires = "case", conflicts_with_all = ["certificate", "verify_abstraction"])]
     check_reduction: Option<PathBuf>,
 
+    /// Ask Codex to propose and refine a checked logical reduction, not an RTL proof.
+    #[arg(long, requires = "case", conflicts_with_all = ["certificate", "verify_abstraction", "check_reduction"])]
+    propose_reduction: bool,
+
+    /// Generate a reduction, resume its agent for a graph, and check RTL liveness.
+    #[arg(long, requires="case", conflicts_with_all=["describe_logic","propose_reduction","verify_abstraction","check_reduction"])]
+    prove: bool,
+
     /// Replay a graph against the independently checked logical reduction.
     #[arg(long, value_name = "GRAPH.sva", requires = "check_reduction")]
     check_proof: Option<PathBuf>,
+
+    /// Maximum candidate checks during logical reduction search.
+    #[arg(long, default_value_t = 16, requires = "case", value_parser = clap::value_parser!(u32).range(1..))]
+    reduction_checks: u32,
 
     /// Select one of the case's configured targets for logical reduction.
     #[arg(long, requires = "case")]
@@ -317,7 +329,7 @@ fn run_case(cli: &Cli) -> Result<ExitCode, String> {
     let case = vigil::case::Case::read(cli.case.as_ref().unwrap())?;
     let design = vigil::frontend::lower(&case.request).map_err(|e| e.to_string())?;
     let targets = case.targets.select(&design.design)?;
-    if cli.describe_logic || cli.check_reduction.is_some() {
+    if cli.describe_logic || cli.check_reduction.is_some() || cli.propose_reduction || cli.prove {
         return run_logic(cli, &case, &design, targets);
     }
     if cli.logic_target.is_some() {
@@ -384,12 +396,12 @@ fn run_logic(
         }
         let source = SourceContract::read(&design.design, matches[0].id)?;
         let mut report = source.describe(&design.design, &design.source_files);
-        if cli.check_proof.is_some() {
+        if cli.prove || cli.check_proof.is_some() {
             report["component"] = "rtl_liveness".into();
             report["semantics"] =
                 "fixed RTL, startup, environment and infinite target-clock sampling".into();
         }
-        if let Some(path) = &cli.check_reduction {
+        if cli.check_reduction.is_some() || cli.propose_reduction || cli.prove {
             let timeout = std::time::Duration::from_millis(cli.solver_timeout_ms);
             let rtl_solver = || {
                 let mut config =
@@ -405,23 +417,81 @@ fn run_logic(
                     .unwrap_or_else(|| "ltlfilt".into()),
                 timeout,
             };
-            let proposal: reduction::Proposal =
-                serde_json::from_str(&vigil::workspace::read_candidate(path)?)
-                    .map_err(|e| format!("invalid reduction certificate: {e}"))?;
-            let checked = reduction::check(&source.contract, &proposal, &spot)?;
-            report["check"] = checked.describe();
-            if let Some(graph) = &cli.check_proof {
-                let result = case.task(name.clone())?.check_liveness(
-                    &vigil::workspace::read_candidate(graph)?,
-                    &checked,
-                    &rtl_solver()?,
+            if let Some(path) = &cli.check_reduction {
+                let proposal: reduction::Proposal =
+                    serde_json::from_str(&vigil::workspace::read_candidate(path)?)
+                        .map_err(|e| format!("invalid reduction certificate: {e}"))?;
+                let checked = reduction::check(&source.contract, &proposal, &spot)?;
+                report["check"] = checked.describe();
+                if let Some(graph) = &cli.check_proof {
+                    let result = case.task(name.clone())?.check_liveness(
+                        &vigil::workspace::read_candidate(graph)?,
+                        &checked,
+                        &rtl_solver()?,
+                    )?;
+                    report["property_proved"] = result.property_proved.into();
+                    report["rtl"] = serde_json::json!(result);
+                    if !result.property_proved {
+                        println!("{report:#}");
+                        return Ok(ExitCode::from(2));
+                    }
+                }
+            } else {
+                std::fs::create_dir_all(&cli.output_dir).map_err(|e| e.to_string())?;
+                // Keep each run, including rejected candidates and solver feedback.
+                let root = tempfile::Builder::new()
+                    .prefix("logic-")
+                    .tempdir_in(&cli.output_dir)
+                    .map_err(|e| e.to_string())?
+                    .keep();
+                let config = vigil::llm::Config::from_env().map_err(|e| e.to_string())?;
+                let run = vigil::logic::agent::run(
+                    &source.contract,
+                    &report,
+                    &config,
+                    &spot,
+                    &root.join("run"),
+                    cli.reduction_checks as usize,
                 )?;
-                report["property_proved"] = result.property_proved.into();
-                report["rtl"] = serde_json::json!(result);
-                if !result.property_proved {
-                    println!("{report:#}");
+                let mut accepted = run.accepted;
+                report["run"] = serde_json::to_value(&run).map_err(|e| e.to_string())?;
+                if cli.prove && accepted {
+                    let path = run
+                        .certificate
+                        .as_ref()
+                        .ok_or("missing accepted reduction")?;
+                    let proposal = serde_json::from_str(&vigil::workspace::read_candidate(path)?)
+                        .map_err(|e| e.to_string())?;
+                    let checked = reduction::check(&source.contract, &proposal, &spot)?;
+                    let thread = run
+                        .thread_id
+                        .as_deref()
+                        .ok_or("no persistent reduction session")?;
+                    report["check"] = checked.describe();
+                    let graph = vigil::logic::agent::graph(
+                        &case.task(name.clone())?,
+                        &checked,
+                        thread,
+                        &config,
+                        &rtl_solver()?,
+                        &root,
+                        cli.reduction_checks as usize,
+                    )?;
+                    accepted = graph.accepted;
+                    if let Some(path) = graph.certificate.as_ref() {
+                        std::fs::copy(path, root.join("proof.sva")).map_err(|e| e.to_string())?;
+                    }
+                    report["property_proved"] = accepted.into();
+                    report["graph_run"] = serde_json::json!(graph);
+                }
+                println!(
+                    "{}",
+                    serde_json::to_string_pretty(&report).map_err(|e| e.to_string())?
+                );
+                if !accepted {
                     return Ok(ExitCode::from(2));
                 }
+                continue;
             }
         }
         println!(

@@ -7,12 +7,49 @@ use std::path::Path;
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
+#[derive(Clone, Copy)]
+pub enum Turn<'a> {
+    Ephemeral,
+    Start,
+    Resume(&'a str),
+}
+
+pub(crate) fn thread_id(log: &Path) -> Option<String> {
+    std::fs::read_to_string(log).ok()?.lines().find_map(|line| {
+        let event: serde_json::Value = serde_json::from_str(line).ok()?;
+        let id = event["thread_id"].as_str()?;
+        (event["type"] == "thread.started" && valid_id(id)).then(|| id.to_owned())
+    })
+}
+
+fn valid_id(id: &str) -> bool {
+    id.len() == 36
+        && id.bytes().enumerate().all(|(i, c)| {
+            if matches!(i, 8 | 13 | 18 | 23) {
+                c == b'-'
+            } else {
+                c.is_ascii_hexdigit()
+            }
+        })
+}
+
 pub fn run(
     config: &Config,
     workspace: &Path,
     prompt: &str,
     logs: &Path,
     service: &mut impl FnMut() -> std::result::Result<(), String>,
+) -> Result<()> {
+    run_turn(config, workspace, prompt, logs, service, Turn::Ephemeral)
+}
+
+pub(crate) fn run_turn(
+    config: &Config,
+    workspace: &Path,
+    prompt: &str,
+    logs: &Path,
+    service: &mut impl FnMut() -> std::result::Result<(), String>,
+    turn: Turn<'_>,
 ) -> Result<()> {
     if prompt.len() > config.max_request_bytes {
         return Err(limit());
@@ -26,7 +63,6 @@ pub fn run(
     command
         .args([
             "exec",
-            "--ephemeral",
             "--skip-git-repo-check",
             "--sandbox",
             "workspace-write",
@@ -64,6 +100,21 @@ pub fn run(
     }
     if let Some(profile) = &config.profile {
         command.arg("--profile").arg(profile);
+    }
+    match turn {
+        Turn::Ephemeral => {
+            command.arg("--ephemeral");
+        }
+        Turn::Start => (),
+        Turn::Resume(id) if valid_id(id) => {
+            command.args(["resume", id]);
+        }
+        Turn::Resume(_) => {
+            return Err(Error::new(
+                ErrorKind::Configuration,
+                "invalid resume thread ID",
+            ));
+        }
     }
     command.arg("-");
     let mut child = RunningChild(Some(command.spawn().map_err(|error| {

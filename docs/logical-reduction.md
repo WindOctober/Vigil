@@ -43,8 +43,22 @@ cargo run -- --case benchmark/Liveness/cases/LIV-000053/case.json --describe-log
 cargo run -- --case benchmark/Liveness/cases/LIV-000053/case.json \
   --check-reduction examples/reductions/delay.json
 cargo run -- --case benchmark/Liveness/cases/LIV-000053/case.json \
+  --propose-reduction --output-dir ../var/reductions
+cargo run -- --case benchmark/Liveness/cases/LIV-000053/case.json \
+  --prove --output-dir ../var/proofs
+cargo run -- --case benchmark/Liveness/cases/LIV-000053/case.json \
   --check-reduction examples/reductions/delay.json --check-proof tests/fixtures/reduced/delay.sva
 ```
+
+Codex uses its local configuration. Candidates and feedback remain in the run
+directory; the host rechecks the final candidate. Use `--logic-target NAME`
+when a case selects several assertions.
+
+`--prove` resumes the reduction's Codex thread with the checked histories and
+joint environment-to-target clauses. The graph can read a history through a
+one-bit `vig_observe="history", vig_of="name"` declaration. Replay the saved
+`run/accepted.txt` and `proof.sva` with `--check-reduction` and `--check-proof`;
+no agent is used during replay.
 
 After initial and successor coverage, the checker excludes the negation of each
 clause in every reachable cyclic SCC. On a bad suffix, all FG restrictions

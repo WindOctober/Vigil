@@ -300,3 +300,64 @@ fn pure_eventuality_and_safety_use_checked_history_not_specialized_dispatch() {
         reduction::check(&original, &proposal, &spot()).unwrap();
     }
 }
+
+#[test]
+fn same_session_handoff_rechecks_both_candidates_against_the_fixed_task() {
+    use std::os::unix::fs::PermissionsExt;
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+    let dir = tempfile::tempdir().unwrap();
+    let mock = dir.path().join("codex");
+    let candidate = std::fs::read_to_string(root.join("examples/reductions/delay.json")).unwrap();
+    std::fs::write(
+        &mock,
+        format!(
+            r#"#!/bin/sh
+set -eu
+prompt=$(cat)
+id=00000000-0000-0000-0000-000000000001
+case " $* " in
+  *" resume $id "*)
+    case "$PWD:$prompt" in
+      */run/proof:*"Host feedback:"*) printf '%s' '{candidate}' > candidate.txt ;;
+      */graph/proof:*"Host feedback:"*) cp '{}/tests/fixtures/reduced/delay.sva' candidate.txt ;;
+      */graph/proof:*) printf 'invalid graph' > candidate.txt ;;
+      *) exit 1 ;;
+    esac ;;
+  *" resume "*) exit 1 ;;
+  *) printf 'invalid reduction' > candidate.txt ;;
+esac
+printf '{{"type":"thread.started","thread_id":"%s"}}\n' "$id"
+"#,
+            root.display()
+        ),
+    )
+    .unwrap();
+    std::fs::set_permissions(&mock, std::fs::Permissions::from_mode(0o700)).unwrap();
+    let result = std::process::Command::new(env!("CARGO_BIN_EXE_vigil"))
+        .args([
+            "--case",
+            "benchmark/Liveness/cases/LIV-000053/case.json",
+            "--prove",
+            "--output-dir",
+        ])
+        .arg(dir.path().join("runs"))
+        .env("VIGIL_CODEX_BIN", mock)
+        .current_dir(root)
+        .output()
+        .unwrap();
+    assert!(
+        result.status.success(),
+        "{}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    let report: serde_json::Value = serde_json::from_slice(&result.stdout).unwrap();
+    assert_eq!(report["run"]["accepted"], true);
+    assert_eq!(
+        report["run"]["final_check"]["feedback"]["property_proved"],
+        false
+    );
+    let saved = report["run"]["certificate"].as_str().unwrap();
+    assert_eq!(std::fs::read_to_string(saved).unwrap(), candidate);
+    assert_eq!(report["run"]["thread_id"], report["graph_run"]["thread_id"]);
+    assert_eq!(report["property_proved"], true);
+}

@@ -69,6 +69,7 @@ pub struct CheckResult {
 #[derive(serde::Serialize)]
 pub struct RunReport {
     pub accepted: bool,
+    pub thread_id: Option<String>,
     pub certificate: Option<PathBuf>,
     pub final_check: CheckResult,
     pub agent_error: Option<String>,
@@ -82,6 +83,26 @@ pub fn run(
     executable: &Path,
     directory: &Path,
     max_checks: usize,
+) -> Result<RunReport, String> {
+    run_turn(
+        instructions,
+        config,
+        check,
+        executable,
+        directory,
+        max_checks,
+        super::codex::Turn::Ephemeral,
+    )
+}
+
+pub fn run_turn(
+    instructions: &str,
+    config: &Config,
+    check: &mut dyn FnMut(&str) -> CheckResult,
+    executable: &Path,
+    directory: &Path,
+    max_checks: usize,
+    turn: super::codex::Turn<'_>,
 ) -> Result<RunReport, String> {
     if max_checks == 0 {
         return Err("check budget must be positive".into());
@@ -114,7 +135,9 @@ pub fn run(
     let mut check_log = std::fs::File::create(&checks_path).map_err(|e| e.to_string())?;
     let mut check_count = 0;
     let mut seen = HashSet::new();
-    let mut service = || -> Result<(), String> {
+    let mut service = |check: &mut dyn FnMut(&str) -> CheckResult,
+                       used: &mut usize|
+     -> Result<(), String> {
         let metadata = mailbox.symlink_metadata().map_err(|e| e.to_string())?;
         if !metadata.is_dir() {
             return Err("checker mailbox was replaced".into());
@@ -140,6 +163,7 @@ pub fn run(
             if !seen.insert(id.to_owned()) {
                 continue;
             }
+            let check_count = *used;
             let mut response = if check_count >= max_checks {
                 json!({"accepted":false, "feedback":{"error":"check budget exhausted"}})
             } else {
@@ -159,24 +183,72 @@ pub fn run(
             if check_count < max_checks {
                 serde_json::to_writer(&mut check_log, &response).map_err(|e| e.to_string())?;
                 check_log.write_all(b"\n").map_err(|e| e.to_string())?;
-                check_count += 1;
+                *used += 1;
             }
             let bytes = serde_json::to_vec_pretty(&response).unwrap();
             atomic_write(&host_mailbox.join(format!("response-{id}.json")), &bytes)?;
         }
         Ok(())
     };
-    let agent = super::codex::run(config, &workspace, &prompt, &directory, &mut service);
-    // Diagnostic messages (even forged ones) never authorize final bytes.
-    let final_source = read_candidate(&workspace.join("candidate.txt"));
-    let final_check = match &final_source {
-        Ok(source) => check(source),
-        Err(error) => CheckResult {
-            accepted: false,
-            feedback: json!({"error":error}),
-        },
+    use super::codex::Turn;
+    let mut logs = directory.clone();
+    let mut message = prompt;
+    let mut expected = match turn {
+        Turn::Resume(id) => Some(id.to_owned()),
+        _ => None,
     };
-    let accepted = final_check.accepted;
+    let started = Instant::now();
+    let mut attempts = 0;
+    let (agent, thread_id, final_source, final_check, accepted) = loop {
+        attempts += 1;
+        let mut limits = config.clone();
+        limits.timeout = config.timeout.saturating_sub(started.elapsed());
+        let agent = super::codex::run_turn(
+            &limits,
+            &workspace,
+            &message,
+            &logs,
+            &mut || service(check, &mut check_count),
+            expected.as_deref().map_or(turn, Turn::Resume),
+        );
+        let id = super::codex::thread_id(&logs.join("agent.jsonl"));
+        let session_ok = match turn {
+            Turn::Ephemeral => true,
+            _ => {
+                agent.is_ok()
+                    && id.is_some()
+                    && expected.as_ref().is_none_or(|e| Some(e) == id.as_ref())
+            }
+        };
+        let source = read_candidate(&workspace.join("candidate.txt"));
+        let result = match &source {
+            Ok(source) => check(source),
+            Err(error) => CheckResult {
+                accepted: false,
+                feedback: json!({"error":error}),
+            },
+        };
+        let accepted = result.accepted && session_ok;
+        // A final rejection also spends budget if the agent never used its mailbox.
+        check_count = check_count.saturating_add(1);
+        if accepted
+            || !session_ok
+            || matches!(turn, Turn::Ephemeral)
+            || check_count >= max_checks
+            || started.elapsed() >= config.timeout
+        {
+            break (agent, id, source, result, accepted);
+        }
+        expected = id;
+        logs = directory.join(format!("retry-{attempts:02}"));
+        std::fs::create_dir(&logs).map_err(|e| e.to_string())?;
+        message = format!(
+            "The host rejected the final candidate. Continue this same stage and edit candidate.txt in the current workspace. Do not change the goal, premises or RTL. Use the checker before finishing. Remaining check budget: {}.\nChecker command: {check_command}\nHost feedback:\n{}",
+            max_checks - check_count,
+            result.feedback
+        );
+        std::fs::write(logs.join("prompt.md"), &message).map_err(|e| e.to_string())?;
+    };
     let certificate: Option<PathBuf> = if accepted {
         let path = directory.join("accepted.txt");
         atomic_write(&path, final_source.as_ref().unwrap().as_bytes())?;
@@ -186,6 +258,7 @@ pub fn run(
     };
     let report = RunReport {
         accepted,
+        thread_id,
         certificate,
         final_check,
         agent_error: agent.err().map(|e| e.to_string()),
