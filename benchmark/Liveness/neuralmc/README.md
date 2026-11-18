@@ -19,8 +19,8 @@ properties are external LTL strings in the experiment drivers and generated
 SMV files.
 
 Each case under `../cases/LIV-*/` contains a self-contained `design.sv`: the
-original RTL with its assertion inserted into the DUT module. `case.json` holds
-only the suite, top, local input files, and selected assertion labels. There are
+original RTL with its assertion inserted into the DUT module. `case.json` specifies
+the design inputs, target, clock, and initialization policy. There are
 no shared property templates or bind files. Upstream snapshots remain unchanged;
 source and property provenance is recorded beside the assertion.
 
@@ -29,11 +29,9 @@ LTL-to-SVA translations, now inline with explicit sampling clocks. Their comment
 also record the upstream `SVSpec` (including `None` for I2C). These translations
 must not be presented as equivalent to all upstream backend configurations:
 several upstream SVA strings differ from the LTL formulas or are not valid Slang
-inputs. No reset or initializer is added to the RTL. The twelve PWM cases and
-the DELAY cases LIV-000052 and LIV-000053
-explicitly select `"initialization": { "kind": "symbolic" }` for arbitrary known
-initial storage, rather than simulation-default X values. Explicit source
-initialization remains authoritative. Case clocks specify the running schedule.
+inputs. All cases use `"initialization": { "kind": "symbolic" }` to match
+the upstream Boolean model: each uninitialized storage bit may start at either
+0 or 1. Explicit RTL initializers are preserved; no startup reset is imposed.
 
 Generated SMV/AIG artifacts and bundled solver binaries are not benchmark
 inputs and are not retained. The source lock identifies the upstream revision

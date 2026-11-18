@@ -1,5 +1,6 @@
 {
   "suite": "neuralmc",
+  "initialization": { "kind": "symbolic" },
   "clocks": ["clk"],
   "top": "SEVEN",
   "files": [
