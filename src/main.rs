@@ -84,6 +84,26 @@ struct Cli {
     #[arg(long, requires_all = ["case", "verify_abstraction"])]
     certificate: Option<PathBuf>,
 
+    /// Display fixed AP bindings and original LTL; no RTL property is proved.
+    #[arg(long, requires = "case", conflicts_with_all = ["certificate", "verify_abstraction", "check_reduction"])]
+    describe_logic: bool,
+
+    /// Check an agent's history definitions and GF/FG reduction, not RTL liveness.
+    #[arg(long, value_name = "REDUCTION.json", requires = "case", conflicts_with_all = ["certificate", "verify_abstraction"])]
+    check_reduction: Option<PathBuf>,
+
+    /// Replay a graph against the independently checked logical reduction.
+    #[arg(long, value_name = "GRAPH.sva", requires = "check_reduction")]
+    check_proof: Option<PathBuf>,
+
+    /// Select one of the case's configured targets for logical reduction.
+    #[arg(long, requires = "case")]
+    logic_target: Option<String>,
+
+    /// Spot ltlfilt executable; defaults to VIGIL_SPOT_BIN, then ltlfilt on PATH.
+    #[arg(long, requires = "case")]
+    spot: Option<PathBuf>,
+
     /// Wall-clock limit for a portfolio query, including formula construction in workers.
     #[arg(long, default_value_t = 30_000, value_parser = clap::value_parser!(u64).range(1..))]
     solver_timeout_ms: u64,
@@ -297,6 +317,12 @@ fn run_case(cli: &Cli) -> Result<ExitCode, String> {
     let case = vigil::case::Case::read(cli.case.as_ref().unwrap())?;
     let design = vigil::frontend::lower(&case.request).map_err(|e| e.to_string())?;
     let targets = case.targets.select(&design.design)?;
+    if cli.describe_logic || cli.check_reduction.is_some() {
+        return run_logic(cli, &case, &design, targets);
+    }
+    if cli.logic_target.is_some() {
+        return Err("--logic-target requires a logical reduction operation".into());
+    }
     if let Some(path) = &cli.certificate {
         if targets.len() != 1 {
             return Err("--certificate requires exactly one selected target".into());
@@ -327,6 +353,82 @@ fn run_case(cli: &Cli) -> Result<ExitCode, String> {
         vigil::workspace::write_context(&task, &cli.output_dir.join(&target))?;
     }
     println!("Prepared fixed verification context; no property proof was performed.");
+    Ok(ExitCode::SUCCESS)
+}
+
+fn run_logic(
+    cli: &Cli,
+    case: &vigil::case::Case,
+    design: &vigil::frontend::LoweredDesign,
+    mut targets: Vec<String>,
+) -> Result<ExitCode, String> {
+    use vigil::logic::{reduction, source::SourceContract, spot::Spot};
+    if let Some(target) = &cli.logic_target {
+        if !targets.contains(target) {
+            return Err("logical target is not selected by the fixed case configuration".into());
+        }
+        targets.retain(|name| name == target);
+    }
+    if cli.check_reduction.is_some() && targets.len() != 1 {
+        return Err("--check-reduction requires one target; use --logic-target".into());
+    }
+    for name in targets {
+        let matches: Vec<_> = design
+            .design
+            .properties()
+            .iter()
+            .filter(|p| p.name == name && p.kind == vigil::vir::PropertyKind::Assert)
+            .collect();
+        if matches.len() != 1 {
+            return Err(format!("ambiguous or missing target {name}"));
+        }
+        let source = SourceContract::read(&design.design, matches[0].id)?;
+        let mut report = source.describe(&design.design, &design.source_files);
+        if cli.check_proof.is_some() {
+            report["component"] = "rtl_liveness".into();
+            report["semantics"] =
+                "fixed RTL, startup, environment and infinite target-clock sampling".into();
+        }
+        if let Some(path) = &cli.check_reduction {
+            let timeout = std::time::Duration::from_millis(cli.solver_timeout_ms);
+            let rtl_solver = || {
+                let mut config =
+                    vigil::solver::Config::new(std::env::current_exe().map_err(|e| e.to_string())?);
+                config.timeout = timeout;
+                vigil::solver::Portfolio::new(config).map_err(|e| e.to_string())
+            };
+            let spot = Spot {
+                executable: cli
+                    .spot
+                    .clone()
+                    .or_else(|| std::env::var_os("VIGIL_SPOT_BIN").map(PathBuf::from))
+                    .unwrap_or_else(|| "ltlfilt".into()),
+                timeout,
+            };
+            let proposal: reduction::Proposal =
+                serde_json::from_str(&vigil::workspace::read_candidate(path)?)
+                    .map_err(|e| format!("invalid reduction certificate: {e}"))?;
+            let checked = reduction::check(&source.contract, &proposal, &spot)?;
+            report["check"] = checked.describe();
+            if let Some(graph) = &cli.check_proof {
+                let result = case.task(name.clone())?.check_liveness(
+                    &vigil::workspace::read_candidate(graph)?,
+                    &checked,
+                    &rtl_solver()?,
+                )?;
+                report["property_proved"] = result.property_proved.into();
+                report["rtl"] = serde_json::json!(result);
+                if !result.property_proved {
+                    println!("{report:#}");
+                    return Ok(ExitCode::from(2));
+                }
+            }
+        }
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&report).map_err(|e| e.to_string())?
+        );
+    }
     Ok(ExitCode::SUCCESS)
 }
 

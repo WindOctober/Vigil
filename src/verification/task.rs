@@ -212,6 +212,23 @@ impl Task {
     pub fn target(&self) -> &str {
         &self.target
     }
+
+    pub fn check_liveness(
+        &self,
+        source: &str,
+        reduction: &crate::logic::reduction::CheckedReduction,
+        solver: &Portfolio,
+    ) -> Result<super::liveness::Report, String> {
+        let (loaded, initial) = self.lower_bound(source)?;
+        super::liveness::verify(
+            &loaded,
+            initial,
+            &self.clocks,
+            self.options,
+            reduction,
+            solver,
+        )
+    }
 }
 
 /// Read-only setup for presentation adapters; no planning or filesystem effects.

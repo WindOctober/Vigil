@@ -1,5 +1,6 @@
 //! Fixed verification tasks, coverage checks, and shared proof machinery.
 mod coverage;
+pub mod liveness;
 pub mod rank;
 pub mod region;
 pub mod scc;

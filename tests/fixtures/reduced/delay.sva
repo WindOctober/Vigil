@@ -1,0 +1,12 @@
+(* vig_scope="DELAY", vig_target="liveness_a" *)
+module DelayProof;
+    (* vig_observe="history", vig_of="previous_sig" *) bit previous;
+    (* vig_node, vig_initial *)
+    property Running; !$isunknown(cnt); endproperty
+    (* vig_edge, vig_from="Running", vig_to="Running" *)
+    property Step; 1'b1; endproperty
+    (* vig_rank, vig_region="Running" *)
+    property Distance;
+        previous && !sig ? 32'd0 : (sig ? 32'd1 : N + 32'd1 - cnt);
+    endproperty
+endmodule

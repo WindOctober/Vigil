@@ -1,0 +1,11 @@
+(* vig_scope="PWM_TOP", vig_target="liveness_a" *)
+module PWMProof;
+    (* vig_node, vig_initial *)
+    property Running; !$isunknown(cnt_R); endproperty
+    (* vig_edge, vig_from="Running", vig_to="Running" *)
+    property Step; 1'b1; endproperty
+    (* vig_rank, vig_region="Running" *)
+    property Distance;
+        (pulse_red === 1'b0) ? 20'd0 : 20'd524288 - {1'b0, cnt_R};
+    endproperty
+endmodule

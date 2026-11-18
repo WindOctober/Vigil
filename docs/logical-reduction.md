@@ -29,3 +29,27 @@ Only successful checks create a `CheckedReduction`. Its monitor updates at
 the bound sampling event and holds otherwise. GF/FG clauses feed subsequent
 abstraction and ranking checks. `reduction_validated` is not `property_proved`;
 SAT indicates a logical mismatch, not a concrete RTL counterexample.
+
+## Usage
+
+Install [Spot](https://spot.lre.epita.fr/install.html) and set `VIGIL_SPOT_BIN`
+to the installed `ltlfilt` executable in the ignored `.env` (tested with
+2.16.3). The CLI also accepts `--spot /path/to/ltlfilt`. Spot and the SMT
+solvers are trusted dependencies; checking uses infinite-word semantics.
+
+```sh
+source .env
+cargo run -- --case benchmark/Liveness/cases/LIV-000053/case.json --describe-logic
+cargo run -- --case benchmark/Liveness/cases/LIV-000053/case.json \
+  --check-reduction examples/reductions/delay.json
+cargo run -- --case benchmark/Liveness/cases/LIV-000053/case.json \
+  --check-reduction examples/reductions/delay.json --check-proof tests/fixtures/reduced/delay.sva
+```
+
+After initial and successor coverage, the checker excludes the negation of each
+clause in every reachable cyclic SCC. On a bad suffix, all FG restrictions
+hold at every sample. An obligatory recurrent sampled event must either be
+impossible in the SCC or strictly decrease a known unsigned rank that never
+increases on its internal suffix steps. Without a justice literal, the event is
+the sample itself. This sufficient rule requires guaranteed infinite sampling
+(one advancing time base); failure to find a rank is not an RTL counterexample.
