@@ -241,6 +241,7 @@ impl DirectWrites<'_> {
         use super::LValue;
         match target {
             LValue::Signal(_) | LValue::Variable(_) => {}
+            LValue::PackedMember { value, .. } => self.lvalue_selectors(value),
             LValue::ElementSelect { value, index } => {
                 self.lvalue_selectors(value);
                 self.expression(*index);
@@ -305,7 +306,9 @@ impl DirectWrites<'_> {
                     }
                 }
             }
-            ExprKind::Unary { operand, .. } => self.expression(*operand),
+            ExprKind::Unary { operand, .. } | ExprKind::PackedMember { value: operand, .. } => {
+                self.expression(*operand)
+            }
             ExprKind::Binary { left, right, .. } => {
                 self.expression(*left);
                 self.expression(*right);
@@ -328,7 +331,9 @@ impl DirectWrites<'_> {
                 self.expression(selection.left);
                 self.expression(selection.right);
             }
-            ExprKind::Concat(values) | ExprKind::ArrayConstant(values) => {
+            ExprKind::Concat(values)
+            | ExprKind::PackedPattern(values)
+            | ExprKind::ArrayConstant(values) => {
                 for value in values {
                     self.expression(*value);
                 }

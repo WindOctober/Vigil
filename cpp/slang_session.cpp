@@ -288,7 +288,9 @@ rust::Vec<uint32_t> SlangSession::roots() {
       if (member.kind == SymbolKind::Package ||
           member.kind == SymbolKind::EnumValue ||
           (member.kind == SymbolKind::TypeAlias &&
-           member.as<TypeAliasType>().targetType.getType().isEnum())) {
+           (member.as<TypeAliasType>().targetType.getType().isEnum() ||
+            member.as<TypeAliasType>().targetType.getType().getCanonicalType().kind ==
+                SymbolKind::PackedStructType))) {
         roots.push_back(impl->symbols.add(&member));
         continue;
       }
@@ -313,7 +315,15 @@ AstType SlangSession::type_info(uint32_t id) {
   const auto &t = p.types.get(id).getCanonicalType();
   AstType r{};
   r.kind = tag(t.kind);
-  if (t.kind == SymbolKind::PackedArrayType) {
+  if (t.kind == SymbolKind::PackedStructType) {
+    for (auto &f : t.as<PackedStructType>().membersOfType<FieldSymbol>()) {
+      AstPackedField field{};
+      field.name = text(f.name);
+      field.offset = uint32_t(f.bitOffset); // bounded by the packed type's bit width
+      field.ty = p.types.add(&f.getType());
+      r.fields.push_back(std::move(field));
+    }
+  } else if (t.kind == SymbolKind::PackedArrayType) {
     auto &a = t.as<PackedArrayType>();
     r.element = p.types.add(&a.elementType);
     r.left = a.range.left;
@@ -607,6 +617,31 @@ AstExpr SlangSession::expression(uint32_t id) {
     auto &n = e.as<ElementSelectExpression>();
     r.a = expr(n.value());
     r.b = expr(n.selector());
+    break;
+  }
+  case ExpressionKind::MemberAccess: {
+    auto &n = e.as<MemberAccessExpression>();
+    if (n.value().type->getCanonicalType().kind != SymbolKind::PackedStructType ||
+        n.member.kind != SymbolKind::Field)
+      throw std::runtime_error("member access requires a packed struct field");
+    r.a = expr(n.value());
+    r.field_index = n.member.as<FieldSymbol>().fieldIndex;
+    break;
+  }
+  case ExpressionKind::SimpleAssignmentPattern:
+  case ExpressionKind::StructuredAssignmentPattern: {
+    if (e.type->getCanonicalType().kind != SymbolKind::PackedStructType ||
+        (e.kind == ExpressionKind::SimpleAssignmentPattern &&
+         e.as<SimpleAssignmentPatternExpression>().isLValue))
+      throw std::runtime_error("only packed struct rvalue assignment patterns are supported");
+    // Slang has expanded keys / defaults, ordered the elements by field, and
+    // inserted the assignment conversions. Its integral evaluator concatenates them.
+    r.kind = "PackedPattern";
+    auto elements = e.kind == ExpressionKind::SimpleAssignmentPattern
+                        ? e.as<SimpleAssignmentPatternExpression>().elements()
+                        : e.as<StructuredAssignmentPatternExpression>().elements();
+    for (auto *element : elements)
+      r.args.push_back(expr(*element));
     break;
   }
   case ExpressionKind::RangeSelect: {

@@ -46,7 +46,9 @@ impl Value {
     pub fn default_variable(ty: &VirType) -> Result<Self> {
         validate_type(ty)?;
         let kind = match ty {
-            VirType::Integral { .. } | VirType::PackedArray { .. } => {
+            VirType::Integral { .. }
+            | VirType::PackedStruct { .. }
+            | VirType::PackedArray { .. } => {
                 let (width, four_state) = integral_shape(ty)?;
                 let mut bits = BitVector::zero(
                     BitWidth::new(width).map_err(|e| SymbolicError(e.to_string()))?,
@@ -166,6 +168,9 @@ pub(super) fn integral_shape(ty: &VirType) -> Result<(u32, bool)> {
     match ty {
         VirType::Integral {
             width, four_state, ..
+        }
+        | VirType::PackedStruct {
+            width, four_state, ..
         } if width.get() != 0 => Ok((width.get(), *four_state)),
         VirType::PackedArray { element, range, .. } => {
             let (element_width, four_state) = integral_shape(element)?;
@@ -183,7 +188,7 @@ pub(super) fn integral_shape(ty: &VirType) -> Result<(u32, bool)> {
 
 fn validate_type(ty: &VirType) -> Result<()> {
     match ty {
-        VirType::Integral { .. } | VirType::PackedArray { .. } => {
+        VirType::Integral { .. } | VirType::PackedStruct { .. } | VirType::PackedArray { .. } => {
             integral_shape(ty)?;
             Ok(())
         }

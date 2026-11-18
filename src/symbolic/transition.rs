@@ -132,10 +132,17 @@ impl TransitionSystem {
     }
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 enum Driver {
-    Continuous(ExprId),
+    /// Disjoint, fully covering pieces in most-to-least significant order.
+    Continuous(std::sync::Arc<[ContinuousPiece]>),
     Combinational(ProcessId),
+}
+
+struct ContinuousPiece {
+    value: ExprId,
+    ty: VirType,
+    low: u32,
 }
 
 /// Symbolic process state, including deferred writes and path constraints.

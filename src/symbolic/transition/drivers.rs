@@ -74,12 +74,24 @@ impl Builder<'_> {
         match self
             .drivers
             .get(&id)
-            .copied()
+            .cloned()
             .ok_or_else(|| unsupported("missing signal driver"))?
         {
-            Driver::Continuous(expr) => {
-                let value =
-                    self.pure_expr(expr, &SymState::default(), ExecutionContext::Combinational)?;
+            Driver::Continuous(parts) => {
+                let mut packed = None;
+                for part in parts.iter() {
+                    let v = self.pure_expr(
+                        part.value,
+                        &SymState::default(),
+                        ExecutionContext::Combinational,
+                    )?;
+                    let v = self.formula.cast_logic(v, &part.ty)?;
+                    packed = Some(match packed {
+                        Some(high) => self.formula.logic_concat(high, v),
+                        None => v,
+                    });
+                }
+                let value = packed.ok_or_else(|| unsupported("empty continuous driver"))?;
                 let value = self.formula.cast_logic(value, &self.design.signal(id).ty)?;
                 self.comb.insert(id, value);
             }

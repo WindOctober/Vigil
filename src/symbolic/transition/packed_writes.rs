@@ -44,6 +44,8 @@ struct Piece {
     low: u32,
     source: u32,
     width: u32,
+    // A concatenation can target a two-state field in a four-state root.
+    four_state: bool,
     guard: BoolTerm,
 }
 
@@ -63,11 +65,13 @@ impl Builder<'_> {
     fn packed_element(&self, ty: &VirType) -> Result<VirType> {
         Ok(match ty {
             VirType::PackedArray { element, .. } => *element.clone(),
-            VirType::Integral { four_state, .. } => VirType::Integral {
-                width: BitWidth(1),
-                signed: false,
-                four_state: *four_state,
-            },
+            VirType::Integral { four_state, .. } | VirType::PackedStruct { four_state, .. } => {
+                VirType::Integral {
+                    width: BitWidth(1),
+                    signed: false,
+                    four_state: *four_state,
+                }
+            }
             _ => {
                 return Err(unsupported(
                     "partial writes require packed integral storage",
@@ -82,7 +86,8 @@ impl Builder<'_> {
         ty: VirType,
         windows: Vec<(i64, BoolTerm)>,
     ) -> Result<Place> {
-        let width = i64::from(shape(&ty)?.0);
+        let (bits, _, four_state) = shape(&ty)?;
+        let width = i64::from(bits);
         let mut pieces = Vec::new();
         for (low, guard) in windows {
             for part in &base.pieces {
@@ -94,6 +99,7 @@ impl Builder<'_> {
                         low: part.low + (start - i64::from(part.source)) as u32,
                         source: (start - low) as u32,
                         width: (end - start) as u32,
+                        four_state: four_state && part.four_state,
                         guard: self.formula.and(guard.clone(), part.guard.clone()),
                     });
                 }
@@ -164,6 +170,17 @@ impl Builder<'_> {
         match target {
             LValue::Signal(id) => self.root_place(StorageId::Signal(*id)),
             LValue::Variable(id) => self.root_place(StorageId::Variable(*id)),
+            LValue::PackedMember { value, field } => {
+                let base = self.place(value, state, context)?;
+                let member = base
+                    .ty
+                    .packed_field(*field)
+                    .ok_or_else(|| unsupported("invalid packed member lvalue"))?;
+                let offset = i64::from(member.offset);
+                let ty = member.ty.clone();
+                let guard = self.formula.boolean(true);
+                self.select_place(base, ty, vec![(offset, guard)])
+            }
             LValue::ElementSelect { value, index } => {
                 let base = self.place(value, state.as_deref_mut(), context)?;
                 let (range, stride) = self.packed_dimension(&base.ty)?;
@@ -299,7 +316,7 @@ impl Builder<'_> {
 
     fn root_place(&mut self, root: StorageId) -> Result<Place> {
         let ty = self.root_type(root).clone();
-        let (width, _, _) = shape(&ty)?;
+        let (width, _, four_state) = shape(&ty)?;
         Ok(Place {
             ty,
             pieces: vec![Piece {
@@ -307,6 +324,7 @@ impl Builder<'_> {
                 low: 0,
                 source: 0,
                 width,
+                four_state,
                 guard: self.formula.boolean(true),
             }],
         })
@@ -349,7 +367,7 @@ impl Builder<'_> {
         let value = self.formula.cast_logic(value, &place.ty)?;
         for piece in place.pieces {
             let ty = self.root_type(piece.root).clone();
-            let (width, signed, four_state) = shape(&ty)?;
+            let (width, signed, _) = shape(&ty)?;
             let selected = self.formula.logic_extract(
                 value.clone(),
                 piece.source + piece.width - 1,
@@ -358,7 +376,7 @@ impl Builder<'_> {
             let selected_ty = VirType::Integral {
                 width: BitWidth(piece.width),
                 signed: false,
-                four_state,
+                four_state: piece.four_state,
             };
             let selected = self.formula.cast_logic(selected, &selected_ty)?;
             let write = PackedWrite {
@@ -469,6 +487,14 @@ impl Builder<'_> {
             let value = self
                 .formula
                 .logic_extract(value, part.low + part.width - 1, part.low);
+            let value = self.formula.cast_logic(
+                value,
+                &VirType::Integral {
+                    width: BitWidth(part.width),
+                    signed: false,
+                    four_state: part.four_state,
+                },
+            )?;
             result = PackedWrite {
                 low: part.source,
                 value,
@@ -476,7 +502,7 @@ impl Builder<'_> {
             }
             .apply(&mut self.formula, result);
         }
-        Ok(result)
+        self.formula.cast_logic(result, &place.ty)
     }
 
     pub(super) fn assignment(

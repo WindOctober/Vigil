@@ -103,6 +103,10 @@ pub struct StreamingConcat<T> {
 pub enum LValue {
     Signal(SignalId),
     Variable(VariableId),
+    PackedMember {
+        value: Box<LValue>,
+        field: u32,
+    },
     ElementSelect {
         value: Box<LValue>,
         index: ExprId,
@@ -121,7 +125,9 @@ impl LValue {
         match self {
             Self::Signal(signal) => output.push(*signal),
             Self::Variable(_) => {}
-            Self::ElementSelect { value, .. } | Self::RangeSelect { value, .. } => {
+            Self::PackedMember { value, .. }
+            | Self::ElementSelect { value, .. }
+            | Self::RangeSelect { value, .. } => {
                 value.collect_signals(output);
             }
             Self::Concat(values) => {
@@ -189,6 +195,10 @@ pub enum ExprKind {
     StringConstant(Vec<u8>),
     Signal(SignalId),
     Variable(VariableId),
+    PackedMember {
+        value: ExprId,
+        field: u32,
+    },
     Call {
         function: FunctionId,
         arguments: Vec<CallArgument>,
@@ -216,6 +226,8 @@ pub enum ExprKind {
         selection: RangeSelection,
     },
     Concat(Vec<ExprId>),
+    /// Positional or named/default assignment pattern in resolved field order.
+    PackedPattern(Vec<ExprId>),
     StreamingConcat(StreamingConcat<ExprId>),
     Replication {
         count: ExprId,

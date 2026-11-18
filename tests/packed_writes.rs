@@ -110,6 +110,133 @@ fn row(
 }
 
 #[test]
+fn packed_struct_behaves_like_its_explicit_bit_layout_on_every_clock_edge() {
+    let d = load(
+        r#"
+        typedef struct packed { bit [1:0] tag; logic signed [0:2] delta; } payload_t;
+        typedef struct packed { logic head; payload_t payload; logic [1:0] tail; } word_t;
+        module test(input logic clk, en, input logic [7:0] data, input logic [1:0] ix);
+            word_t q, wired_word, pattern_word;
+            logic [7:0] flat, seen, seen_ref, assembled, assembled_ref, pattern, pattern_ref;
+            logic [1:0] typed_tag, typed_ref, raw_tag, raw_ref;
+            typedef bit [1:0] tag_t;
+            // The order of these drivers and named setters is not the bit order.
+            assign wired_word.tail = data[1:0];
+            assign wired_word.payload.delta = data[4:2];
+            assign wired_word.head = data[7];
+            assign wired_word.payload.tag = data[6:5];
+            assign pattern_word = '{payload:'{delta:data[4:2], tag:data[6:5]},
+                                    head:data[7], default:'0};
+            always @(posedge clk) begin
+                q <= data;
+                flat <= data;
+                if (en) begin
+                    q.payload.delta[ix] <= data[0];
+                    if (ix < 3) flat[4-ix] <= data[0];
+                end
+                seen <= q.payload.delta;
+                seen_ref <= {{5{flat[4]}},flat[4:2]};
+                typed_tag <= q.payload.tag;
+                typed_ref <= tag_t'(flat[6:5]);
+                raw_tag <= q[6:5];
+                raw_ref <= flat[6:5];
+                assembled <= wired_word;
+                assembled_ref <= {data[7],tag_t'(data[6:5]),data[4:0]};
+                pattern <= pattern_word;
+                pattern_ref <= {data[7],tag_t'(data[6:5]),data[4:2],2'b00};
+            end
+        endmodule"#,
+    );
+    let mut s = TransitionSystem::with_options(
+        &d,
+        &[],
+        vigil::symbolic::transition::TransitionOptions {
+            input_domain: vigil::symbolic::transition::InputDomain::FourState,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let mut enabled = vec![s.relation.clone()];
+    for (after, level) in [(false, 0), (true, 1)] {
+        let clk = value(&s, &d, "clk", after);
+        let level = s.formula.logic_known(1, level, false);
+        enabled.push(s.formula.same_value(clk, level));
+    }
+    let q = value(&s, &d, "q", false);
+    let flat = value(&s, &d, "flat", false);
+    enabled.push(s.formula.same_value(q, flat));
+    let mut agrees = s.formula.boolean(true);
+    for (name, reference) in [
+        ("q", "flat"),
+        ("seen", "seen_ref"),
+        ("typed_tag", "typed_ref"),
+        ("raw_tag", "raw_ref"),
+        ("assembled", "assembled_ref"),
+        ("pattern", "pattern_ref"),
+    ] {
+        let a = value(&s, &d, name, true);
+        let b = value(&s, &d, reference, true);
+        let equal = s.formula.same_value(a, b);
+        agrees = s.formula.and(agrees, equal);
+    }
+    let mut violation = enabled.clone();
+    violation.push(s.formula.not(agrees));
+    for backend in Backend::ALL {
+        let mut config = Config::new(env!("CARGO_BIN_EXE_vigil"));
+        config.backends = vec![backend];
+        let solver = Portfolio::new(config).unwrap();
+        for (query, expected) in [(&enabled, Status::Sat), (&violation, Status::Unsat)] {
+            assert_eq!(
+                solver
+                    .check(&Query::new(query, &[]).unwrap())
+                    .unwrap()
+                    .status,
+                expected,
+                "{backend:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn typed_member_read_modify_write_and_concat_cast_each_destination() {
+    let d = load(
+        r#"module test(input logic clk);
+            typedef struct packed { bit [1:0] tag; logic [1:0] data; } word_t;
+            word_t q;
+            logic [3:0] incremented, assembled;
+            always @(posedge clk) begin
+                q = 4'bxz00;
+                q.tag++;
+                incremented <= q;
+                {q.tag, q.data} = 4'bzxzx;
+                assembled <= q;
+            end
+        endmodule"#,
+    );
+    let mut s = TransitionSystem::with_expressions(&d, &[]).unwrap();
+    row(
+        &mut s,
+        &d,
+        &[("clk", false, 0, 0, 0), ("clk", true, 1, 0, 0)],
+        &[("incremented", 4, 0, 0), ("assembled", 0, 1, 2)],
+    );
+}
+
+#[test]
+fn incomplete_continuous_field_coverage_is_not_an_unconstrained_driver() {
+    let d = load(
+        "module test(input logic a); typedef struct packed {logic hi, lo;} t; wire t w; assign w.hi = a; endmodule",
+    );
+    assert!(
+        TransitionSystem::with_expressions(&d, &[])
+            .unwrap_err()
+            .to_string()
+            .contains("continuous field drivers")
+    );
+}
+
+#[test]
 fn overlapping_nbas_override_only_their_bits_after_blocking_execution() {
     let d = load(
         r#"module test(input logic clk, en, input logic [3:0] data);

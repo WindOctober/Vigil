@@ -39,7 +39,15 @@ impl Builder<'_> {
 
     fn driver_cone(&self, id: SignalId, seen: &mut BTreeSet<SignalId>) -> Result<()> {
         let (effects, locals) = match self.drivers.get(&id) {
-            Some(Driver::Continuous(expr)) => (self.expression_effects(*expr)?, None),
+            Some(Driver::Continuous(parts)) => {
+                let mut effects = effects::Effects::default();
+                for p in parts.iter() {
+                    effects
+                        .reads
+                        .extend(self.expression_effects(p.value)?.reads);
+                }
+                (effects, None)
+            }
             Some(Driver::Combinational(process)) => (
                 self.statement_effects(self.design.process(*process).body)?,
                 Some(&self.process_writes[process]),

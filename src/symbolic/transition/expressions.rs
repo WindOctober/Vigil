@@ -142,6 +142,26 @@ impl Builder<'_> {
                 }
                 value
             }
+            ExprKind::PackedPattern(parts) => {
+                let VirType::PackedStruct { fields, .. } = &expr.ty else {
+                    return Err(unsupported("assignment pattern requires a packed struct"));
+                };
+                if fields.len() != parts.len() {
+                    return Err(unsupported("packed pattern does not cover the struct"));
+                }
+                let mut packed = None;
+                for (field, &part) in fields.iter().zip(parts) {
+                    // Default/type setters can occur more than once. Do not invent
+                    // an evaluation order (or duplicate side effects) for such a pattern.
+                    let v = self.pure_expr(part, state, context)?;
+                    let v = self.formula.cast_logic(v, &field.ty)?;
+                    packed = Some(match packed {
+                        Some(high) => self.formula.logic_concat(high, v),
+                        None => v,
+                    });
+                }
+                packed.ok_or_else(|| unsupported("empty packed struct pattern"))?
+            }
             ExprKind::Replication { count, value } => {
                 let count = self.constant_integer(*count)?;
                 if !(1..=65536).contains(&count) {
@@ -155,6 +175,23 @@ impl Builder<'_> {
                     result = self.formula.logic_concat(result, value.clone());
                 }
                 result
+            }
+            ExprKind::PackedMember { value, field } => {
+                let member = self
+                    .design
+                    .expression(*value)
+                    .ty
+                    .packed_field(*field)
+                    .ok_or_else(|| unsupported("invalid packed member"))?;
+                let a = self.eval_expr(*value, state, context)?;
+                let width = shape(&member.ty)?.0;
+                let end = member
+                    .offset
+                    .checked_add(width)
+                    .filter(|&end| end <= a.width)
+                    .ok_or_else(|| unsupported("packed member exceeds enclosing value"))?;
+                let bits = self.formula.logic_extract(a, end - 1, member.offset);
+                self.formula.cast_logic(bits, &member.ty)?
             }
             ExprKind::ElementSelect { value, index } => {
                 self.element(*value, *index, state, context)?
@@ -335,7 +372,7 @@ impl Builder<'_> {
 
     pub(super) fn packed_dimension(&self, ty: &VirType) -> Result<(IndexRange, u32)> {
         match ty {
-            VirType::Integral { width, .. } => Ok((
+            VirType::Integral { width, .. } | VirType::PackedStruct { width, .. } => Ok((
                 IndexRange {
                     left: i32::try_from(width.get() - 1)
                         .map_err(|_| unsupported("oversized packed dimension"))?,

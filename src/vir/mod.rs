@@ -53,4 +53,4 @@ pub use temporal::{
     TemporalExpr, TemporalExprKind, UnaryTemporalOp,
 };
 pub use timing::{BlockEvent, BlockEventKind, EdgeKind, TimingControl, TimingControlKind};
-pub use types::{BitVector, BitWidth, IndexRange, VirType, WidthError};
+pub use types::{BitVector, BitWidth, IndexRange, PackedField, VirType, WidthError};

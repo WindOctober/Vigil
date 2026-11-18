@@ -51,10 +51,33 @@ pub enum VirType {
         range: IndexRange,
         signed: bool,
     },
+    PackedStruct {
+        width: BitWidth,
+        signed: bool,
+        four_state: bool,
+        fields: std::sync::Arc<[PackedField]>,
+    },
     FixedArray {
         element: Box<VirType>,
         range: IndexRange,
     },
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PackedField {
+    pub name: String,
+    /// Offset from the least significant bit of the containing struct.
+    pub offset: u32,
+    pub ty: VirType,
+}
+
+impl VirType {
+    pub fn packed_field(&self, index: u32) -> Option<&PackedField> {
+        match self {
+            Self::PackedStruct { fields, .. } => fields.get(index as usize),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]

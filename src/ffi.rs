@@ -59,6 +59,12 @@ pub(crate) mod bridge {
         element: u32,
         left: i32,
         right: i32,
+        fields: Vec<AstPackedField>,
+    }
+    struct AstPackedField {
+        name: String,
+        offset: u32,
+        ty: u32,
     }
     struct AstConstant {
         kind: String,
@@ -106,6 +112,7 @@ pub(crate) mod bridge {
         b: u32,
         c: u32,
         symbol: u32,
+        field_index: u32,
         timing: u32,
         args: Vec<u32>,
         constant: u32,

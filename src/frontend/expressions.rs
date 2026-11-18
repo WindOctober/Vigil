@@ -74,6 +74,10 @@ impl Lowerer {
                 when_true: self.expression(n.b, scope, context)?,
                 when_false: self.expression(n.c, scope, context)?,
             },
+            "MemberAccess" => ExprKind::PackedMember {
+                value: self.expression(n.a, scope, context)?,
+                field: n.field_index,
+            },
             "ElementSelect" => ExprKind::ElementSelect {
                 value: self.expression(n.a, scope, context)?,
                 index: self.expression(n.b, scope, context)?,
@@ -87,6 +91,12 @@ impl Lowerer {
                 },
             },
             "Concatenation" => ExprKind::Concat(
+                n.args
+                    .into_iter()
+                    .map(|raw| self.expression(raw, scope, context))
+                    .collect::<Result<_>>()?,
+            ),
+            "PackedPattern" => ExprKind::PackedPattern(
                 n.args
                     .into_iter()
                     .map(|raw| self.expression(raw, scope, context))
@@ -169,6 +179,10 @@ impl Lowerer {
                 Binding::Signal(id) => LValue::Signal(id),
                 Binding::Variable(id) => LValue::Variable(id),
                 _ => return Err(self.unsupported("lvalue", "constant", &n.source)),
+            },
+            "MemberAccess" => LValue::PackedMember {
+                value: Box::new(self.lvalue(n.a, scope, context)?),
+                field: n.field_index,
             },
             "ElementSelect" => LValue::ElementSelect {
                 value: Box::new(self.lvalue(n.a, scope, context)?),

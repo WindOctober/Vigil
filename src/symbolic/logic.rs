@@ -34,6 +34,12 @@ pub(crate) fn shape(ty: &VirType) -> Result<(u32, bool, bool)> {
             width,
             signed,
             four_state,
+        }
+        | VirType::PackedStruct {
+            width,
+            signed,
+            four_state,
+            ..
         } if width.get() > 0 => Ok((width.get(), *signed, *four_state)),
         VirType::PackedArray {
             element,

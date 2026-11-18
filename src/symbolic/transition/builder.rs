@@ -117,6 +117,7 @@ impl<'a> Builder<'a> {
 
     fn register_continuous_drivers(&mut self) -> Result<()> {
         let design = self.design;
+        let mut groups: BTreeMap<SignalId, Vec<ContinuousPiece>> = BTreeMap::new();
         for driver in design.continuous_assignments() {
             if driver.delay.is_some() || driver.strength.is_some() {
                 return Err(unsupported("delayed/strength-qualified continuous driver"));
@@ -124,17 +125,55 @@ impl<'a> Builder<'a> {
             let ExprKind::Assignment(a) = &design.expression(driver.assignment).kind else {
                 return Err(unsupported("invalid continuous assignment"));
             };
-            let LValue::Signal(id) = a.target else {
-                return Err(unsupported(
-                    "continuous writes require a whole packed signal",
-                ));
-            };
             if a.timing.is_some() || a.op.is_some() {
                 return Err(unsupported("non-simple continuous assignment"));
             }
-            self.add_driver(id, Driver::Continuous(a.value))?;
+            let (id, low, ty) = self.continuous_destination(&a.target)?;
+            groups.entry(id).or_default().push(ContinuousPiece {
+                value: a.value,
+                ty: ty.clone(),
+                low,
+            });
+        }
+        for (id, mut parts) in groups {
+            parts.sort_unstable_by_key(|p| p.low);
+            let mut end = 0u32;
+            for p in &parts {
+                if p.low != end {
+                    return Err(unsupported(
+                        "overlapping or incomplete continuous field drivers",
+                    ));
+                }
+                end = end
+                    .checked_add(shape(&p.ty)?.0)
+                    .ok_or_else(|| unsupported("continuous field offset overflow"))?;
+            }
+            if end != shape(&design.signal(id).ty)?.0 {
+                return Err(unsupported("incomplete continuous field drivers"));
+            }
+            parts.reverse();
+            self.add_driver(id, Driver::Continuous(parts.into()))?;
         }
         Ok(())
+    }
+
+    fn continuous_destination(&self, target: &LValue) -> Result<(SignalId, u32, &VirType)> {
+        match target {
+            LValue::Signal(id) => Ok((*id, 0, &self.design.signal(*id).ty)),
+            LValue::PackedMember { value, field } => {
+                let (id, base, ty) = self.continuous_destination(value)?;
+                let f = ty
+                    .packed_field(*field)
+                    .ok_or_else(|| unsupported("invalid continuous field"))?;
+                let low = base
+                    .checked_add(f.offset)
+                    .ok_or_else(|| unsupported("continuous field offset overflow"))?;
+                Ok((id, low, &f.ty))
+            }
+            _ => Err(unsupported(
+                "continuous writes require whole signals or static packed fields",
+            )),
+        }
     }
 
     /// Track written bit ranges so disjoint writers remain legal, but overlaps fail.

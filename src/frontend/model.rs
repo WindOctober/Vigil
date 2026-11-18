@@ -4,7 +4,9 @@ use crate::environment::{Condition, Contract};
 
 fn integral_four_state(ty: &VirType) -> Result<bool> {
     match ty {
-        VirType::Integral { four_state, .. } => Ok(*four_state),
+        VirType::Integral { four_state, .. } | VirType::PackedStruct { four_state, .. } => {
+            Ok(*four_state)
+        }
         VirType::PackedArray { element, .. } => integral_four_state(element),
         _ => Err(FrontendError("node predicates must be integral".into())),
     }

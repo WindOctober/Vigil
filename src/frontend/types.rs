@@ -16,6 +16,23 @@ impl Lowerer {
                 signed: info.is_signed,
                 four_state: info.four_state,
             },
+            "PackedStructType" => VirType::PackedStruct {
+                width: BitWidth::new(info.width).map_err(|e| FrontendError(e.to_string()))?,
+                signed: info.is_signed,
+                four_state: info.four_state,
+                fields: info
+                    .fields
+                    .into_iter()
+                    .map(|f| {
+                        Ok(PackedField {
+                            name: f.name,
+                            offset: f.offset,
+                            ty: self.ty(f.ty)?,
+                        })
+                    })
+                    .collect::<Result<Vec<_>>>()?
+                    .into(),
+            },
             "PackedArrayType" => VirType::PackedArray {
                 element: Box::new(self.ty(info.element)?),
                 range: IndexRange {

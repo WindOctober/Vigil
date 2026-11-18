@@ -27,6 +27,7 @@ impl Builder<'_> {
     pub(super) fn lvalue_selectors(target: &LValue, selectors: &mut Vec<ExprId>) {
         match target {
             LValue::Signal(_) | LValue::Variable(_) => {}
+            LValue::PackedMember { value, .. } => Self::lvalue_selectors(value, selectors),
             LValue::ElementSelect { value, index } => {
                 Self::lvalue_selectors(value, selectors);
                 selectors.push(*index);
@@ -52,9 +53,9 @@ impl Builder<'_> {
             LValue::Variable(id) => {
                 roots.insert(StorageId::Variable(*id));
             }
-            LValue::ElementSelect { value, .. } | LValue::RangeSelect { value, .. } => {
-                Self::target_roots(value, roots)
-            }
+            LValue::PackedMember { value, .. }
+            | LValue::ElementSelect { value, .. }
+            | LValue::RangeSelect { value, .. } => Self::target_roots(value, roots),
             LValue::Concat(parts) => {
                 for part in parts {
                     Self::target_roots(part, roots);
@@ -90,6 +91,7 @@ impl Builder<'_> {
                 result.targets.push(target.clone());
             }
             ExprKind::Unary { operand, .. }
+            | ExprKind::PackedMember { value: operand, .. }
             | ExprKind::Cast { value: operand, .. }
             | ExprKind::IntegralCall {
                 argument: operand, ..
@@ -104,7 +106,9 @@ impl Builder<'_> {
             ExprKind::RangeSelect { value, selection } => {
                 children.extend([*value, selection.left, selection.right])
             }
-            ExprKind::Concat(parts) | ExprKind::ArrayConstant(parts) => children.extend(parts),
+            ExprKind::Concat(parts)
+            | ExprKind::PackedPattern(parts)
+            | ExprKind::ArrayConstant(parts) => children.extend(parts),
             ExprKind::Replication { count, value } => children.extend([*count, *value]),
             ExprKind::Call {
                 function,
