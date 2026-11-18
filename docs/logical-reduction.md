@@ -71,3 +71,22 @@ the sample itself. This sufficient rule requires guaranteed infinite sampling
 `disable iff` cancels active assertion attempts; it does not assume reset stays
 inactive. A reset pulse between samples can cancel an attempt even if reset is
 inactive at the next sample. Vigil rejects cases where it cannot model cancellation.
+
+## Counterexample replay
+
+A [lasso certificate](../examples/witnesses/delay-061.sva) uses module attributes
+`vig_clause` and `vig_cycle`, with optional `vig_prefix`. Each path is an ordered,
+comma-separated list of edge names, one per global step. The checker searches
+for a single legal RTL execution from the configured startup that repeats the
+full product state and violates the selected joint clause on the sampled loop.
+Replay uses `--check-reduction` and `--check-proof`: exit 0 means proved, 3
+means refuted, and 2 means not established. An infeasible candidate is not a
+proof. This rule checks explicit paths, not compressed reachability summaries.
+
+An optional module attribute `vig_recurrent="Trap"` names a `vig_node`
+predicate at cycle entry. Instead of requiring identical end states, the checker
+requires a reachable entry (SAT) and no entry in the region without a legal bad
+round back into it (UNSAT). Choices may depend on the entry; the same round
+must satisfy all sampling and fairness obligations. Without `vig_recurrent`, full
+state equality remains the default. Both modes bound the explicit route to 128
+global steps, not the number of times the cycle may repeat.

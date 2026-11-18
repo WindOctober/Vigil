@@ -59,6 +59,40 @@ fn scc_filtering_preserves_prefix_reachability_and_ignores_empty_transition_sele
 }
 
 #[test]
+fn witness_attributes_bind_an_ordered_closed_walk_in_the_same_graph() {
+    let graph = model(
+        r#"
+        (* vig_node, vig_initial *) property A; 1'b1; endproperty
+        (* vig_node *) property B; 1'b1; endproperty
+        (* vig_edge, vig_from="A", vig_to="B" *) property AB; 1'b1; endproperty
+        (* vig_edge, vig_from="B", vig_to="B" *) property BB; 1'b1; endproperty"#,
+    );
+    let bind = |attrs| read(&format!("(* {attrs} *) {graph}"));
+    assert!(
+        bind(r#"vig_clause="c", vig_prefix="AB", vig_cycle="BB, BB", vig_recurrent="B""#).is_ok()
+    );
+    for (attrs, message) in [
+        (r#"vig_cycle="BB""#, "vig_clause"),
+        (r#"vig_prefix="AB""#, "require vig_cycle"),
+        (r#"vig_clause="c", vig_cycle="""#, "nonempty"),
+        (r#"vig_clause="c", vig_cycle="B""#, "unknown lasso edge"),
+        (r#"vig_clause="c", vig_cycle="BB,""#, "unknown lasso edge"),
+        (r#"vig_clause="c", vig_cycle="AB""#, "open cycle"),
+        (
+            r#"vig_clause="c", vig_prefix="BB", vig_cycle="AB,BB""#,
+            "disconnected",
+        ),
+        (
+            r#"vig_clause="c", vig_cycle="BB", vig_recurrent="AB""#,
+            "unknown recurrent node",
+        ),
+    ] {
+        let error = bind(attrs).unwrap_err().to_string();
+        assert!(error.contains(message), "{attrs}: {error}");
+    }
+}
+
+#[test]
 fn transition_references_are_typed_and_restricted_to_edges() {
     use vigil::abstraction::TransitionSelection;
     use vigil::symbolic::transition::TransitionId;

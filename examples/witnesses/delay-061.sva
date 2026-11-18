@@ -1,0 +1,17 @@
+(* vig_scope="DELAY", vig_target="liveness_a",
+   vig_clause="clause-001", vig_cycle="LowHold,Rise,HighHold,Fall" *)
+module DelayWitness;
+    (* vig_node, vig_initial *)
+    property Low; !clk && $isunknown(cnt); endproperty
+    (* vig_node *)
+    property High; clk && $isunknown(cnt); endproperty
+
+    (* vig_edge, vig_from="Low", vig_to="Low" *)
+    property LowHold; rst === 1'b0; endproperty
+    (* vig_edge, vig_from="Low", vig_to="High" *)
+    property Rise; rst === 1'b0; endproperty
+    (* vig_edge, vig_from="High", vig_to="High" *)
+    property HighHold; rst === 1'b0; endproperty
+    (* vig_edge, vig_from="High", vig_to="Low" *)
+    property Fall; rst === 1'b0; endproperty
+endmodule

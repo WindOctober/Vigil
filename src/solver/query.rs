@@ -1,5 +1,5 @@
 use super::{Error, Result, native::ffi};
-use crate::symbolic::formula::{BoolTerm, Node, Sort, Term};
+use crate::symbolic::formula::{BoolTerm, Node, Sort, Term, reachable};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
@@ -13,6 +13,7 @@ pub(crate) enum WireNode {
     Bool(bool),
     Bits(String),
     App(String, Vec<WireTerm>),
+    Forall { variables: Vec<u32>, body: u32 },
 }
 
 /// Owned reachable DAG. Model values follow the observation order supplied here.
@@ -29,6 +30,32 @@ pub(crate) struct WireQuery {
 }
 
 impl Query {
+    /// Is there an admitted entry for which *every* assignment to the
+    /// round-local symbols fails? Only `shared` inputs cross the binder.
+    pub(crate) fn missing_extension(
+        entry: &BoolTerm,
+        failed_round: &BoolTerm,
+        shared: &[Term],
+    ) -> Result<Self> {
+        let shared: std::collections::HashSet<_> = shared.iter().collect();
+        let locals: Vec<_> = reachable(std::slice::from_ref(failed_round.as_ref()))
+            .into_iter()
+            .filter(|t| matches!(t.node(), Node::Input(_)) && !shared.contains(t))
+            .cloned()
+            .collect();
+        let mut q = Self::new(&[entry.clone(), failed_round.clone()], &locals)?;
+        if !locals.is_empty() {
+            let variables = std::mem::take(&mut q.wire.observations);
+            let body = q.wire.assertions[1];
+            q.wire.assertions[1] = q.wire.nodes.len() as u32;
+            q.wire
+                .nodes
+                .push((Sort::Bool, WireNode::Forall { variables, body }));
+        }
+        q.wire.validate()?;
+        Ok(q)
+    }
+
     pub fn new(assertions: &[BoolTerm], observations: &[Term]) -> Result<Self> {
         let mut remap = HashMap::new();
         let mut nodes = Vec::new();
@@ -178,6 +205,27 @@ impl WireQuery {
                 indices: vec![],
             };
             match node {
+                WireNode::Forall { variables, body } => {
+                    if *sort != Sort::Bool
+                        || *body as usize >= id
+                        || self.nodes[*body as usize].0 != Sort::Bool
+                        || variables.is_empty()
+                        || variables.iter().any(|&v| {
+                            v as usize >= id
+                                || !matches!(self.nodes[v as usize].1, WireNode::Input(_))
+                        })
+                        || variables
+                            .iter()
+                            .collect::<std::collections::HashSet<_>>()
+                            .len()
+                            != variables.len()
+                    {
+                        return Err(Error("invalid universal binder".into()));
+                    }
+                    n.op = Op::Forall;
+                    n.args.push(*body);
+                    n.args.extend(variables);
+                }
                 WireNode::Input(name) => {
                     if name.is_empty()
                         || !name.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_')

@@ -84,16 +84,7 @@ pub(crate) fn check(
             let [ModelValue::Bits(payload), ModelValue::Bits(special)] = rails else {
                 return Err(Error("expected a two-rail bit-vector observation".into()));
             };
-            let bits = payload
-                .bytes()
-                .zip(special.bytes())
-                .map(|(p, s)| match (s, p) {
-                    (b'0', b'0') => '0',
-                    (b'0', b'1') => '1',
-                    (b'1', b'0') => 'x',
-                    _ => 'z',
-                })
-                .collect();
+            let bits = digits(payload, special);
             match subject {
                 Subject::Signal(signal) => witness.push(SignalValue {
                     signal,
@@ -114,4 +105,17 @@ pub(crate) fn check(
         witness,
         proof_witness,
     })
+}
+
+pub(super) fn digits(payload: &str, special: &str) -> String {
+    payload
+        .bytes()
+        .zip(special.bytes())
+        .map(|(p, s)| match (s, p) {
+            (b'0', b'0') => '0',
+            (b'0', b'1') => '1',
+            (b'1', b'0') => 'x',
+            _ => 'z',
+        })
+        .collect()
 }

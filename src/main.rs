@@ -430,10 +430,11 @@ fn run_logic(
                         &rtl_solver()?,
                     )?;
                     report["property_proved"] = result.property_proved.into();
+                    report["property_refuted"] = result.property_refuted.into();
                     report["rtl"] = serde_json::json!(result);
                     if !result.property_proved {
                         println!("{report:#}");
-                        return Ok(ExitCode::from(2));
+                        return Ok(ExitCode::from(if result.property_refuted { 3 } else { 2 }));
                     }
                 }
             } else {
@@ -481,8 +482,16 @@ fn run_logic(
                     if let Some(path) = graph.certificate.as_ref() {
                         std::fs::copy(path, root.join("proof.sva")).map_err(|e| e.to_string())?;
                     }
-                    report["property_proved"] = accepted.into();
+                    let refuted =
+                        accepted && graph.final_check.feedback["property_refuted"] == true;
+                    report["property_proved"] =
+                        (accepted && graph.final_check.feedback["property_proved"] == true).into();
+                    report["property_refuted"] = refuted.into();
                     report["graph_run"] = serde_json::json!(graph);
+                    if refuted {
+                        println!("{report:#}");
+                        return Ok(ExitCode::from(3));
+                    }
                 }
                 println!(
                     "{}",

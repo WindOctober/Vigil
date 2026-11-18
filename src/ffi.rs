@@ -48,6 +48,10 @@ pub(crate) mod bridge {
         functions: Vec<u32>,
         name: String,
         target: String,
+        clause: String,
+        prefix: String,
+        cycle: String,
+        recurrent: String,
         scope: u32,
         entries: Vec<AstModelEntry>,
     }

@@ -24,6 +24,36 @@ fn check(assertions: &[BoolTerm], observations: &[Term], expected: &[String]) {
 }
 
 #[test]
+fn quantified_round_may_choose_a_different_move_for_each_entry() {
+    let mut f = Formula::default();
+    let state = f.input("state".into(), 3);
+    let choice = f.input("choice".into(), 3);
+    let matches = f.eq(state.clone(), choice.clone());
+    let zero = f.bits(3, 0);
+    let only_zero = f.eq(choice, zero);
+    let partial = f.and(matches.clone(), only_zero);
+    for (round, expected) in [(matches, 2), (partial, 1)] {
+        let q = super::Query::missing_extension(
+            &f.boolean(true),
+            &f.not(round),
+            std::slice::from_ref(&state),
+        )
+        .unwrap();
+        for backend in Backend::ALL {
+            let answer = ffi::native_solve(
+                backend.code(),
+                &q.wire.validate().unwrap(),
+                &q.wire.assertions,
+                &[],
+                10_000,
+            )
+            .unwrap();
+            assert_eq!(answer.status, expected, "{backend:?}: {}", answer.reason);
+        }
+    }
+}
+
+#[test]
 fn auxiliary_state_preserves_simultaneous_updates_unknown_bits_and_initial_freedom() {
     use crate::symbolic::auxiliary::Auxiliary;
     let mut f = Formula::default();

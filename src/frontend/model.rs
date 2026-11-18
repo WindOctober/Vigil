@@ -1,5 +1,7 @@
 use super::*;
-use crate::abstraction::{Edge, Graph, Node, NodeId, RankCertificate, TransitionSelection};
+use crate::abstraction::{
+    Edge, Graph, Node, NodeId, RankCertificate, TransitionSelection, WitnessRoute,
+};
 use crate::environment::{Condition, Contract};
 
 fn integral_four_state(ty: &VirType) -> Result<bool> {
@@ -68,6 +70,7 @@ impl Lowerer {
             contract: Contract::default(),
             ranks: Vec::new(),
             observations,
+            route: None,
             regions: Vec::new(),
         };
         if !model.target.is_empty() {
@@ -217,6 +220,69 @@ impl Lowerer {
                 });
             }
         }
+        if !model.cycle.is_empty() {
+            graph.route = Some(bind_route(
+                &graph,
+                model.clause,
+                &model.prefix,
+                &model.cycle,
+                &model.recurrent,
+            )?);
+        }
         Ok(graph)
     }
+}
+
+fn bind_route(
+    graph: &Graph,
+    clause: String,
+    prefix: &str,
+    cycle: &str,
+    recurrent: &str,
+) -> Result<WitnessRoute> {
+    let index = |name: &str| {
+        let name = name.trim();
+        graph
+            .edges()
+            .iter()
+            .position(|edge| edge.name == name)
+            .ok_or_else(|| FrontendError(format!("unknown lasso edge: {name:?}")))
+    };
+    let prefix = (!prefix.is_empty())
+        .then(|| prefix.split(','))
+        .into_iter()
+        .flatten();
+    let loop_start = prefix.clone().count();
+    if loop_start + cycle.split(',').count() > 128 {
+        return Err(FrontendError(
+            "a lasso admits at most 128 explicit global steps".into(),
+        ));
+    }
+    let edges = prefix
+        .chain(cycle.split(','))
+        .map(index)
+        .collect::<Result<Vec<_>>>()?;
+    let connected = |a: usize, b: usize| graph.edges()[a].to == graph.edges()[b].from;
+    if edges.windows(2).any(|w| !connected(w[0], w[1]))
+        || !connected(*edges.last().unwrap(), edges[loop_start])
+    {
+        return Err(FrontendError(
+            "disconnected graph route or open cycle".into(),
+        ));
+    }
+    let recurrent = if recurrent.is_empty() {
+        None
+    } else {
+        Some(
+            graph
+                .find_node(recurrent)
+                .ok_or_else(|| FrontendError(format!("unknown recurrent node: {recurrent}")))?,
+        )
+    };
+    Ok(WitnessRoute {
+        clause,
+        edges,
+        loop_start,
+        recurrent,
+    })
 }

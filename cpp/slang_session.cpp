@@ -247,6 +247,10 @@ AstModel SlangSession::model_info(bool startup) {
   }
   result.name = text(model.name);
   result.target = text(model.target);
+  result.clause = text(model.clause);
+  result.prefix = text(model.prefix);
+  result.cycle = text(model.cycle);
+  result.recurrent = text(model.recurrent);
   result.scope = impl->symbols.add(model.scope);
   for (const auto &entry : model.entries) {
     AstModelEntry item{};

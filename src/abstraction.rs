@@ -76,8 +76,18 @@ pub struct Graph {
     pub(crate) contract: Contract,
     pub(crate) ranks: Vec<RankCertificate>,
     pub(crate) observations: Vec<Observation>,
+    pub(crate) route: Option<WitnessRoute>,
     /// Original region predicates, before attaching checked invariants.
     pub(crate) regions: Vec<ExprId>,
+}
+
+/// An ordered walk over this graph's edges; repetitions are significant.
+#[derive(Clone, Debug)]
+pub(crate) struct WitnessRoute {
+    pub clause: String,
+    pub edges: Vec<usize>,
+    pub loop_start: usize,
+    pub recurrent: Option<NodeId>,
 }
 
 /// A numeric state expression bound to a complete goal-avoiding SCC.

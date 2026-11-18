@@ -24,6 +24,7 @@ use std::collections::BTreeMap;
 #[derive(serde::Serialize)]
 pub struct Report {
     pub property_proved: bool,
+    pub property_refuted: bool,
     pub coverage: String,
     pub obligations: Vec<serde_json::Value>,
 }
@@ -60,6 +61,7 @@ pub(super) fn verify(
 ) -> Result<Report, String> {
     let design = &model.design.design;
     let graph = &model.graph;
+    let route = graph.route.as_ref();
     let source = SourceContract::read(design, graph.contract().target.ok_or("no fixed target")?)?;
     if source.contract.target != checked.original().target
         || source.contract.assumptions != checked.original().assumptions
@@ -80,7 +82,7 @@ pub(super) fn verify(
     let clock = scheduler
         .clock(signal)
         .ok_or("target sampling clock is not scheduled")?;
-    if scheduler.clocks.iter().any(|c| c.advance != clock.advance) {
+    if route.is_none() && scheduler.clocks.iter().any(|c| c.advance != clock.advance) {
         return Err(
             "infinite target sampling is not guaranteed across independent time bases".into(),
         );
@@ -154,28 +156,32 @@ pub(super) fn verify(
         step = f.and(step, bind);
     }
     sys.observations_bound = graph.observations().len() == sys.observations.len();
-    let coverage = super::verify_coverage_in_domain(
-        design,
-        graph,
-        &mut sys,
-        initial,
-        domain,
-        step.clone(),
-        solver,
-    )
-    .map_err(|e| e.to_string())?;
     let mut report = Report {
         property_proved: false,
-        coverage: format!("{:?}", coverage.verdict),
+        property_refuted: false,
+        coverage: "NotRequiredForWitness".into(),
         obligations: vec![],
     };
-    if coverage.verdict != Verdict::Proven {
-        for c in coverage.checks {
-            report
-                .obligations
-                .push(serde_json::json!({"check":c.name,"outcome":c.outcome()}));
+    if route.is_none() {
+        let coverage = super::verify_coverage_in_domain(
+            design,
+            graph,
+            &mut sys,
+            initial.clone(),
+            domain.clone(),
+            step.clone(),
+            solver,
+        )
+        .map_err(|e| e.to_string())?;
+        report.coverage = format!("{:?}", coverage.verdict);
+        if coverage.verdict != Verdict::Proven {
+            for c in coverage.checks {
+                report
+                    .obligations
+                    .push(serde_json::json!({"check":c.name,"outcome":c.outcome()}));
+            }
+            return Ok(report);
         }
-        return Ok(report);
     }
     let f = &mut sys.formula;
     for c in &graph.contract().assumptions {
@@ -191,6 +197,9 @@ pub(super) fn verify(
         .implies(checked.target().clone());
     let mut complete = true;
     for clause in reactivity::plan(&joint)? {
+        if route.is_some_and(|r| r.clause != clause.name) {
+            continue;
+        }
         let mut suffix = sys.formula.boolean(true);
         let mut justice = vec![];
         let negated = clause.negated()?;
@@ -214,6 +223,31 @@ pub(super) fn verify(
                 }
                 _ => return Err("invalid negated clause".into()),
             }
+        }
+        if let Some(route) = route {
+            let local = crate::environment::step_constraints(design, graph.contract(), &mut sys)?;
+            let f = &mut sys.formula;
+            let step = f.and(step, local);
+            let step = f.and(step, domain);
+            let step = f.and(step, sys.relation.clone());
+            return super::lasso::check(
+                route,
+                graph,
+                &mut sys,
+                design,
+                solver,
+                super::lasso::Product {
+                    initial,
+                    step,
+                    sample,
+                    suffix,
+                    justice,
+                    cells: cells
+                        .into_values()
+                        .chain(cancel_cells.into_values())
+                        .collect(),
+                },
+            );
         }
         // On an infinite bad suffix every sample satisfies the FG restrictions;
         // non-sampling steps remain in the relation with no such restriction.
@@ -270,6 +304,9 @@ pub(super) fn verify(
             report.obligations.push(serde_json::json!({"clause":clause.formula.to_string(),"scc":region.iter().map(|n|&graph.nodes()[*n].name).collect::<Vec<_>>(),"proved_by":evidence,"attempts":trials}));
         }
     }
+    if route.is_some() {
+        return Err("unknown joint clause in lasso".into());
+    }
     report.property_proved = complete;
     Ok(report)
 }
@@ -282,19 +319,27 @@ fn internal_steps(graph: &Graph, sys: &mut TransitionSystem, region: &[usize]) -
         .iter()
         .filter(|e| region.contains(&e.from.0) && region.contains(&e.to.0))
     {
-        let src = f.is_true(sys.pre_expressions[&graph.nodes()[e.from.0].predicate].clone());
-        let dst = f.is_true(sys.post_expressions[&graph.nodes()[e.to.0].predicate].clone());
-        let guard = f.is_true(sys.pre_expressions[&e.guard].clone());
-        let both = f.and(src, dst);
-        let guarded = f.and(both, guard);
-        for t in sys
-            .transitions
-            .iter()
-            .filter(|t| e.transitions.contains(t.id))
-        {
-            let path = f.and(guarded.clone(), t.relation.clone());
-            paths = f.or(paths, path);
-        }
+        let path = edge_step(graph, sys, e);
+        paths = sys.formula.or(paths, path);
     }
     paths
+}
+
+pub(super) fn edge_step(
+    graph: &Graph,
+    sys: &mut TransitionSystem,
+    e: &crate::abstraction::Edge,
+) -> BoolTerm {
+    let f = &mut sys.formula;
+    let src = f.is_true(sys.pre_expressions[&graph.nodes()[e.from.0].predicate].clone());
+    let dst = f.is_true(sys.post_expressions[&graph.nodes()[e.to.0].predicate].clone());
+    let guard = f.is_true(sys.pre_expressions[&e.guard].clone());
+    let both = f.and(src, dst);
+    let guarded = f.and(both, guard);
+    let selected = sys
+        .transitions
+        .iter()
+        .filter(|t| e.transitions.contains(t.id))
+        .fold(f.boolean(false), |a, t| f.or(a, t.relation.clone()));
+    f.and(guarded, selected)
 }

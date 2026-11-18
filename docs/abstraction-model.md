@@ -36,6 +36,7 @@ separate from these strengthened predicates.
 | --- | --- |
 | `vig_scope` | Module attribute selecting an exact RTL instance path; defaults to the sole top instance. |
 | `vig_target` | Module attribute naming an existing RTL assertion in that scope. |
+| `vig_clause`, `vig_cycle`, `vig_prefix`, `vig_recurrent` | Module attributes for [counterexample replay](logical-reduction.md#counterexample-replay); ordinary proof graphs omit them. |
 | `vig_node` | Property name identifies a node; its body is the state predicate. |
 | `vig_initial` | Node participates in initial coverage; it does not constrain RTL initialization. |
 | `vig_edge` | Property body is a pre-state/input guard. |

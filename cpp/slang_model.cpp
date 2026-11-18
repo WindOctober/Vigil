@@ -197,9 +197,21 @@ ParsedModel parseModel(Compilation &compilation, SourceManager &sources,
     throw std::runtime_error("model wrappers cannot declare ports, parameters, "
                              "imports, or lifetimes");
   result.name = module.header->name.valueText();
-  auto attrs = attributes(module, {"vig_scope", "vig_target"});
+  auto attrs = attributes(module, {"vig_scope", "vig_target", "vig_clause",
+                                   "vig_prefix", "vig_cycle", "vig_recurrent"});
   if (attrs.contains("vig_target"))
     result.target = stringAttribute(attrs, "vig_target");
+  if (attrs.contains("vig_cycle")) {
+    result.cycle = stringAttribute(attrs, "vig_cycle");
+    result.clause = stringAttribute(attrs, "vig_clause");
+    if (attrs.contains("vig_prefix"))
+      result.prefix = stringAttribute(attrs, "vig_prefix");
+    if (attrs.contains("vig_recurrent"))
+      result.recurrent = stringAttribute(attrs, "vig_recurrent");
+  } else if (attrs.contains("vig_clause") || attrs.contains("vig_prefix") ||
+             attrs.contains("vig_recurrent")) {
+    throw std::runtime_error("witness route attributes require vig_cycle");
+  }
   const auto &root = compilation.getRoot();
   if (attrs.contains("vig_scope")) {
     auto scope = stringAttribute(attrs, "vig_scope");

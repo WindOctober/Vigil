@@ -37,6 +37,7 @@ struct ParsedModel {
   std::string name;
   std::string target;
   const slang::ast::InstanceBodySymbol *scope = nullptr;
+  std::string clause, prefix, cycle, recurrent;
   std::vector<ModelEntry> entries;
   std::vector<ModelObservation> observations;
   std::vector<const slang::ast::SubroutineSymbol *> functions;

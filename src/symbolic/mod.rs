@@ -11,6 +11,7 @@ pub mod formula;
 mod initialization;
 pub mod logic;
 mod state;
+pub(crate) use state::qualified_name;
 pub mod transition;
 mod value;
 

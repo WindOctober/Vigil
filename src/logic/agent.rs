@@ -74,11 +74,15 @@ pub fn graph(
             .map(|c| c.formula.to_string())
             .collect::<Vec<_>>(),
         checked.describe(),
-        include_str!("../../docs/abstraction-model.md")
+        format_args!(
+            "{}\n{}",
+            include_str!("../../docs/abstraction-model.md"),
+            include_str!("lasso_prompt.md")
+        )
     );
     let mut check = |text: &str| match task.check_liveness(text, checked, solver) {
         Ok(report) => llm::session::CheckResult {
-            accepted: report.property_proved,
+            accepted: report.property_proved || report.property_refuted,
             feedback: serde_json::json!(report),
         },
         Err(e) => llm::session::CheckResult {

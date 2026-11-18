@@ -39,6 +39,7 @@ pub(crate) mod ffi {
         ZeroExtend,
         SignExtend,
         Concat,
+        Forall,
     }
 
     struct Node {
