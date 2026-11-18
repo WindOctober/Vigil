@@ -35,6 +35,56 @@ fn constant(d: &Design, value: &ParameterValue) -> u64 {
 }
 
 #[test]
+fn enumerator_references_lower_to_the_original_typed_four_state_value() {
+    let loaded = lower(
+        r#"
+typedef enum bit [2:0] { BASE = 3'd4, NEXT } unit_t;
+package codes;
+    typedef enum logic signed [3:0] { BASE = -4'sd2, MIXED = 4'b1xz0 } code_t;
+endpackage
+module top;
+    import codes::MIXED;
+    unit_t from_unit = NEXT;
+    codes::code_t qualified = codes::BASE, imported = MIXED;
+endmodule
+"#,
+    )
+    .unwrap();
+    let d = &loaded.design;
+    for (name, width, signed, four_state, value, x, z) in [
+        ("from_unit", 3, false, false, 5, 0, 0),
+        ("qualified", 4, true, true, 14, 0, 0),
+        ("imported", 4, true, true, 8, 4, 2),
+    ] {
+        let signal = d.signals().iter().find(|s| s.name == name).unwrap();
+        let SignalStorage::Variable {
+            initializer: Some(id),
+            ..
+        } = signal.storage
+        else {
+            panic!("missing initializer for {name}");
+        };
+        let expr = d.expression(id);
+        assert_eq!(
+            expr.ty,
+            VirType::Integral {
+                width: BitWidth(width),
+                signed,
+                four_state
+            }
+        );
+        let ExprKind::Constant(bits) = &expr.kind else {
+            panic!("enumerator used as a storage reference: {name}");
+        };
+        assert_eq!(bits.width, BitWidth(width));
+        assert_eq!(
+            (&bits.value[..], &bits.x_mask[..], &bits.z_mask[..]),
+            (&[value][..], &[x][..], &[z][..])
+        );
+    }
+}
+
+#[test]
 fn package_imports_reexports_and_shadowing_keep_original_declaration_identity() {
     let loaded = lower(
         r#"
@@ -364,6 +414,7 @@ fn illegal_package_lookup_and_unsupported_members_fail_closed() {
         "int outer; package p; int x = outer; endpackage module top; endmodule",
         "package p; int x; endpackage module top; import p::x; int x; endmodule",
         "package p; wire x = 1'b1; endpackage module top; endmodule",
+        "package p; typedef enum bit { A, B } t; endpackage module top; p::t invalid = 1'b1; endmodule",
         "package p; int x; endpackage package q; import p::*; export p::*; endpackage module top; initial q::x = 1; endmodule",
     ] {
         let dir = tempfile::tempdir().unwrap();

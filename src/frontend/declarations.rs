@@ -68,7 +68,7 @@ impl Lowerer {
                     self.declare(member, body_scope, true)?;
                 }
             }
-            "Parameter" => {
+            "Parameter" | "EnumValue" => {
                 let ty = self.ty(s.ty)?;
                 let value = self.constant(s.constant, ty, source)?;
                 self.bindings.insert(raw, Binding::Constant(value));

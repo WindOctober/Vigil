@@ -82,6 +82,16 @@ template <class T> struct Handles {
   }
 };
 
+// Lookup resolves a hoisted enumerator to its original declaration. Use that
+// same handle when walking declarations; other transparent members are not
+// necessarily constants (e.g. an inherited class member).
+static const Symbol &enumDeclaration(const Symbol &member) {
+  if (auto *alias = member.as_if<TransparentMemberSymbol>();
+      alias && alias->wrapped.kind == SymbolKind::EnumValue)
+    return alias->wrapped;
+  return member;
+}
+
 struct SlangSession::Impl {
   rust::Vec<rust::String> diagnostics;
   driver::Driver driver;
@@ -122,7 +132,7 @@ struct SlangSession::Impl {
   }
   void members(const Scope &scope, rust::Vec<uint32_t> &output) {
     for (auto &member : scope.members())
-      output.push_back(symbols.add(&member));
+      output.push_back(symbols.add(&enumDeclaration(member)));
   }
 };
 
@@ -273,8 +283,12 @@ rust::Vec<uint32_t> SlangSession::roots() {
   // Unit-level storage and default assertion contexts cannot be silently
   // dropped.
   for (auto *unit : impl->compilation->getRoot().compilationUnits) {
-    for (auto &member : unit->members()) {
-      if (member.kind == SymbolKind::Package) {
+    for (auto &entry : unit->members()) {
+      auto &member = enumDeclaration(entry);
+      if (member.kind == SymbolKind::Package ||
+          member.kind == SymbolKind::EnumValue ||
+          (member.kind == SymbolKind::TypeAlias &&
+           member.as<TypeAliasType>().targetType.getType().isEnum())) {
         roots.push_back(impl->symbols.add(&member));
         continue;
       }
@@ -486,6 +500,12 @@ AstSymbol SlangSession::symbol(uint32_t id) {
     r.ty = p.types.add(&v.getType());
     r.constant = p.value(v.getValue());
     r.is_local = v.isLocalParam();
+    break;
+  }
+  case SymbolKind::EnumValue: {
+    auto &v = s.as<EnumValueSymbol>();
+    r.ty = p.types.add(&v.getType());
+    r.constant = p.value(v.getValue());
     break;
   }
   case SymbolKind::Subroutine: {

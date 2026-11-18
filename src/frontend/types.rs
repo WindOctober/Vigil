@@ -9,7 +9,9 @@ impl Lowerer {
         let ty = match info.kind.as_str() {
             "VoidType" => VirType::Void,
             "StringType" => VirType::String,
-            "ScalarType" | "PredefinedIntegerType" => VirType::Integral {
+            // Slang has already checked enum assignment compatibility. Its
+            // elaborated integral type supplies the runtime bit representation.
+            "ScalarType" | "PredefinedIntegerType" | "EnumType" => VirType::Integral {
                 width: BitWidth::new(info.width).map_err(|e| FrontendError(e.to_string()))?,
                 signed: info.is_signed,
                 four_state: info.four_state,
