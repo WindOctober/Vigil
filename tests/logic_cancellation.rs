@@ -1,10 +1,12 @@
 use std::collections::BTreeMap;
+use std::time::Duration;
 use vigil::ffi::CompileRequest;
 use vigil::frontend;
 use vigil::logic::{
     cancellation::CancellationEvent,
     ltl::{Binary as B, Ltl, Unary as U},
     source::SourceContract,
+    spot::Spot,
 };
 use vigil::solver::{Config, Portfolio, Query, Status};
 use vigil::symbolic::formula::Formula;
@@ -42,6 +44,13 @@ fn source(body: &str) -> (Design, SourceContract) {
     load(&format!(
         "P: assert property (@(posedge clk) disable iff (rst) {body});"
     ))
+}
+
+fn spot() -> Spot {
+    Spot {
+        executable: std::env::var_os("VIGIL_SPOT_BIN").unwrap().into(),
+        timeout: Duration::from_secs(30),
+    }
 }
 
 fn solver() -> Portfolio {
@@ -126,6 +135,36 @@ fn eval(f: &Ltl, states: &[u8]) -> Vec<bool> {
     }
 }
 
+/// Execute one positive property until a known cancellation boundary. Failed
+/// Boolean checks stay failed; every still-pending residual is canceled. Unlike
+/// the compiler, this interpreter consumes samples instead of rewriting LTL.
+fn until_cancel(f: &Ltl, states: &[u8], i: usize, end: usize) -> bool {
+    if i == end {
+        return true;
+    }
+    match f {
+        Ltl::Constant(_) | Ltl::Atom(_) | Ltl::Unary(U::Not, _) => eval(f, states)[i],
+        Ltl::Unary(U::Next, a) => until_cancel(a, states, i + 1, end),
+        Ltl::Unary(U::Eventually, a) => {
+            until_cancel(a, states, i, end) || until_cancel(f, states, i + 1, end)
+        }
+        Ltl::Unary(U::Always, a) => {
+            until_cancel(a, states, i, end) && until_cancel(f, states, i + 1, end)
+        }
+        Ltl::Binary(B::And, a, b) => {
+            until_cancel(a, states, i, end) && until_cancel(b, states, i, end)
+        }
+        Ltl::Binary(B::Or, a, b) => {
+            until_cancel(a, states, i, end) || until_cancel(b, states, i, end)
+        }
+        Ltl::Binary(B::Until, a, b) => {
+            until_cancel(b, states, i, end)
+                || (until_cancel(a, states, i, end) && until_cancel(f, states, i + 1, end))
+        }
+        _ => panic!("outside positive property fragment"),
+    }
+}
+
 #[test]
 fn response_attempts_distinguish_old_pulses_new_requests_and_strict_delay() {
     for (body, strict) in [
@@ -156,6 +195,78 @@ fn response_attempts_distinguish_old_pulses_new_requests_and_strict_delay() {
         // Cancellation does not excuse a later request after reset release.
         assert!(!eval(&formula, &[1, 4 | 8, 1])[0]);
     }
+}
+
+#[test]
+fn cancellation_does_not_repair_an_already_failed_attempt() {
+    let (design, source) = source("p |=> q");
+    let formula = named(&source.contract.target, &design, &source);
+    assert!(!eval(&formula, &[1, 0, 4 | 8])[0]);
+    assert!(eval(&formula, &[1, 8, 0])[0]);
+    assert!(eval(&formula, &[1, 4 | 8, 0])[0]);
+
+    let (design, source) = load(
+        "default clocking @(posedge clk); endclocking default disable iff (rst); P: assert property (p |=> q);",
+    );
+    let default = named(&source.contract.target, &design, &source);
+    assert_eq!(
+        spot()
+            .check(&formula.equivalent(default).negated())
+            .unwrap(),
+        Status::Unsat
+    );
+}
+
+#[test]
+fn temporal_cancellation_keeps_failure_timing_and_no_abort_semantics() {
+    let spot = spot();
+    for (body, original) in [
+        ("always p", "G p"),
+        ("p s_until q", "p U q"),
+        ("p until q", "(p U q) | G p"),
+        ("s_eventually (p and s_nexttime q)", "F (p & X q)"),
+        ("(s_eventually p) and (always q)", "F p & G q"),
+        ("always s_eventually p", "G F p"),
+        ("s_eventually always p", "F G p"),
+    ] {
+        let (design, source) = source(body);
+        let formula = named(&source.contract.target, &design, &source);
+        let original: Ltl = original.parse().unwrap();
+        for bits in 0..4096u32 {
+            let states: Vec<_> = (0..3).map(|i| ((bits >> (4 * i)) & 15) as u8).collect();
+            if states.iter().any(|s| s & 4 != 0 && s & 8 == 0) {
+                continue;
+            }
+            let ordinary = eval(&original, &states);
+            let expected = (0..3).all(|i| {
+                states[i] & 4 != 0 || {
+                    match ((i + 1)..=3).find(|j| states[(*j).min(2)] & 8 != 0) {
+                        Some(end) => until_cancel(&original, &states, i, end),
+                        None => ordinary[i],
+                    }
+                }
+            });
+            assert_eq!(eval(&formula, &states)[0], expected, "{body}, {states:?}");
+        }
+        let no_cancel = formula.substitute(&BTreeMap::from([
+            ("c".into(), Ltl::Constant(false)),
+            ("d".into(), Ltl::Constant(false)),
+        ]));
+        assert_eq!(
+            spot.check(
+                &no_cancel
+                    .equivalent(Ltl::unary(U::Always, original))
+                    .negated()
+            )
+            .unwrap(),
+            Status::Unsat,
+            "{body}"
+        );
+    }
+    let (design, source) = source("(s_eventually p) and (always q)");
+    let formula = named(&source.contract.target, &design, &source);
+    assert!(eval(&formula, &[2, 4 | 8])[0]);
+    assert!(!eval(&formula, &[0, 4 | 8])[0]);
 }
 
 #[test]

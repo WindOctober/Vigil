@@ -1,0 +1,5 @@
+{
+  "histories": [],
+  "target": "(G F !ap0) | ((G F ap1) & (G F ap2))",
+  "assumptions": "True"
+}

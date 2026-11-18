@@ -1,0 +1,7 @@
+{
+  "histories": [
+    { "name": "previous_sig", "initial": false, "update": "ap1" }
+  ],
+  "target": "(G F !ap0) | (G F (previous_sig & ap2))",
+  "assumptions": "True"
+}

@@ -85,17 +85,6 @@ impl Ltl {
         }
     }
 
-    pub fn is_past(&self) -> bool {
-        match self {
-            Self::Atom(_) | Self::Constant(_) => true,
-            Self::Unary(Unary::Not | Unary::Yesterday | Unary::WeakYesterday, x) => x.is_past(),
-            Self::Binary(Binary::And | Binary::Or | Binary::Since, a, b) => {
-                a.is_past() && b.is_past()
-            }
-            _ => false,
-        }
-    }
-
     pub fn is_future(&self) -> bool {
         match self {
             Self::Atom(_) | Self::Constant(_) => true,

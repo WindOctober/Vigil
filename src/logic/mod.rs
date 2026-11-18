@@ -3,7 +3,9 @@
 pub mod cancellation;
 pub mod ltl;
 pub mod reactivity;
+pub mod reduction;
 pub mod source;
+pub mod spot;
 
 /// Host-owned formulas over one sampling trace. A certificate may rewrite
 /// these formulas, but cannot supply the source target or its environment.

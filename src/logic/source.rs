@@ -91,7 +91,7 @@ impl SourceContract {
                 "interrupted_semantics":"cancellation since previous sample, including current disable; only affects attempts started earlier",
                 "binding":"host-owned event observations; never free RTL inputs or agent assumptions"
             })).collect::<Vec<_>>(),
-            "candidate_fields":{"histories":[{"name":"history_name","initial":false,"update":"Boolean expression over AP and histories","past":"Y or Z of past LTL over original AP"}],
+            "candidate_fields":{"histories":[{"name":"history_name","initial":false,"update":"Boolean expression over current AP and histories"}],
                 "target":"Boolean combination of GF/FG state predicates", "assumptions":"Boolean combination of GF/FG state predicates"}
         })
     }
