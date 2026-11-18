@@ -1,18 +1,26 @@
 {
   "suite": "opentitan-fpv",
-  "top": "prim_alert_rxtx_tb",
+  "top": "vigil_prim_alert_rxtx_tb",
   "undriven_nets": "symbolic",
   "files": [
-    "../../opentitan-fpv/upstream/hw/ip/prim/rtl/prim_mubi_pkg.sv",
-    "../../opentitan-fpv/upstream/hw/ip/prim/fpv/vip/prim_alert_rxtx_assert_fpv.sv",
-    "../../opentitan-fpv/upstream/hw/ip/prim/rtl/prim_alert_pkg.sv",
-    "../../opentitan-fpv/upstream/hw/ip/prim/rtl/prim_diff_decode.sv",
+    "../../opentitan-fpv/compile-support/fusesoc/prim_pkg.sv",
+    "../../opentitan-fpv/upstream/hw/ip/prim_generic/rtl/prim_generic_buf.sv",
+    "../../opentitan-fpv/upstream/hw/ip/prim_generic/rtl/prim_generic_flop.sv",
+    "../../opentitan-fpv/upstream/hw/ip/prim_generic/rtl/prim_generic_xnor2.sv",
     "../../opentitan-fpv/upstream/hw/ip/prim/rtl/prim_sec_anchor_buf.sv",
     "../../opentitan-fpv/upstream/hw/ip/prim/rtl/prim_sec_anchor_flop.sv",
+    "../../opentitan-fpv/compile-support/fusesoc/prim_buf.sv",
+    "../../opentitan-fpv/compile-support/fusesoc/prim_flop.sv",
+    "../../opentitan-fpv/compile-support/fusesoc/prim_xnor2.sv",
+    "../../opentitan-fpv/upstream/hw/ip/prim/rtl/prim_mubi_pkg.sv",
+    "../../opentitan-fpv/upstream/hw/ip/prim/rtl/prim_diff_decode.sv",
+    "../../opentitan-fpv/upstream/hw/ip/prim/rtl/prim_alert_pkg.sv",
     "../../opentitan-fpv/upstream/hw/ip/prim/rtl/prim_alert_receiver.sv",
     "../../opentitan-fpv/upstream/hw/ip/prim/rtl/prim_alert_sender.sv",
+    "../../opentitan-fpv/upstream/hw/ip/prim/fpv/vip/prim_alert_rxtx_assert_fpv.sv",
     "../../opentitan-fpv/upstream/hw/ip/prim/fpv/tb/prim_alert_rxtx_tb.sv",
-    "../../opentitan-fpv/upstream/hw/ip/prim/fpv/tb/prim_alert_rxtx_bind_fpv.sv"
+    "../../opentitan-fpv/normalized/fpv_environment.sv",
+    "../../opentitan-fpv/normalized/prim_alert_rxtx_tb_connection.sv"
   ],
   "targets": [
     "AlertReqAck_A"
@@ -26,7 +34,25 @@
   "include_dirs": [
     "../../opentitan-fpv/upstream/hw/ip/prim/rtl"
   ],
-  "unsupported_requirements": [
-    "The focused snapshot does not contain the full FuseSoC primitive/generated-package dependency closure and formal startup configuration; do not verify the monitor as an unconstrained DUT."
-  ]
+  "initialization": {
+    "kind": "sequence",
+    "uninitialized": "symbolic_bits",
+    "steps": [
+      {
+        "assume": "clk_i == 0 && rst_ni == 1"
+      },
+      {
+        "assume": "clk_i == 0 && rst_ni == 0"
+      },
+      {
+        "assume": "clk_i == 1 && rst_ni == 0"
+      },
+      {
+        "assume": "clk_i == 0 && rst_ni == 0"
+      },
+      {
+        "assume": "clk_i == 0 && rst_ni == 1"
+      }
+    ]
+  }
 }

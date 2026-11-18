@@ -45,4 +45,4 @@ is translated by `normalized/br_ram_invariant.svh`: RAM zeroing remains a sample
 reset-release assumption, and the coloring invariant remains an assertion.
 No upstream source is modified.
 The fixed-priority arbiter's `no_deadlock_a` is disabled by upstream Tcl and is
-not an enabled upstream proof task. See `../cases/migration.md`.
+not an enabled upstream proof task.

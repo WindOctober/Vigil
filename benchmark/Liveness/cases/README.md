@@ -38,7 +38,6 @@ Environment assumptions must be executable source inputs. Monitor parameters
 remain in bind statements; `parameters` only overrides the selected top.
 `unsupported_requirements`, when nonempty, prevents execution and records the
 upstream setup still missing. It is not an assumption or a proof result.
-See [migration notes](migration.md) for retained limitations and normalized variants.
 
 Consumers must reject unsupported configuration features rather than ignore them.
 In particular, `sequence` and `symbolic` initialization require their corresponding

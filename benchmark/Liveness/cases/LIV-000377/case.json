@@ -2,26 +2,16 @@
   "suite": "caliptra-ecc",
   "top": "ecc_hmac_drbg_interface",
   "files": [
-    "../../caliptra-ecc/upstream/src/ecc/rtl/ecc_reg_pkg.sv",
-    "../../caliptra-ecc/upstream/src/ecc/rtl/ecc_params_pkg.sv",
-    "../../caliptra-ecc/upstream/src/ecc/rtl/ecc_dsa_uop_pkg.sv",
-    "../../caliptra-ecc/upstream/src/ecc/rtl/ecc_pm_uop_pkg.sv",
-    "../../caliptra-ecc/upstream/src/ecc/rtl/ecc_add_sub_mod_alter.sv",
-    "../../caliptra-ecc/upstream/src/ecc/rtl/ecc_adder.sv",
-    "../../caliptra-ecc/upstream/src/ecc/rtl/ecc_arith_unit.sv",
-    "../../caliptra-ecc/upstream/src/ecc/rtl/ecc_dsa_ctrl.sv",
-    "../../caliptra-ecc/upstream/src/ecc/rtl/ecc_dsa_sequencer.sv",
-    "../../caliptra-ecc/upstream/src/ecc/rtl/ecc_fau.sv",
+    "../../caliptra-ecc/upstream/src/caliptra_prim/rtl/caliptra_prim_lfsr.sv",
+    "../../caliptra-ecc/upstream/src/sha512/rtl/sha512_h_constants.v",
+    "../../caliptra-ecc/upstream/src/sha512/rtl/sha512_k_constants.v",
+    "../../caliptra-ecc/upstream/src/sha512_masked/rtl/sha512_masked_defines_pkg.sv",
+    "../../caliptra-ecc/upstream/src/sha512_masked/rtl/sha512_masked_core.sv",
+    "../../caliptra-ecc/upstream/src/sha512_masked/rtl/sha512_masked_w_mem.sv",
+    "../../caliptra-ecc/upstream/src/hmac/rtl/hmac_param_pkg.sv",
+    "../../caliptra-ecc/upstream/src/hmac/rtl/hmac_core.sv",
+    "../../caliptra-ecc/upstream/src/hmac_drbg/rtl/hmac_drbg.sv",
     "../../caliptra-ecc/upstream/src/ecc/rtl/ecc_hmac_drbg_interface.sv",
-    "../../caliptra-ecc/upstream/src/ecc/rtl/ecc_montgomerymultiplier.sv",
-    "../../caliptra-ecc/upstream/src/ecc/rtl/ecc_mult_dsp.sv",
-    "../../caliptra-ecc/upstream/src/ecc/rtl/ecc_pe.sv",
-    "../../caliptra-ecc/upstream/src/ecc/rtl/ecc_pe_final.sv",
-    "../../caliptra-ecc/upstream/src/ecc/rtl/ecc_pe_first.sv",
-    "../../caliptra-ecc/upstream/src/ecc/rtl/ecc_pm_ctrl.sv",
-    "../../caliptra-ecc/upstream/src/ecc/rtl/ecc_pm_sequencer.sv",
-    "../../caliptra-ecc/upstream/src/ecc/rtl/ecc_ram_tdp_file.sv",
-    "../../caliptra-ecc/upstream/src/ecc/rtl/ecc_scalar_blinding.sv",
     "../../caliptra-ecc/upstream/src/ecc/formal/properties/fv_ecc_hmac_drbg_interface.sv",
     "../../caliptra-ecc/upstream/src/ecc/formal/properties/fv_ecc_hmac_drbg_interface_constraints.sv"
   ],
@@ -32,10 +22,11 @@
     "clk"
   ],
   "include_dirs": [
-    "../../caliptra-ecc/upstream/src/ecc/rtl"
+    "../../caliptra-ecc/upstream/src/caliptra_prim/rtl",
+    "../../caliptra-ecc/upstream/src/libs/rtl"
   ],
   "unsupported_requirements": [
-    "The retained snapshot lacks compile.yml dependencies (including external packages/headers and hmac_drbg); the listed files are only the available source closure.",
-    "The original formal flow requires task-specific cutpoints, assumption-to-assertion conversion, and startup setup; those transformations are not encoded by this configuration."
-  ]
+    "The pinned checker binds LFSR_INIT_SEED, which is not a parameter of this RTL. The documented DRBG cutpoints also require a task-specific abstraction."
+  ],
+  "allow_hierarchical_const": true
 }

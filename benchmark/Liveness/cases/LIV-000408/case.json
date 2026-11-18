@@ -21,7 +21,6 @@
     "../../opentitan-fpv/upstream/hw/ip/prim/rtl"
   ],
   "unsupported_requirements": [
-    "The source core is a reusable library, not a standalone formal top; its integration harness and environment must be supplied.",
-    "The focused snapshot does not contain the full FuseSoC primitive/generated-package dependency closure and formal startup configuration; do not verify the monitor as an unconstrained DUT."
+    "The selected assertion belongs to the Device branch of tlul_assert. Choose a specific Device bind and its DUT/environment (for example a named xbar port); the response must come from that design, not free checker inputs."
   ]
 }

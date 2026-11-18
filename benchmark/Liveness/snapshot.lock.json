@@ -72,6 +72,12 @@
         "."
       ]
     },
+    "caliptra-ecc-v1.0": {
+      "retained_paths": [
+        "LICENSE",
+        "src"
+      ]
+    },
     "caliptra-ecc": {
       "excluded_paths": [
         "src/ecc/coverage",
@@ -80,8 +86,15 @@
         "src/ecc/uvmf_ecc"
       ],
       "retained_paths": [
+        "LICENSE",
+        "src/caliptra_prim/rtl",
         "src/ecc",
-        "LICENSE"
+        "src/hmac/rtl",
+        "src/hmac_drbg/rtl",
+        "src/keyvault/rtl",
+        "src/libs/rtl",
+        "src/sha512/rtl",
+        "src/sha512_masked/rtl"
       ]
     },
     "neuralmc": {
@@ -109,12 +122,14 @@
         "hw/top_earlgrey/ip_autogen/alert_handler/lint"
       ],
       "retained_paths": [
+        "LICENSE",
+        "NOTICE",
         "hw/formal",
         "hw/ip/prim",
+        "hw/ip/prim_generic/rtl",
         "hw/ip/tlul",
-        "hw/top_earlgrey/ip_autogen/alert_handler",
-        "LICENSE",
-        "NOTICE"
+        "hw/top_earlgrey/formal",
+        "hw/top_earlgrey/ip_autogen/alert_handler"
       ]
     },
     "symbiyosys": {

@@ -1,0 +1,5 @@
+`include "upstream/src/integration/rtl/config_defines.svh"
+`include "upstream/src/ecc/rtl/ecc_pm_uop_pkg.sv"
+`include "upstream/src/ecc/rtl/ecc_pm_ctrl.sv"
+`include "upstream/src/ecc/rtl/ecc_pm_sequencer.sv"
+`include "upstream/src/ecc/formal/properties/fv_ecc_pm_ctrl_abstract.sv"

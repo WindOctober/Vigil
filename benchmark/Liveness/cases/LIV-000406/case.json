@@ -21,7 +21,9 @@
     "../../opentitan-fpv/upstream/hw/ip/prim/rtl"
   ],
   "unsupported_requirements": [
-    "The source core is a reusable library, not a standalone formal top; its integration harness and environment must be supplied.",
-    "The focused snapshot does not contain the full FuseSoC primitive/generated-package dependency closure and formal startup configuration; do not verify the monitor as an unconstrained DUT."
-  ]
+    "The selected property exists only in gen_wr_req (DstWrReq=1). No owning register instance and dual-clock/reset contract are selected; an unconstrained standalone arbiter is not the upstream task."
+  ],
+  "parameters": {
+    "DstWrReq": "1"
+  }
 }

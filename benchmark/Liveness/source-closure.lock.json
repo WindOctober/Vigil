@@ -320,14 +320,71 @@
         "tracker/rtl/br_tracker_linked_list_ctrl.sv"
       ]
     },
-    "caliptra-ecc": {
-      "derivation": "Transitive in-snapshot RTL/package projection from the three selected DUTs and five liveness property or constraint files.",
+    "caliptra-ecc-v1.0": {
+      "derivation": "Top-specific ordered closures of the v1.0 ECC file list, selected bound checkers, formal task instructions, and license.",
       "limitations": [
-        "The published block proofs require Caliptra integration headers and commercial scripts not present in the public focused artifact."
+        "Source-level elaboration profiles, not a reconstruction of the vendor proof session."
       ],
       "retained_files": [
         "LICENSE",
+        "src/ecc/config/ecc_top.vf",
+        "src/ecc/formal/properties/fv_dsa_ctrl_constraints.sv",
+        "src/ecc/formal/properties/fv_ecc_dsa_ctrl.sv",
+        "src/ecc/formal/properties/fv_ecc_hmac_drbg_interface.sv",
+        "src/ecc/formal/properties/fv_ecc_hmac_drbg_interface_constraints.sv",
+        "src/ecc/formal/properties/fv_ecc_pm_ctrl_abstract.sv",
+        "src/ecc/formal/readme.md",
+        "src/ecc/rtl/ecc_add_sub_mod_alter.sv",
+        "src/ecc/rtl/ecc_adder.sv",
+        "src/ecc/rtl/ecc_arith_unit.sv",
+        "src/ecc/rtl/ecc_dsa_ctrl.sv",
+        "src/ecc/rtl/ecc_dsa_sequencer.sv",
+        "src/ecc/rtl/ecc_dsa_uop_pkg.sv",
+        "src/ecc/rtl/ecc_fau.sv",
+        "src/ecc/rtl/ecc_hmac_drbg_interface.sv",
+        "src/ecc/rtl/ecc_montgomerymultiplier.sv",
+        "src/ecc/rtl/ecc_mult_dsp.sv",
+        "src/ecc/rtl/ecc_params_pkg.sv",
+        "src/ecc/rtl/ecc_pe.sv",
+        "src/ecc/rtl/ecc_pe_final.sv",
+        "src/ecc/rtl/ecc_pe_first.sv",
+        "src/ecc/rtl/ecc_pm_ctrl.sv",
+        "src/ecc/rtl/ecc_pm_sequencer.sv",
+        "src/ecc/rtl/ecc_pm_uop_pkg.sv",
+        "src/ecc/rtl/ecc_ram_tdp_file.sv",
+        "src/ecc/rtl/ecc_reg_pkg.sv",
+        "src/ecc/rtl/ecc_scalar_blinding.sv",
+        "src/hmac/rtl/hmac_core.v",
+        "src/hmac_drbg/rtl/hmac_drbg.sv",
+        "src/hmac_drbg/rtl/hmac_drbg_lfsr.sv",
+        "src/integration/rtl/config_defines.svh",
+        "src/keyvault/rtl/kv_defines_pkg.sv",
+        "src/keyvault/rtl/kv_fsm.sv",
+        "src/keyvault/rtl/kv_macros.svh",
+        "src/keyvault/rtl/kv_read_client.sv",
+        "src/keyvault/rtl/kv_write_client.sv",
+        "src/sha512/rtl/sha512_h_constants.v",
+        "src/sha512/rtl/sha512_k_constants.v",
+        "src/sha512/rtl/sha512_w_mem.v",
+        "src/sha512_masked/rtl/sha512_masked_core.sv",
+        "src/sha512_masked/rtl/sha512_masked_defines_pkg.sv",
+        "src/sha512_masked/rtl/sha512_masked_lfsr.sv"
+      ]
+    },
+    "caliptra-ecc": {
+      "derivation": "Transitive in-snapshot RTL/package projection from the three selected DUTs and five liveness property or constraint files.",
+      "limitations": [
+        "The pinned checker interfaces do not match the selected RTL in all three formal configurations. Main-task role changes and internal cutpoints are not represented by a source file list."
+      ],
+      "retained_files": [
+        "LICENSE",
+        "src/caliptra_prim/rtl/caliptra_prim_assert.sv",
+        "src/caliptra_prim/rtl/caliptra_prim_assert_sec_cm.svh",
+        "src/caliptra_prim/rtl/caliptra_prim_assert_standard_macros.svh",
+        "src/caliptra_prim/rtl/caliptra_prim_flop_macros.sv",
+        "src/caliptra_prim/rtl/caliptra_prim_lfsr.sv",
         "src/ecc/config/compile.yml",
+        "src/ecc/config/ecc_top.vf",
         "src/ecc/formal/fv_ecc_block_overview.pdf",
         "src/ecc/formal/properties/fv_dsa_ctrl_constraints.sv",
         "src/ecc/formal/properties/fv_ecc_dsa_ctrl.sv",
@@ -354,13 +411,29 @@
         "src/ecc/rtl/ecc_pm_uop_pkg.sv",
         "src/ecc/rtl/ecc_ram_tdp_file.sv",
         "src/ecc/rtl/ecc_reg_pkg.sv",
-        "src/ecc/rtl/ecc_scalar_blinding.sv"
+        "src/ecc/rtl/ecc_scalar_blinding.sv",
+        "src/hmac/rtl/hmac_core.sv",
+        "src/hmac/rtl/hmac_param_pkg.sv",
+        "src/hmac_drbg/rtl/hmac_drbg.sv",
+        "src/keyvault/rtl/kv_defines_pkg.sv",
+        "src/keyvault/rtl/kv_fsm.sv",
+        "src/keyvault/rtl/kv_macros.svh",
+        "src/keyvault/rtl/kv_read_client.sv",
+        "src/keyvault/rtl/kv_read_rule_check.sv",
+        "src/keyvault/rtl/kv_write_client.sv",
+        "src/keyvault/rtl/kv_write_rule_check.sv",
+        "src/libs/rtl/caliptra_sva.svh",
+        "src/sha512/rtl/sha512_h_constants.v",
+        "src/sha512/rtl/sha512_k_constants.v",
+        "src/sha512_masked/rtl/sha512_masked_core.sv",
+        "src/sha512_masked/rtl/sha512_masked_defines_pkg.sv",
+        "src/sha512_masked/rtl/sha512_masked_w_mem.sv"
       ]
     },
     "opentitan-fpv": {
       "derivation": "Source-level dependency projection from the 20 selected properties, plus their eight referenced FuseSoC cores and generic commercial formal drivers.",
       "limitations": [
-        "Some FuseSoC dependencies are generated by the full OpenTitan monorepo, including top_pkg and technology-specific primitives; selected core files are retained as provenance, not claimed as a standalone FuseSoC closure."
+        "Formal testbenches use source-level dependencies from the selected cores. Generated primitive wrappers are recorded separately in sources.lock.json. Standalone library targets still require integration configurations."
       ],
       "retained_files": [
         "LICENSE",
@@ -422,12 +495,18 @@
         "hw/ip/prim/rtl/prim_sparse_fsm_flop.sv",
         "hw/ip/prim/rtl/prim_subreg_pkg.sv",
         "hw/ip/prim/rtl/prim_sync_reqack.sv",
+        "hw/ip/prim_generic/rtl/prim_generic_buf.sv",
+        "hw/ip/prim_generic/rtl/prim_generic_flop.sv",
+        "hw/ip/prim_generic/rtl/prim_generic_flop_2sync.sv",
+        "hw/ip/prim_generic/rtl/prim_generic_xnor2.sv",
         "hw/ip/tlul/common.core",
         "hw/ip/tlul/rtl/tlul_assert.sv",
         "hw/ip/tlul/rtl/tlul_pkg.sv",
+        "hw/top_earlgrey/formal/top_earlgrey_fpv_prim_cfgs.hjson",
         "hw/top_earlgrey/ip_autogen/alert_handler/fpv/alert_handler_esc_timer_fpv.core",
         "hw/top_earlgrey/ip_autogen/alert_handler/fpv/tb/alert_handler_esc_timer_bind_fpv.sv",
         "hw/top_earlgrey/ip_autogen/alert_handler/fpv/tb/alert_handler_esc_timer_tb.sv",
+        "hw/top_earlgrey/ip_autogen/alert_handler/fpv/tb/esc_after_load.tcl",
         "hw/top_earlgrey/ip_autogen/alert_handler/fpv/vip/alert_handler_esc_timer_assert_fpv.sv",
         "hw/top_earlgrey/ip_autogen/alert_handler/rtl/alert_handler_esc_timer.sv",
         "hw/top_earlgrey/ip_autogen/alert_handler/rtl/alert_handler_reg_pkg.sv",

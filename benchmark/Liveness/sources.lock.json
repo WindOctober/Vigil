@@ -20,6 +20,13 @@
       "license": "Apache-2.0",
       "url": "https://github.com/xlsynth/bedrock-rtl.git"
     },
+    "caliptra-ecc-v1.0": {
+      "commit": "e815e542b60d20c1895d7b1bec215ee092f7c3bd",
+      "kind": "git",
+      "license": "Apache-2.0",
+      "tag": "v1.0",
+      "url": "https://github.com/chipsalliance/caliptra-rtl.git"
+    },
     "caliptra-ecc": {
       "commit": "ecbfb6c847829438814b7f68cda1c0ba01d5e022",
       "kind": "git",
@@ -131,6 +138,51 @@
         "url": "https://github.com/lowRISC/ibex.git",
         "commit": "654ac71f91f7da5dc71942c9ba8d3103666c484e",
         "path": "LICENSE"
+      }
+    },
+    "opentitan-fpv/compile-support/fusesoc/prim_pkg.sv": {
+      "sha256": "35f73ccd166e41ad2572aae6271bee335dbad1dec98f9f77d92b476b1d0f2ad2",
+      "origin": {
+        "kind": "generated",
+        "commit": "a78922f14a8cc20c7ee569f322a04626f2ac6127",
+        "generator": "hw/ip/prim/util/primgen.py",
+        "implementation": "generic"
+      }
+    },
+    "opentitan-fpv/compile-support/fusesoc/prim_flop.sv": {
+      "sha256": "f51f3392bd5dd6f28ca554bb1afae66983b71c7708ea2f923d61dad3501a8099",
+      "origin": {
+        "kind": "generated",
+        "commit": "a78922f14a8cc20c7ee569f322a04626f2ac6127",
+        "generator": "hw/ip/prim/util/primgen.py",
+        "implementation": "generic"
+      }
+    },
+    "opentitan-fpv/compile-support/fusesoc/prim_buf.sv": {
+      "sha256": "be0b54139d84e1fe95986f7bcd6e4b0adf2b9fc83623939d49c3928c909be15e",
+      "origin": {
+        "kind": "generated",
+        "commit": "a78922f14a8cc20c7ee569f322a04626f2ac6127",
+        "generator": "hw/ip/prim/util/primgen.py",
+        "implementation": "generic"
+      }
+    },
+    "opentitan-fpv/compile-support/fusesoc/prim_xnor2.sv": {
+      "sha256": "972d752370d1e87d3f7b9380425631caccdadc4cd63c64ffd979b9e27c043a00",
+      "origin": {
+        "kind": "generated",
+        "commit": "a78922f14a8cc20c7ee569f322a04626f2ac6127",
+        "generator": "hw/ip/prim/util/primgen.py",
+        "implementation": "generic"
+      }
+    },
+    "opentitan-fpv/compile-support/fusesoc/prim_flop_2sync.sv": {
+      "sha256": "a8f852af4765c8e96430a85fd00dbe057d3673da3d53d951b41fe049b9d10822",
+      "origin": {
+        "kind": "generated",
+        "commit": "a78922f14a8cc20c7ee569f322a04626f2ac6127",
+        "generator": "hw/ip/prim/util/primgen.py",
+        "implementation": "generic"
       }
     }
   }
