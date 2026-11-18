@@ -67,3 +67,7 @@ impossible in the SCC or strictly decrease a known unsigned rank that never
 increases on its internal suffix steps. Without a justice literal, the event is
 the sample itself. This sufficient rule requires guaranteed infinite sampling
 (one advancing time base); failure to find a rank is not an RTL counterexample.
+
+`disable iff` cancels active assertion attempts; it does not assume reset stays
+inactive. A reset pulse between samples can cancel an attempt even if reset is
+inactive at the next sample. Vigil rejects cases where it cannot model cancellation.

@@ -9,6 +9,7 @@ It does not infer a property proof from the shape of an RTL assertion.
 - `verification::region` constructs establishment and closure obligations.
 - `verification::scc` identifies structural components, not concrete bad executions.
 - `logic` retains temporal formulas, normalization, and GF/FG acceptance planning.
+- `verification::liveness` checks the [reduced liveness contract](logical-reduction.md) against the RTL.
 
 A rank comparison, graph coverage result, or logical plan alone is not an RTL
 property proof. A proof rule must connect these components and justify every
