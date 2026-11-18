@@ -4,8 +4,9 @@ use super::ltl::{Binary as B, Ltl, Unary as U};
 use super::reactivity::{self, Clause};
 use super::spot::Spot;
 use crate::solver::Status;
+use crate::symbolic::formula::{BoolTerm, Formula};
 use serde::Deserialize;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -183,5 +184,33 @@ fn history_extension(histories: &[History]) -> Ltl {
             Ltl::unary(U::Next, atom).equivalent(h.update.clone()),
         );
         Ltl::binary(B::And, relation, Ltl::binary(B::And, initial, update))
+    })
+}
+
+pub(super) fn evaluate(
+    f: &Ltl,
+    formula: &mut Formula,
+    values: &BTreeMap<String, BoolTerm>,
+) -> Result<BoolTerm, String> {
+    Ok(match f {
+        Ltl::Constant(x) => formula.boolean(*x),
+        Ltl::Atom(x) => values
+            .get(x)
+            .ok_or_else(|| format!("unbound proposition {x}"))?
+            .clone(),
+        Ltl::Unary(U::Not, x) => {
+            let x = evaluate(x, formula, values)?;
+            formula.not(x)
+        }
+        Ltl::Binary(op @ (B::And | B::Or), a, b) => {
+            let a = evaluate(a, formula, values)?;
+            let b = evaluate(b, formula, values)?;
+            if *op == B::And {
+                formula.and(a, b)
+            } else {
+                formula.or(a, b)
+            }
+        }
+        _ => return Err("expected state predicate, found temporal operator".into()),
     })
 }

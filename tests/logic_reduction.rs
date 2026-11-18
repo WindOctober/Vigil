@@ -1,9 +1,15 @@
+use std::collections::BTreeMap;
 use std::time::Duration;
 use vigil::logic::{
     reduction::{self, Contract, Proposal},
     spot::Spot,
 };
-use vigil::solver::Status;
+use vigil::solver::{Config, Portfolio, Query, Status};
+use vigil::symbolic::formula::Formula;
+
+fn solver() -> Portfolio {
+    Portfolio::new(Config::new(env!("CARGO_BIN_EXE_vigil"))).unwrap()
+}
 
 fn response() -> (Contract, Proposal) {
     let original = Contract {
@@ -163,6 +169,76 @@ fn history_definitions_cannot_read_unbound_or_temporal_values() {
                 .contains("update must be Boolean")
         );
     }
+}
+
+#[test]
+fn checked_monitor_updates_on_samples_and_holds_between_them() {
+    let (original, proposal) = response();
+    let solver = solver();
+    let checked = reduction::check(&original, &proposal, &spot()).unwrap();
+    let mut f = Formula::default();
+    let p = f.bool_input("request".into());
+    let q = f.bool_input("response".into());
+    let sample = f.bool_input("sample".into());
+    let before = f.bool_input("history_current".into());
+    let after = f.bool_input("history_next".into());
+    let atoms = BTreeMap::from([("p".into(), p.clone()), ("q".into(), q.clone())]);
+    let slots = BTreeMap::from([("pending".into(), (before.clone(), after.clone()))]);
+    let extension = checked
+        .extend(&mut f, &atoms, sample.clone(), &slots)
+        .unwrap();
+    for sampled in [false, true] {
+        for (request, response, pending) in (0..8).map(|n| (n & 1 != 0, n & 2 != 0, n & 4 != 0)) {
+            let mut constraints = vec![extension.relation.clone()];
+            for (term, value) in [
+                (&sample, sampled),
+                (&p, request),
+                (&q, response),
+                (&before, pending),
+            ] {
+                constraints.push(if value {
+                    term.clone()
+                } else {
+                    f.not(term.clone())
+                });
+            }
+            let expected = if sampled {
+                (request || pending) && !response
+            } else {
+                pending
+            };
+            let query = Query::new(&constraints, &[after.clone().into()]).unwrap();
+            let answer = solver.check(&query).unwrap();
+            assert_eq!(
+                answer.status,
+                Status::Sat,
+                "extension must not restrict RTL inputs"
+            );
+            assert_eq!(
+                answer.model,
+                vec![vigil::solver::ModelValue::Bool(expected)]
+            );
+            constraints.push(if expected {
+                f.not(after.clone())
+            } else {
+                after.clone()
+            });
+            assert_eq!(
+                solver
+                    .check(&Query::new(&constraints, &[]).unwrap())
+                    .unwrap()
+                    .status,
+                Status::Unsat
+            );
+        }
+    }
+    assert_eq!(
+        solver
+            .check(&Query::new(&[extension.initial, before], &[]).unwrap())
+            .unwrap()
+            .status,
+        Status::Unsat
+    );
 }
 
 #[test]

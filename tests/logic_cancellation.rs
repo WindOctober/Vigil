@@ -5,6 +5,7 @@ use vigil::frontend;
 use vigil::logic::{
     cancellation::CancellationEvent,
     ltl::{Binary as B, Ltl, Unary as U},
+    reduction::{self, Proposal},
     source::SourceContract,
     spot::Spot,
 };
@@ -267,6 +268,138 @@ fn temporal_cancellation_keeps_failure_timing_and_no_abort_semantics() {
     let formula = named(&source.contract.target, &design, &source);
     assert!(eval(&formula, &[2, 4 | 8])[0]);
     assert!(!eval(&formula, &[0, 4 | 8])[0]);
+}
+
+#[test]
+fn cancellable_response_and_premises_have_checked_history_reductions() {
+    let (design, source) = load(
+        "P: assert property (@(posedge clk) disable iff(rst) p |-> s_eventually q); A: assume property (@(posedge clk) disable iff(p) q);",
+    );
+    assert_ne!(
+        source.cancellations[0].condition,
+        source.cancellations[1].condition
+    );
+    let c = &source.cancellations[0];
+    let a = &source.cancellations[1];
+    let ap = |signal: &str| {
+        source
+            .atoms
+            .iter()
+            .find_map(|(name, id)| match design.expression(*id).kind {
+                ExprKind::Signal(id) if design.signal(id).name == signal => Some(name.clone()),
+                _ => None,
+            })
+            .unwrap()
+    };
+    let premise_q = source
+        .contract
+        .assumptions
+        .atoms()
+        .into_iter()
+        .find(|name| source.atoms.contains_key(name))
+        .unwrap();
+    let (p, q, d, c, a) = (
+        ap("p"),
+        ap("q"),
+        &c.disabled,
+        c.interrupted.as_ref().unwrap(),
+        &a.disabled,
+    );
+    let proposal: Proposal = serde_json::from_value(serde_json::json!({
+        "histories":[
+            {"name":"pending", "initial":false,
+             "update":format!("!{q} & (({p} & !{d}) | (pending & !{c}))")},
+            {"name":"bad_assumption", "initial":false,
+             "update":format!("bad_assumption | !({a} | {premise_q})")}
+        ],
+        "target":format!("G F (!pending | {c} | {q})"),
+        "assumptions":"F G !bad_assumption"
+    }))
+    .unwrap();
+    let solver = solver();
+    let spot = spot();
+    let checked = reduction::check(&source.contract, &proposal, &spot).unwrap();
+    // Bind source observations to the actual checked monitor API. A single-
+    // sample premise needs no inter-sample accumulator, and cancellation must
+    // not clear a history that remembers an earlier premise violation.
+    let mut f = Formula::default();
+    let sample = f.bool_input("sample".into());
+    let values = source
+        .atoms
+        .values()
+        .map(|id| (*id, f.bool_input(format!("expr_{}", id.0))))
+        .collect();
+    let events = source
+        .cancellations
+        .iter()
+        .map(|c| {
+            (
+                c.condition,
+                CancellationEvent {
+                    disabled: f.boolean(true),
+                    occurred: f.boolean(true),
+                },
+            )
+        })
+        .collect();
+    let slots = source
+        .cancellations
+        .iter()
+        .filter(|c| c.interrupted.is_some())
+        .map(|c| {
+            (
+                c.condition,
+                (
+                    f.bool_input(format!("cancel_{}", c.condition.0)),
+                    f.bool_input(format!("cancel_next_{}", c.condition.0)),
+                ),
+            )
+        })
+        .collect();
+    let observed = source
+        .observe(&mut f, sample.clone(), &values, &events, &slots)
+        .unwrap();
+    let histories = proposal
+        .histories
+        .iter()
+        .map(|h| {
+            (
+                h.name.clone(),
+                (
+                    f.bool_input(h.name.clone()),
+                    f.bool_input(format!("next_{}", h.name)),
+                ),
+            )
+        })
+        .collect();
+    let extension = checked
+        .extend(&mut f, &observed.atoms, sample.clone(), &histories)
+        .unwrap();
+    let lost_violation = f.not(extension.next["bad_assumption"].clone());
+    let mut assertions = vec![
+        observed.relation,
+        extension.relation,
+        sample,
+        extension.current["bad_assumption"].clone(),
+    ];
+    assert_eq!(
+        solver
+            .check(&Query::new(&assertions, &[]).unwrap())
+            .unwrap()
+            .status,
+        Status::Sat
+    );
+    assertions.push(lost_violation);
+    assert_eq!(
+        solver
+            .check(&Query::new(&assertions, &[]).unwrap())
+            .unwrap()
+            .status,
+        Status::Unsat
+    );
+    let mut wrong = proposal;
+    wrong.target = "True".into();
+    assert!(reduction::check(&source.contract, &wrong, &spot).is_err());
 }
 
 #[test]

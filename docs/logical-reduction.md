@@ -24,3 +24,8 @@ For the target and premises separately, Spot must establish UNSAT for both
 past-LTL solver. It checks the use of memory against the original contract on
 every trace, not the meaning suggested by a variable name. Errors or timeouts
 never certify a reduction.
+
+Only successful checks create a `CheckedReduction`. Its monitor updates at
+the bound sampling event and holds otherwise. GF/FG clauses feed subsequent
+abstraction and ranking checks. `reduction_validated` is not `property_proved`;
+SAT indicates a logical mismatch, not a concrete RTL counterexample.
