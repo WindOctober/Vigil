@@ -24,14 +24,20 @@ the design inputs, target, clock, and initialization policy. There are
 no shared property templates or bind files. Upstream snapshots remain unchanged;
 source and property provenance is recorded beside the assertion.
 
-PWM cases reuse the upstream `SVSpec` verbatim. Other families retain the previous
-LTL-to-SVA translations, now inline with explicit sampling clocks. Their comments
+PWM cases reuse the upstream `SVSpec` verbatim. Other families express the
+progress guarantees in SVA with explicit sampling clocks. Their comments
 also record the upstream `SVSpec` (including `None` for I2C). These translations
 must not be presented as equivalent to all upstream backend configurations:
 several upstream SVA strings differ from the LTL formulas or are not valid Slang
 inputs. All cases use `"initialization": { "kind": "symbolic" }` to match
 the upstream Boolean model: each uninitialized storage bit may start at either
 0 or 1. Explicit RTL initializers are preserved; no startup reset is imposed.
+
+The upstream SMV model observes reset once per tick; Vigil also executes the
+asynchronous RTL reset between clock samples. For BLINK and GRAY properties 2
+and 3, the local premise requires reset eventually to remain inactive throughout
+each sampling interval (`FG !(rst || reset_seen)`), rather than only at its
+endpoint; the progress guarantee is unchanged.
 
 Generated SMV/AIG artifacts and bundled solver binaries are not benchmark
 inputs and are not retained. The source lock identifies the upstream revision

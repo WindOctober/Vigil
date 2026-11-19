@@ -20,8 +20,12 @@ module BLINK #(localparam CBITS = 15) (input clk, input rst, output reg led, out
   // Property source: neuralmc/upstream/NeurIPS25/Experiments/Liveness/1_blink.py
   // Upstream LTL: LTLSPEC F G (Verilog.BLINK.rst = FALSE) -> G F (Verilog.BLINK.led = TRUE)
   // Upstream SVSpec: (@(posedge clk) s_eventually !rst -> led)
-  // Existing LTL translation; equivalence to upstream SVSpec is not established.
+  // Observe reset assertions between rising edges as well as at the sampling edge.
+  bit reset_seen;
+  always @(posedge clk or posedge rst)
+    reset_seen <= rst;
+
   liveness_a: assert property (@(posedge clk)
-      (s_eventually always !rst) implies (always s_eventually led));
+      (s_eventually always !(rst || reset_seen)) implies (always s_eventually led));
   // Vigil property: end
 endmodule

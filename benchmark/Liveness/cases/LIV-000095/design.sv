@@ -16,9 +16,13 @@ module GRAY #(localparam CBITS = 14) (input clk, input rst, output reg [CBITS-1:
   // Property source: neuralmc/upstream/NeurIPS25/Experiments/Liveness/2_gray.py
   // Upstream LTL: LTLSPEC F G (Verilog.GRAY.rst = FALSE) -> G F (Verilog.GRAY.sig = TRUE & X Verilog.GRAY.sig = FALSE)
   // Upstream SVSpec: (@(posedge clk) s_eventually (!rst implies (sig and s_nexttime !sig)))
-  // Existing LTL translation; equivalence to upstream SVSpec is not established.
+  // Observe reset assertions between rising edges as well as at the sampling edge.
+  bit reset_seen;
+  always @(posedge clk or posedge rst)
+    reset_seen <= rst;
+
   liveness_a: assert property (@(posedge clk)
-      (s_eventually always !rst) implies
+      (s_eventually always !(rst || reset_seen)) implies
       (always s_eventually (sig and s_nexttime !sig)));
   // Vigil property: end
 endmodule
