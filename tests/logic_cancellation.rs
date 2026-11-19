@@ -342,22 +342,8 @@ fn cancellable_response_and_premises_have_checked_history_reductions() {
             )
         })
         .collect();
-    let slots = source
-        .cancellations
-        .iter()
-        .filter(|c| c.interrupted.is_some())
-        .map(|c| {
-            (
-                c.condition,
-                (
-                    f.bool_input(format!("cancel_{}", c.condition.0)),
-                    f.bool_input(format!("cancel_next_{}", c.condition.0)),
-                ),
-            )
-        })
-        .collect();
     let observed = source
-        .observe(&mut f, sample.clone(), &values, &events, &slots)
+        .observe(&mut f, sample.clone(), &values, &events)
         .unwrap();
     let histories = proposal
         .histories
@@ -407,9 +393,6 @@ fn host_observations_accumulate_pulses_and_clear_only_after_sampling() {
     let (_, source) = source("p |-> s_eventually q");
     let c = &source.cancellations[0];
     let mut f = Formula::default();
-    let before = f.bool_input("cancel_before".into());
-    let after = f.bool_input("cancel_after".into());
-    let slots = BTreeMap::from([(c.condition, (before.clone(), after.clone()))]);
     let sample = f.bool_input("sample".into());
     let now = f.bool_input("now".into());
     let pulse = f.bool_input("pulse".into());
@@ -426,8 +409,9 @@ fn host_observations_accumulate_pulses_and_clear_only_after_sampling() {
         .map(|id| (*id, f.boolean(false)))
         .collect();
     let observation = source
-        .observe(&mut f, sample.clone(), &values, &events, &slots)
+        .observe(&mut f, sample.clone(), &values, &events)
         .unwrap();
+    let (before, after) = observation.histories[c.interrupted.as_ref().unwrap()].clone();
     let accumulated = f.or(before.clone(), pulse.clone());
     let accumulated = f.or(accumulated, now.clone());
     let emitted = f.eq(
@@ -475,7 +459,94 @@ fn host_observations_accumulate_pulses_and_clear_only_after_sampling() {
     let sample = f.boolean(true);
     assert!(
         source
-            .observe(&mut f, sample, &values, &BTreeMap::new(), &slots)
+            .observe(&mut f, sample, &values, &BTreeMap::new())
             .is_err()
     );
+}
+
+#[test]
+fn cancellation_histories_share_only_the_same_step_event_in_one_sampling_domain() {
+    let (_, source) = load(
+        "P: assert property (@(posedge clk) disable iff (rst) s_eventually p);
+        A: assume property (@(posedge clk) disable iff (q) s_eventually p);",
+    );
+    let [a, b] = source.cancellations.as_slice() else {
+        panic!("expected two disables")
+    };
+    let names = [
+        a.interrupted.as_ref().unwrap(),
+        b.interrupted.as_ref().unwrap(),
+    ];
+    let mut f = Formula::default();
+    let sample = f.bool_input("sample".into());
+    let event = f.bool_input("event".into());
+    let pulse = f.bool_input("pulse".into());
+    let values = source
+        .atoms
+        .values()
+        .map(|id| (*id, f.boolean(false)))
+        .collect();
+    let solver = solver();
+    // Both conditions have the same instantaneous value. A different pulse
+    // between samples must nevertheless distinguish their stored histories.
+    for (second, expected) in [(event.clone(), Status::Unsat), (pulse, Status::Sat)] {
+        let events = BTreeMap::from([
+            (
+                a.condition,
+                CancellationEvent {
+                    disabled: f.boolean(false),
+                    occurred: event.clone(),
+                },
+            ),
+            (
+                b.condition,
+                CancellationEvent {
+                    disabled: f.boolean(false),
+                    occurred: second,
+                },
+            ),
+        ]);
+        let obs = source
+            .observe(&mut f, sample.clone(), &values, &events)
+            .unwrap();
+        let (_, post_a) = &obs.histories[names[0]];
+        let (_, post_b) = &obs.histories[names[1]];
+        let equal = f.eq(post_a.clone(), post_b.clone());
+        let different = f.not(equal);
+        let idle = f.not(sample.clone());
+        let q = Query::new(
+            &[
+                obs.initial.clone(),
+                obs.relation.clone(),
+                idle.clone(),
+                different,
+            ],
+            &[],
+        )
+        .unwrap();
+        assert_eq!(solver.check(&q).unwrap().status, expected);
+
+        // A second sampler can clear even while the first one retains.
+        let other = f.bool_input("other_clock".into());
+        let obs2 = source
+            .observe(&mut f, other.clone(), &values, &events)
+            .unwrap();
+        let cleared = f.not(obs2.histories[names[0]].1.clone());
+        let q = Query::new(
+            &[
+                obs.initial,
+                obs.relation,
+                obs2.initial,
+                obs2.relation,
+                idle,
+                other,
+                event.clone(),
+                post_a.clone(),
+                cleared,
+            ],
+            &[],
+        )
+        .unwrap();
+        assert_eq!(solver.check(&q).unwrap().status, Status::Sat);
+    }
 }

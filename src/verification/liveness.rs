@@ -20,6 +20,7 @@ use crate::{
     vir::{Design, ExprId, ExprKind},
 };
 use std::collections::BTreeMap;
+mod observations;
 
 #[derive(serde::Serialize)]
 pub struct Report {
@@ -36,8 +37,8 @@ fn slots(f: &mut Formula, family: &str, i: usize) -> (BoolTerm, BoolTerm) {
     )
 }
 
-// A single external input (possibly negated or cast) has no hidden intra-step
-// transitions in the settled-input model. Do not approximate internal reset pulses.
+// External inputs change atomically in the settled-input model. Evaluate the
+// whole predicate at each boundary; do not infer events on internal RTL signals.
 fn input_condition(d: &Design, sys: &TransitionSystem, id: ExprId) -> bool {
     match d.expression(id).kind {
         ExprKind::Signal(s) => d
@@ -46,6 +47,9 @@ fn input_condition(d: &Design, sys: &TransitionSystem, id: ExprId) -> bool {
         ExprKind::Constant(_) => true,
         ExprKind::Unary { operand, .. } | ExprKind::Cast { value: operand, .. } => {
             input_condition(d, sys, operand)
+        }
+        ExprKind::Binary { left, right, .. } => {
+            input_condition(d, sys, left) && input_condition(d, sys, right)
         }
         _ => false,
     }
@@ -106,7 +110,7 @@ pub(super) fn verify(
         .iter()
         .any(|c| !input_condition(design, &sys, c.condition))
     {
-        return Err("unresolved intra-step cancellation: expected a direct input condition".into());
+        return Err("unresolved intra-step cancellation: expected an input-only predicate of constants, casts, unary or binary operators".into());
     }
     let f = &mut sys.formula;
     let values = source
@@ -115,8 +119,7 @@ pub(super) fn verify(
         .map(|id| (*id, f.is_true(sys.pre_expressions[id].clone())))
         .collect();
     let mut events = BTreeMap::new();
-    let mut cancel_cells = BTreeMap::new();
-    for (i, c) in source.cancellations.iter().enumerate() {
+    for c in &source.cancellations {
         let disabled = f.is_true(sys.post_expressions[&c.condition].clone());
         events.insert(
             c.condition,
@@ -125,37 +128,23 @@ pub(super) fn verify(
                 disabled,
             },
         );
-        cancel_cells.insert(c.condition, slots(f, "cancel", i));
     }
-    let ap = source.observe(f, sample.clone(), &values, &events, &cancel_cells)?;
+    let ap = source.observe(f, sample.clone(), &values, &events)?;
     let cells = checked
         .histories()
         .enumerate()
         .map(|(i, (name, ..))| (name.to_owned(), slots(f, "history", i)))
         .collect();
     let ext = checked.extend(f, &ap.atoms, sample.clone(), &cells)?;
-    let mut initial = f.and(initial, ap.initial);
+    let mut initial = f.and(initial, ap.initial.clone());
     initial = f.and(initial, ext.initial.clone());
-    let mut step = f.and(schedule, ap.relation);
+    let mut step = f.and(schedule, ap.relation.clone());
     step = f.and(step, ext.relation.clone());
-    for obs in graph.observations() {
-        let (pre, post) = sys
-            .observations
-            .get(&obs.variable)
-            .ok_or("missing observation")?;
-        let (a, b) = cells
-            .get(&obs.target)
-            .filter(|_| obs.kind == "history" && pre.width() == 1)
-            .ok_or_else(|| format!("invalid one-bit history observation: {}", obs.target))?;
-        let a = f.logic_from_bool(a.clone());
-        let b = f.logic_from_bool(b.clone());
-        let bind = f.same_value(pre.clone(), a);
-        initial = f.and(initial, bind.clone());
-        step = f.and(step, bind);
-        let bind = f.same_value(post.clone(), b);
-        step = f.and(step, bind);
-    }
-    sys.observations_bound = graph.observations().len() == sys.observations.len();
+    let histories = observations::ProofHistories {
+        reduction: &cells,
+        source: &ap,
+    };
+    histories.bind(model, &source, &mut sys, &mut initial, &mut step)?;
     let mut report = Report {
         property_proved: false,
         property_refuted: false,
@@ -176,9 +165,20 @@ pub(super) fn verify(
         report.coverage = format!("{:?}", coverage.verdict);
         if coverage.verdict != Verdict::Proven {
             for c in coverage.checks {
-                report
-                    .obligations
-                    .push(serde_json::json!({"check":c.name,"outcome":c.outcome()}));
+                let mut result = serde_json::json!({"check":c.name,"outcome":c.outcome()});
+                if c.outcome() == "counterexample" && !c.proof_witness.is_empty() {
+                    result["proof_observations"] = serde_json::json!(
+                        c.proof_witness
+                            .iter()
+                            .map(
+                                |v| serde_json::json!({"alias":v.name, "frame":match v.frame {
+                            super::Frame::Before => "pre", super::Frame::After => "post"
+                        }, "value":v.bits})
+                            )
+                            .collect::<Vec<_>>()
+                    );
+                }
+                report.obligations.push(result);
             }
             return Ok(report);
         }
@@ -242,10 +242,7 @@ pub(super) fn verify(
                     sample,
                     suffix,
                     justice,
-                    cells: cells
-                        .into_values()
-                        .chain(cancel_cells.into_values())
-                        .collect(),
+                    cells: cells.into_values().chain(ap.cells).collect(),
                 },
             );
         }
@@ -263,6 +260,7 @@ pub(super) fn verify(
             let base = sys.formula.and(eligible.clone(), internal);
             let mut evidence = None;
             let mut trials = vec![];
+            let mut rejected = vec![];
             for (j, event) in justice.iter().enumerate() {
                 let trigger = sys.formula.and(sample.clone(), event.clone());
                 let check = |violation: BoolTerm| -> Result<Status, String> {
@@ -282,14 +280,20 @@ pub(super) fn verify(
                         .all(|n| r.region.contains(&crate::abstraction::NodeId(*n)))
                 }) {
                     let f = &mut sys.formula;
-                    let order = RankOrder::new(
-                        f,
-                        &sys.pre_expressions[&rank.expression],
-                        &sys.post_expressions[&rank.expression],
-                    )
-                    .map_err(|e| e.to_string())?;
+                    let pre = &sys.pre_expressions[&rank.expression];
+                    let post = &sys.post_expressions[&rank.expression];
+                    let order = RankOrder::new(f, pre, post).map_err(|e| e.to_string())?;
                     let holds = order.holds(f, trigger.clone());
-                    let status = check(f.not(holds))?;
+                    let (status, local) = histories.check_rank(
+                        solver,
+                        &[base.clone(), f.not(holds)],
+                        &trigger,
+                        pre,
+                        post,
+                    )?;
+                    if let Some(local) = local {
+                        rejected.push(serde_json::json!({"rank":rank.name,"event":j,"step":local}));
+                    }
                     if status == Status::Unsat {
                         evidence = Some(format!("{} decreases on event {j}", rank.name));
                         break;
@@ -301,7 +305,11 @@ pub(super) fn verify(
                 }
             }
             complete &= evidence.is_some();
-            report.obligations.push(serde_json::json!({"clause":clause.formula.to_string(),"scc":region.iter().map(|n|&graph.nodes()[*n].name).collect::<Vec<_>>(),"proved_by":evidence,"attempts":trials}));
+            let mut result = serde_json::json!({"clause":clause.formula.to_string(),"scc":region.iter().map(|n|&graph.nodes()[*n].name).collect::<Vec<_>>(),"proved_by":evidence,"attempts":trials});
+            if evidence.is_none() && !rejected.is_empty() {
+                result["local_steps_reachability_unchecked"] = serde_json::json!(rejected);
+            }
+            report.obligations.push(result);
         }
     }
     if route.is_some() {

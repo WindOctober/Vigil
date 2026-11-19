@@ -72,7 +72,11 @@ impl SourceContract {
         };
         let atoms: Vec<_> = self.atoms.iter().map(|(name, id)| {
             let expr = design.expression(*id);
-            serde_json::json!({"name":name,"expression_id":id.0,"expression":format!("{:?}",expr.kind),"source":source(*id)})
+            let history = self.sampled_operand(design, name).and_then(|(value, _)| {
+                crate::symbolic::logic::shape(&design.expression(value).ty).ok().map(|(width, ..)|
+                    serde_json::json!({"vig_observe":"sampled_operand","vig_of":name,"width":width}))
+            });
+            serde_json::json!({"name":name,"expression_id":id.0,"expression":format!("{:?}",expr.kind),"source":source(*id),"graph_history":history})
         }).collect();
         serde_json::json!({
             "component":"logical_reduction", "property_proved":false,
@@ -87,6 +91,7 @@ impl SourceContract {
                 "condition":format!("{:?}", design.expression(c.condition).kind),
                 "source":source(c.condition),
                 "disabled_ap":c.disabled,"interrupted_ap":c.interrupted,
+                "graph_history":c.interrupted.as_ref().map(|name| serde_json::json!({"vig_observe":"cancel_history","vig_of":name})),
                 "disabled_semantics":"unsampled disable condition at current assertion evaluation",
                 "interrupted_semantics":"cancellation since previous sample, including current disable; only affects attempts started earlier",
                 "binding":"host-owned event observations; never free RTL inputs or agent assumptions"
@@ -94,6 +99,19 @@ impl SourceContract {
             "candidate_fields":{"histories":[{"name":"history_name","initial":false,"update":"Boolean expression over current AP and histories"}],
                 "target":"Boolean combination of GF/FG state predicates", "assumptions":"Boolean combination of GF/FG state predicates"}
         })
+    }
+
+    /// Return the exact operand and resolved clock of a value-change AP.
+    /// A graph alias must not select a signal by spelling or create new history.
+    pub(crate) fn sampled_operand(&self, design: &Design, ap: &str) -> Option<(ExprId, TimingId)> {
+        match design.expression(*self.atoms.get(ap)?).kind {
+            ExprKind::SampledValue(SampledValueExpr::ValueChange {
+                value,
+                clock: SamplingClock::Resolved(timing),
+                ..
+            }) => Some((value, timing)),
+            _ => None,
+        }
     }
 
     /// Bind one execution observation to the sample-word interface. The caller
@@ -106,7 +124,6 @@ impl SourceContract {
         sample: BoolTerm,
         values: &BTreeMap<ExprId, BoolTerm>,
         events: &BTreeMap<ExprId, CancellationEvent>,
-        slots: &BTreeMap<ExprId, (BoolTerm, BoolTerm)>,
     ) -> Result<Observations, String> {
         let atoms = self
             .atoms
@@ -119,7 +136,7 @@ impl SourceContract {
                     .ok_or_else(|| format!("missing sampled expression {}", id.0))
             })
             .collect::<Result<_, _>>()?;
-        cancellation::observe(&self.cancellations, f, sample, events, slots, atoms)
+        cancellation::observe(&self.cancellations, f, sample, events, atoms)
     }
 }
 

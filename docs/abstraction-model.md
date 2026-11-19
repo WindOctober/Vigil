@@ -25,6 +25,19 @@ An unsigned integral declaration annotated with `vig_observe="kind"` and
 shadow, or modify RTL state. Loading preserves the alias; verification requires
 its binding to checker-owned state and rejects unbound aliases.
 
+Use `vig_observe="history"` for a checked reduction history or
+`vig_observe="cancel_history"` for the stored accumulator of a host-listed
+`cancelN_since` event (`vig_of` is its exact name). Both are one bit. The
+accumulator starts false and records cancellations across global steps. At a
+sample the event includes the current disable, then the stored bit clears.
+It is neither the current reset level nor the pending state of an attempt.
+Distinct names can refer to the same accumulator when the bound step event,
+sample, and initialization are identical; pending obligations are not merged.
+For an AP whose expression is `$stable`, `$changed`, `$rose`, or `$fell`,
+`vig_observe="sampled_operand", vig_of="apN"` reads the existing previous
+sample of its operand, on the AP's resolved edge. Declare it as an unsigned
+four-state `logic` of the listed width so its initial X/Z bits are preserved.
+
 A one-bit property annotated with `vig_invariant, vig_on="NodeA,NodeB"` is
 conjoined with each named node predicate. It must satisfy initial and successor
 coverage, not an additional assumption. The original region predicates remain

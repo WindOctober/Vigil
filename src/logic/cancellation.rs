@@ -21,8 +21,8 @@ pub struct Cancellation {
 /// a pulse that has ended before the current sample. `disabled` is the unsampled
 /// value at assertion evaluation, not a preponed or prospective sampled value.
 /// Both terms denote definite truth: X/Z alone do not activate cancellation.
-/// TODO: Support compound and internally driven disable conditions once the
-/// execution adapter can account for every cancellation between samples.
+/// TODO: Support internally driven disable conditions once the execution
+/// adapter can account for their transitions between samples.
 pub struct CancellationEvent {
     pub disabled: BoolTerm,
     pub occurred: BoolTerm,
@@ -30,6 +30,11 @@ pub struct CancellationEvent {
 
 pub struct Observations {
     pub atoms: BTreeMap<String, BoolTerm>,
+    /// Stored prefix of each `_since` event, before incorporating this step.
+    /// Keys are logical names; the values are read-only product boundaries.
+    pub histories: BTreeMap<String, (BoolTerm, BoolTerm)>,
+    /// One boundary pair per physical cell, for concrete witness stitching.
+    pub(crate) cells: Vec<(BoolTerm, BoolTerm)>,
     pub initial: BoolTerm,
     pub relation: BoolTerm,
     pub updates: HashMap<Term, Term>,
@@ -42,10 +47,16 @@ pub(super) fn observe(
     f: &mut Formula,
     sample: BoolTerm,
     events: &BTreeMap<ExprId, CancellationEvent>,
-    slots: &BTreeMap<ExprId, (BoolTerm, BoolTerm)>,
     mut atoms: BTreeMap<String, BoolTerm>,
 ) -> Result<Observations, String> {
     let mut auxiliary = Auxiliary::new(f);
+    let mut histories = BTreeMap::new();
+    let mut cells = Vec::new();
+    let mut symbols = Formula::default();
+    // Local to one sample domain. Every accumulator starts false and clears
+    // after that same sample, so identical step-event terms imply identical
+    // recurrences. No source-name matching or trace-equivalence heuristic.
+    let mut by_event = HashMap::new();
     for binding in bindings {
         let event = events
             .get(&binding.condition)
@@ -54,18 +65,29 @@ pub(super) fn observe(
         let Some(name) = &binding.interrupted else {
             continue;
         };
-        let (before, after) = slots
-            .get(&binding.condition)
-            .ok_or("missing cancellation history slot")?;
         let occurred = f.or(event.occurred.clone(), event.disabled.clone());
-        let interrupted = f.or(before.clone(), occurred);
-        let clear = f.boolean(false);
-        let update = f.ite(sample.clone(), clear.clone(), interrupted.clone());
-        auxiliary.define(f, before.clone(), after.clone(), update, Some(clear));
+        let (cell, interrupted) = by_event
+            .entry(occurred.clone())
+            .or_insert_with(|| {
+                let i = cells.len();
+                let before = symbols.bool_input(format!("cancel_{i}_pre"));
+                let after = symbols.bool_input(format!("cancel_{i}_post"));
+                let interrupted = f.or(before.clone(), occurred);
+                let clear = f.boolean(false);
+                let update = f.ite(sample.clone(), clear.clone(), interrupted.clone());
+                auxiliary.define(f, before.clone(), after.clone(), update, Some(clear));
+                let cell = (before, after);
+                cells.push(cell.clone());
+                (cell, interrupted)
+            })
+            .clone();
+        histories.insert(name.clone(), cell);
         atoms.insert(name.clone(), interrupted);
     }
     Ok(Observations {
         atoms,
+        histories,
+        cells,
         initial: auxiliary.initial,
         relation: auxiliary.relation,
         updates: auxiliary.updates,
