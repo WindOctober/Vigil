@@ -24,19 +24,17 @@ vendor-VIP notes inside comments, not active properties.
 Vigil expands the 30 labels over their applicable upstream Bazel formal target
 configurations. Tool-identical JG/VCF elaborations are merged, producing a full
 matrix of 3711 tasks. The original selection contained one configuration per
-design/property family. The maintained suite excludes the 102 configurations
-that require Cadence's `jasper_scoreboard_3`, leaving 28 cases with their
-original identifiers. The upstream snapshot and configuration matrix are unchanged.
+design/property family. The maintained suite retains 23 cases with their
+original identifiers. It excludes configurations whose active formal monitors
+instantiate an unavailable vendor scoreboard or AXI verification IP.
+The upstream snapshot and configuration matrix are unchanged.
 
 The properties are standard SVA after macro expansion. The upstream formal test
 matrix uses Cadence JasperGold (`jg`) and Synopsys VC Formal (`vcf`).
-Retained cases that require AXI VIP or `snps_fml_scoreboard` declare those
-dependencies in `unsupported_requirements`; no substitute is assumed.
 
 See `../manifests/bedrock-formal-configs.json` for the upstream configuration
-graph. Numbered cases contain the dependency-ordered source closure, complete
-defines and top-level parameter overrides. Their `unsupported_requirements`
-retain unresolved startup protocols, Tcl constraints and vendor dependencies.
+graph. Numbered cases contain the dependency-ordered source closure, defines
+and top-level parameter overrides.
 For cases 225–228, 242–245, 286–289 and 299–308, `normalized/` supplies the
 selected Tcl properties as bound SV environments and clocked startup sequences
 in `case.json`. Credit variants retain the additional bounded reset cycle and
