@@ -120,6 +120,9 @@ impl Lowerer {
                     self.declare(block, scope, true)?;
                 }
             }
+            // These declare templates, not running assertions. Slang
+            // supplies its bound body at each use, including the actual arguments.
+            "Sequence" | "Property" => return Ok(()),
             "Port" | "ContinuousAssign" | "TypeAlias" | "TypeParameter" | "ExplicitImport"
             | "WildcardImport" | "Genvar" | "EmptyMember" | "ClockingBlock" => {}
             kind => return Err(self.unsupported("symbol", kind, &s.source)),

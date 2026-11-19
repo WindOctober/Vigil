@@ -40,6 +40,117 @@ fn fixture(top: &str) -> CompileRequest {
     }
 }
 
+#[test]
+fn named_assertions_use_each_calls_bound_arguments_clock_and_repetition() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("dut.sv");
+    std::fs::write(
+        &path,
+        r#"
+        package seqs;
+            sequence pair(x, y); x ##2 y; endsequence
+            sequence forward(sequence s); s; endsequence
+        endpackage
+        module dut(input bit clk, a, b);
+            import seqs::*;
+            property sampled_pair(x, y=a); @(negedge clk) pair(x,y); endproperty
+            A: assert property (sampled_pair(b));
+            B: assume property (@(posedge clk) forward(pair(a,b))[*2:3]);
+        endmodule"#,
+    )
+    .unwrap();
+    let mut request = fixture("dut");
+    request.source_files = vec![path.to_string_lossy().into_owned()];
+    let d = lower(&request).unwrap().design;
+    assert_eq!(d.properties().len(), 2, "templates are not obligations");
+    for (name, edge, kind, actuals) in [
+        ("A", EdgeKind::NegEdge, PropertyKind::Assert, ["b", "a"]),
+        ("B", EdgeKind::PosEdge, PropertyKind::Assume, ["a", "b"]),
+    ] {
+        let p = d.properties().iter().find(|p| p.name == name).unwrap();
+        assert_eq!(p.kind, kind);
+        let TemporalExprKind::Clocking {
+            timing,
+            mut expression,
+        } = d.temporal(p.expression).kind
+        else {
+            panic!()
+        };
+        assert!(
+            matches!(d.timing(timing).kind, TimingControlKind::SignalEvent {edge:e,..} if e == edge)
+        );
+        if name == "B" {
+            let TemporalExprKind::SequenceWithMatch {
+                sequence,
+                repetition: Some(rep),
+                ref match_items,
+            } = d.temporal(expression).kind
+            else {
+                panic!()
+            };
+            assert!(match_items.is_empty());
+            assert_eq!(rep.kind, RepetitionKind::Consecutive);
+            assert_eq!(rep.range, CycleRange::new(2, Some(3)).unwrap());
+            expression = sequence;
+        }
+        let TemporalExprKind::SequenceConcat(elements) = &d.temporal(expression).kind else {
+            panic!()
+        };
+        let values: Vec<_> = elements
+            .iter()
+            .map(|e| {
+                let TemporalExprKind::Simple {
+                    expression,
+                    repetition: None,
+                } = d.temporal(e.sequence).kind
+                else {
+                    panic!()
+                };
+                let ExprKind::Signal(id) = d.expression(expression).kind else {
+                    panic!()
+                };
+                (d.signal(id).name.as_str(), e.delay)
+            })
+            .collect();
+        assert_eq!(
+            values,
+            [
+                (actuals[0], CycleRange::new(0, Some(0)).unwrap()),
+                (actuals[1], CycleRange::new(2, Some(2)).unwrap())
+            ]
+        );
+    }
+}
+
+#[test]
+fn an_unused_sequence_is_inert_but_an_instance_cannot_drop_attempt_local_state() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("dut.sv");
+    let mut request = fixture("dut");
+    request.source_files = vec![path.to_string_lossy().into_owned()];
+    for (operand, should_pass) in [("a", true), ("captured", false)] {
+        std::fs::write(
+            &path,
+            format!(
+                "module dut(input bit clk, a);
+            sequence captured; bit tmp; (1, tmp = a) ##1 tmp; endsequence
+            A: assert property (@(posedge clk) {operand}); endmodule"
+            ),
+        )
+        .unwrap();
+        let result = lower(&request);
+        if should_pass {
+            result.unwrap();
+        } else {
+            let error = result.unwrap_err().to_string();
+            assert!(
+                error.contains("assertion instance with local state"),
+                "{error}"
+            );
+        }
+    }
+}
+
 fn sample_event(design: &Design, expression: ExprId) -> (EdgeKind, SignalId) {
     let clock = match &design.expression(expression).kind {
         ExprKind::SampledValue(

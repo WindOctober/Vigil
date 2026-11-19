@@ -9,7 +9,7 @@ impl Lowerer {
         scope: ScopeId,
         category: TemporalCategory,
     ) -> Result<TemporalId> {
-        let raw = self.session.pin_mut().temporal(statement.temporal)?;
+        let (raw, _) = self.temporal_node(statement.temporal, category)?;
         let root = if raw.kind == "Clocking" {
             self.temporal(statement.temporal, scope, None, category)?
         } else {
@@ -59,6 +59,25 @@ impl Lowerer {
         }))
     }
 
+    /// Inspect the instantiated body, not the assertion symbol. Repetition
+    /// belongs to the use site and must not disappear while unwrapping it.
+    fn temporal_node(
+        &mut self,
+        raw: u32,
+        mut category: TemporalCategory,
+    ) -> Result<(bridge::AstTemporal, TemporalCategory)> {
+        let mut node = self.session.pin_mut().temporal(raw)?;
+        while node.repetition.is_empty() {
+            category = match node.kind.as_str() {
+                "BoundSequence" => TemporalCategory::Sequence,
+                "BoundProperty" => TemporalCategory::Property,
+                _ => break,
+            };
+            node = self.session.pin_mut().temporal(node.a)?;
+        }
+        Ok((node, category))
+    }
+
     pub(super) fn temporal(
         &mut self,
         raw: u32,
@@ -67,11 +86,9 @@ impl Lowerer {
         category: TemporalCategory,
     ) -> Result<TemporalId> {
         use TemporalCategory::{Property, Sequence};
-        let n = self.session.pin_mut().temporal(raw)?;
+        let (n, category) = self.temporal_node(raw, category)?;
         let kind = match n.kind.as_str() {
-            "Simple" => {
-                let clock = clock
-                    .ok_or_else(|| self.unsupported("assertion clock", "unresolved", &n.source))?;
+            "Simple" | "BoundSequence" => {
                 let repetition = if n.repetition.is_empty() {
                     None
                 } else {
@@ -85,9 +102,20 @@ impl Lowerer {
                         range: range(&n.range)?,
                     })
                 };
-                TemporalExprKind::Simple {
-                    expression: self.expression(n.expr, scope, ExprContext::Property(clock))?,
-                    repetition,
+                if n.kind == "BoundSequence" {
+                    TemporalExprKind::SequenceWithMatch {
+                        sequence: self.temporal(n.a, scope, clock, Sequence)?,
+                        repetition,
+                        match_items: vec![],
+                    }
+                } else {
+                    let clock = clock.ok_or_else(|| {
+                        self.unsupported("assertion clock", "unresolved", &n.source)
+                    })?;
+                    TemporalExprKind::Simple {
+                        expression: self.expression(n.expr, scope, ExprContext::Property(clock))?,
+                        repetition,
+                    }
                 }
             }
             "Clocking" => {

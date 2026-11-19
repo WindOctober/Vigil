@@ -29,6 +29,7 @@
 #include "slang/syntax/AllSyntax.h"
 #include "slang/util/VersionInfo.h"
 #include "vigil/src/ffi.rs.h"
+#include <algorithm>
 #include <deque>
 #include <stdexcept>
 #include <unordered_map>
@@ -301,6 +302,7 @@ rust::Vec<uint32_t> SlangSession::roots() {
       // Imports affect Slang lookup only; all value/call references below
       // already identify the original declaration, not a copied import.
       if (member.kind != SymbolKind::Definition &&
+          member.kind != SymbolKind::Sequence && member.kind != SymbolKind::Property &&
           member.kind != SymbolKind::EmptyMember &&
           member.kind != SymbolKind::ExplicitImport &&
           member.kind != SymbolKind::WildcardImport)
@@ -899,7 +901,28 @@ AstTemporal SlangSession::temporal(uint32_t id) {
     auto &a = t.as<SimpleAssertionExpr>();
     // isNullExpr denotes a constant-false sequence, not a missing expression.
     // Preserve its ordinary expression and repetition just like any predicate.
-    r.expr = p.expressions.add(&a.expr);
+    if (a.expr.bad()) {
+      r.kind = "invalid bound assertion operand";
+      break;
+    }
+    if (a.expr.kind == ExpressionKind::AssertionInstance) {
+      const auto &inst = a.expr.as<AssertionInstanceExpression>();
+      if (inst.isRecursiveProperty) {
+        r.kind = "recursive property instance";
+        break;
+      }
+      if (!inst.localVars.empty() ||
+          std::any_of(inst.arguments.begin(), inst.arguments.end(),
+                      [](const auto &arg) { return std::get<0>(arg)->isLocalVar(); })) {
+        r.kind = "assertion instance with local state";
+        break;
+      }
+      // Includes temporal actuals bound to a formal assertion port.
+      r.kind = a.expr.type->isSequenceType() ? "BoundSequence" : "BoundProperty";
+      r.a = p.temporals.add(&inst.body);
+    } else {
+      r.expr = p.expressions.add(&a.expr);
+    }
     if (a.repetition) {
       r.range = range(a.repetition->range);
       switch (a.repetition->kind) {
