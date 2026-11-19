@@ -2,9 +2,9 @@ use serde_json::json;
 use vigil::case::Case;
 use vigil::ffi::CompileRequest;
 use vigil::frontend::lower_with_startup;
-use vigil::initialization::Sequence;
+use vigil::initialization::{Initialization, Sequence};
 use vigil::solver::{Backend, Config, Portfolio, Query, Status};
-use vigil::symbolic::transition::{InitialOptions, TransitionSystem};
+use vigil::symbolic::transition::{InitialOptions, TransitionOptions, TransitionSystem};
 
 fn request(top: &str) -> CompileRequest {
     CompileRequest {
@@ -39,12 +39,18 @@ fn sequence() -> Sequence {
 }
 
 fn statuses(sequence: &Sequence, expected: &str) -> Result<(Status, Status), String> {
-    statuses_for(&request("startup_sequence"), sequence, expected)
+    statuses_for(
+        &request("startup_sequence"),
+        sequence,
+        Default::default(),
+        expected,
+    )
 }
 
 fn statuses_for(
     request: &CompileRequest,
     sequence: &Sequence,
+    options: TransitionOptions,
     expected: &str,
 ) -> Result<(Status, Status), String> {
     let model = format!(
@@ -55,7 +61,7 @@ fn statuses_for(
     let resolved = initial;
     let mut expressions = resolved.predicates.clone();
     expressions.push(loaded.graph.nodes()[0].predicate);
-    let mut system = TransitionSystem::with_expressions(&loaded.design.design, &expressions)
+    let mut system = TransitionSystem::with_options(&loaded.design.design, &expressions, options)
         .map_err(|e| e.to_string())?;
     let initial = system
         .initial_state(
@@ -170,41 +176,21 @@ endmodule"#;
 #[test]
 fn upstream_autosva_fifo_and_bound_monitor_receive_the_clocked_reset() {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
-    let case_dir = root.join("benchmark/Liveness/cases/LIV-000350");
-    let mut config: serde_json::Value =
-        serde_json::from_str(&std::fs::read_to_string(case_dir.join("case.json")).unwrap())
-            .unwrap();
-    // Exercise the new startup interface without editing the imported case or RTL.
-    config
-        .as_object_mut()
-        .unwrap()
-        .remove("unsupported_requirements");
-    let sequence: Sequence =
-        serde_json::from_value(json!({"uninitialized":"symbolic_bits", "steps":[
-            {"assume":"clk == 0 && rst_n == 1"},
-            {"assume":"clk == 0 && rst_n == 0"},
-            {"assume":"clk == 1 && rst_n == 0"},
-            {"assume":"clk == 0 && rst_n == 0"},
-            {"assume":"clk == 0 && rst_n == 1"}
-        ]}))
+    for id in ["LIV-000351", "LIV-000352"] {
+        let case = Case::read(
+            &root
+                .join("benchmark/Liveness/cases")
+                .join(id)
+                .join("case.json"),
+        )
         .unwrap();
-    config["initialization"] =
-        json!({"kind":"sequence", "uninitialized":"symbolic_bits", "steps":sequence.steps});
-    for file in config["files"].as_array_mut().unwrap() {
-        *file = json!(
-            case_dir
-                .join(file.as_str().unwrap())
-                .canonicalize()
-                .unwrap()
-        );
+        let Initialization::Sequence(sequence) = &case.initialization else {
+            panic!("{id} requires a clocked reset");
+        };
+        assert_eq!(statuses_for(&case.request, sequence, case.transition_options(),
+            "clk === 0 && rst_n === 1 && buffer_head_reg === 0 && buffer_tail_reg === 0 && buffer_val_reg === 0 && u_vigil_fifo_sva.fifo_transid_sampled === 0 && u_vigil_fifo_sva.fifo_transid_data_model === 0"
+        ).unwrap(), (Status::Sat, Status::Unsat), "{id}");
     }
-    let temp = tempfile::tempdir().unwrap();
-    let path = temp.path().join("case.json");
-    std::fs::write(&path, config.to_string()).unwrap();
-    let case = Case::read(&path).unwrap();
-    assert_eq!(statuses_for(&case.request, &sequence,
-        "buffer_head_reg === 0 && buffer_tail_reg === 0 && buffer_val_reg === 0 && u_vigil_fifo_sva.fifo_transid_sampled === 0 && u_vigil_fifo_sva.fifo_transid_data_model === 0"
-    ).unwrap(), (Status::Sat, Status::Unsat));
 }
 
 #[test]

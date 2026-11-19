@@ -1,5 +1,5 @@
 // Running-phase reset condition from upstream/ft_mmu/FPV.tcl.
-// The case configuration separately requests the startup reset pulse.
+// The startup sequence drives reset and the clock separately.
 module vigil_mmu_environment(input logic rst_ni);
     always_comb ResetReleased: assume (rst_ni === 1'b1);
 endmodule

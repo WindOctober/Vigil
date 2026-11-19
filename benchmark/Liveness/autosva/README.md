@@ -16,8 +16,8 @@ media/documentation bundle, caches, and Git history are excluded.
 
 The four published monitor files contain 19 lexical `s_eventually` tokens,
 including assumptions, a commented TLB target, and the block-commented PTW
-generated section. Vigil's active normalized view has 13 assertion targets and
-5 temporal environment assumptions. The targets model transaction IDs,
+generated section. Vigil selects 10 liveness assertions with the upstream
+`ASSERT_INPUTS=0` binding. The targets model transaction IDs,
 outstanding requests, eventual responses, and handshake progress.
 
 The source SVA is useful, but the upstream open-flow result must not be treated
@@ -30,17 +30,18 @@ as an unbounded liveness baseline without modification:
 
 Vigil generates one bind and one target selection per numbered case. This is a
 source-SVA benchmark layer, not yet an open unbounded-proof baseline. See
-the descriptors under `../cases/` for the 13 maintained cases.
+the descriptors under `../cases/` for the maintained cases.
 
-`LIV-000351` uses `undriven_nets: symbolic` for AutoSVA's symbolic ID and the default
-`input_domain: two_state` for external ports. The original RTL and monitor are
-unchanged. This configuration retains language-default initialization, not an
-assumed startup reset. Four-state inputs define a different verification problem.
+Each case holds reset active across a rising clock edge to initialize the DUT
+and its synchronous monitor. CVA6 cases also assert reset on a distinct falling
+reset edge. Reset is released with the clock low and remains inactive during
+verification. Other inputs are not constrained by the startup sequence.
 
-Cases 350/352 use clocked reset sequences from `ft_fifo/FPV.tcl`, including the
-bound monitor. Case 352 assumes downstream fairness (`ASSERT_INPUTS=0`) and
-selects the input handshake-or-drop target. Case 350 instead asserts downstream
-fairness (`ASSERT_INPUTS=1`); it must not be treated as an environment assumption.
+Both FIFO cases assume downstream fairness (`out_val |-> s_eventually(out_rdy)`).
+Case 351 checks eventual output of a tracked ID; case 352 checks input handshake
+or withdrawal. Both use a symbolic tracking ID.
+Retired cases 350, 360 and 362 selected input-contract assertions by reversing
+the upstream binding; they are not upstream verification targets.
 
 The upstream PTW monitor also contains three illegal `0'b0` zero-width
 literals, while its generated transaction section is enclosed in a block

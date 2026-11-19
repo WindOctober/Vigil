@@ -1,11 +1,22 @@
 {
   "clocks": ["clk"],
   "undriven_nets": "symbolic",
+  "initialization": {
+    "kind": "sequence",
+    "uninitialized": "symbolic_bits",
+    "steps": [
+      {"assume": "clk == 0 && rst_n == 0"},
+      {"assume": "clk == 1 && rst_n == 0"},
+      {"assume": "clk == 0 && rst_n == 0"},
+      {"assume": "clk == 0 && rst_n == 1"}
+    ]
+  },
   "allow_hierarchical_const": true,
   "files": [
     "../../autosva/upstream/quickstart/fifo.v",
     "../../autosva/upstream/ft_fifo/sva/fifo_prop.sv",
-    "bind.sv"
+    "bind.sv",
+    "../../autosva/normalized/ft_fifo/environment.sv"
   ],
   "suite": "autosva",
   "targets": ["as__fifo_transid_eventual_response"],
