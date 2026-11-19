@@ -1,8 +1,7 @@
 * text=auto eol=lf
 *.pdf -text
 
-# Preserve the pinned upstream blob's original CRLF bytes.
-benchmark/Liveness/caliptra-ecc/upstream/src/ecc/rtl/ecc_pe_final.sv -text
+# Preserve exact bytes for vendored upstream sources.
 benchmark/Liveness/caliptra-ecc-v1.0/upstream/** -text whitespace=cr-at-eol
 
 # Preserve exact bytes for imported inputs pinned in sources.lock.json.

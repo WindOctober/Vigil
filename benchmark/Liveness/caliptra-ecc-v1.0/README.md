@@ -1,8 +1,7 @@
 # Caliptra ECC v1.0
 
-Cases 424–449 select the same 26 assertion labels as cases 365–390, on the
-official `v1.0` RTL and checkers (`e815e542b60d20c1895d7b1bec215ee092f7c3bd`).
-These are revision variants, not 26 additional distinct properties.
+Cases 424–449 select 26 assertion targets from the official `v1.0` RTL and
+checkers (`e815e542b60d20c1895d7b1bec215ee092f7c3bd`).
 
 | Cases | Top | Configuration |
 | --- | --- | --- |

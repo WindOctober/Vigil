@@ -27,12 +27,6 @@
       "tag": "v1.0",
       "url": "https://github.com/chipsalliance/caliptra-rtl.git"
     },
-    "caliptra-ecc": {
-      "commit": "ecbfb6c847829438814b7f68cda1c0ba01d5e022",
-      "kind": "git",
-      "license": "Apache-2.0",
-      "url": "https://github.com/chipsalliance/caliptra-rtl.git"
-    },
     "neuralmc": {
       "commit": "f2bd71cbc2976a00897c22301f3aafbfa77a0658",
       "kind": "git",
