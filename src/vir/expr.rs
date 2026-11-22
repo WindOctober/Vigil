@@ -173,6 +173,8 @@ pub enum DiagnosticBuiltin {
 pub enum ConversionKind {
     Implicit,
     Explicit,
+    /// Reinterpret the same bits using the result type's signedness (§11.7).
+    Signing,
     Propagated,
     /// Conversion context only; the stream operation has its own expression node.
     StreamingConcat,

@@ -446,6 +446,7 @@ fn two_state_operands_do_not_erase_intermediate_x_and_propagated_sign_is_respect
         ("four_result", None),
         ("two_result", Some(0)),
         ("mixed_result", Some(16)),
+        ("sign_only_unknown", Some(1)),
     ] {
         let after = s
             .updates
@@ -462,6 +463,50 @@ fn two_state_operands_do_not_erase_intermediate_x_and_propagated_sign_is_respect
         correct = s.formula.and(correct, eq);
     }
     prove(&s.formula, &assumptions, correct);
+}
+
+#[test]
+fn signing_then_widening_preserves_all_four_state_bit_patterns() {
+    use vigil::symbolic::transition::{InputDomain, TransitionOptions};
+    let d = lower(&request("symbolic_conversions")).unwrap().design;
+    let mut s = TransitionSystem::with_options(
+        &d,
+        &[],
+        TransitionOptions {
+            input_domain: InputDomain::FourState,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let (old, new) = input(&s, signal(&d, "clk"));
+    let (_, data) = input(&s, signal(&d, "signed_small"));
+    let f = &mut s.formula;
+    let premises = [s.relation.clone(), known_eq(f, old, 0), known_eq(f, new, 1)];
+    let mut correct = f.boolean(true);
+    for (output, signed) in [("widened_unsigned", false), ("widened_signed", true)] {
+        let result = &s
+            .updates
+            .iter()
+            .find(|u| u.signal == signal(&d, output))
+            .unwrap()
+            .after;
+        for (input_lane, output_lane) in [
+            (data.payload(), result.payload()),
+            (data.special(), result.special()),
+        ] {
+            let sign = f.extract(input_lane.clone(), 3, 3);
+            let high = if signed {
+                let pair = f.concat(sign.clone(), sign);
+                f.concat(pair.clone(), pair)
+            } else {
+                f.bits(4, 0)
+            };
+            let expected = f.concat(high, input_lane);
+            let eq = f.eq(expected, output_lane);
+            correct = f.and(correct, eq);
+        }
+    }
+    prove(f, &premises, correct);
 }
 
 #[test]

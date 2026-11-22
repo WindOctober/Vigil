@@ -272,6 +272,13 @@ impl Lowerer {
             return Err(self.unsupported("system call", &n.op, &n.source));
         }
         let value = self.expression(args[0], scope, context)?;
+        if matches!(n.op.as_str(), "$unsigned" | "$signed") && args.len() == 1 {
+            return Ok(ExprKind::Cast {
+                kind: ConversionKind::Signing,
+                is_const_cast: false,
+                value,
+            });
+        }
         let builtin = match n.op.as_str() {
             "$isunknown" => Some(IntegralBuiltin::IsUnknown),
             "$countones" => Some(IntegralBuiltin::CountOnes),

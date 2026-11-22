@@ -110,6 +110,13 @@ impl Builder<'_> {
                 self.formula
                     .conditional(c, Logic { signed, ..a }, Logic { signed, ..b })
             }
+            // The shared result path checks the width and attaches Slang's signedness.
+            // A signing conversion alone does not resize or coerce unknown bits.
+            ExprKind::Cast {
+                kind: ConversionKind::Signing,
+                value,
+                ..
+            } => self.eval_expr(*value, state, context)?,
             ExprKind::Cast { kind, value, .. } => {
                 if !matches!(
                     kind,
@@ -312,6 +319,7 @@ impl Builder<'_> {
                     kind,
                     ConversionKind::Implicit
                         | ConversionKind::Explicit
+                        | ConversionKind::Signing
                         | ConversionKind::Propagated
                 ) =>
             {
