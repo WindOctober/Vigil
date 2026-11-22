@@ -76,7 +76,6 @@ wire prop = (!((P0_state==2'd2 || P1_state==2'd2 || P2_state==2'd2 || P3_state==
  (P1_state==2'd2 || P3_state==2'd2 || P5_state==2'd2 || P7_state==2'd2)));
  
 wire prop_neg = !prop;
-assert property ( prop );
    
 //  // #PASS: Absence of starvation.  Needs fairness constraints.
 //  assert property (P0.state==1 |-> ##[0:$] P0.state==2);

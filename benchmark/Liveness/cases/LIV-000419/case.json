@@ -5,7 +5,7 @@
     "kind": "symbolic"
   },
   "files": [
-    "../../avr-liveness/upstream/tests/opensource/v_Unidec/main.sv",
+    "../../avr-liveness/normalized/unidec_rtl.sv",
     "../../avr-liveness/normalized/unidec_liveness.sv"
   ],
   "targets": [

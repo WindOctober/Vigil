@@ -23,7 +23,9 @@
 
      proc P0 (clk, a0[0], r0[0], choice[0], P0_state);
      proc P1 (clk, a0[1], r0[1], choice[1], P1_state);
-@@ -134,7 +134,7 @@
+@@ -79 +78,0 @@
+-assert property ( prop );
+@@ -134,7 +133,7 @@
 
  //typedef enum {I1, I2, R1, R2, A1, A2} CellState;
 

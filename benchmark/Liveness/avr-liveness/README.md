@@ -31,8 +31,9 @@ formalization of the upstream fairness note, not an upstream-authored
 constraint.
 
 TreeArb also names a module `cell`, which is a reserved SystemVerilog keyword.
-`normalized/tree_arb_rtl.sv` changes only that identifier to `arb_cell`; the
-auditable delta is recorded in `normalization/slang-v11.patch`.
+`normalized/tree_arb_rtl.sv` renames it to `arb_cell`. The normalized TreeArb
+and Unidec RTL omit the unclocked `assert property (prop)` safety checks;
+neither is a liveness target or an environment assumption.
 
 Vending uses the non-standard parameter-sized literal spelling `BITS'd0` and
 `BITS'd1`. Its normalized copy uses the standard sized-cast forms `BITS'(0)`
