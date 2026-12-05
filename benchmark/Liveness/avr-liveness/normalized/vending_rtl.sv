@@ -11,6 +11,7 @@
 // no coin.
 module main(clock);
     parameter BITS = 4;
+    parameter NONE = 2'd0;
 
     input 	 clock;
     wire [4:0] balance;
@@ -75,7 +76,6 @@ module main(clock);
 // assert property (balance[4]==0 && !balance[4:0]==15);
 wire prop = vending_prop;
 wire prop_neg = !prop;
-assert property ( prop );
 
 endmodule // environment
 
@@ -84,6 +84,9 @@ module vending(clock,deposit,change,beverage,enable, vending_prop);
     parameter      BITS = 4;
 
     parameter NONE = 2'd0;
+    parameter NICKEL = 2'd1;
+    parameter DIME = 2'd2;
+    parameter QUARTER = 2'd3;
     
     parameter ACCEPTING = 2'd0;
     parameter CHANGE = 2'd1;

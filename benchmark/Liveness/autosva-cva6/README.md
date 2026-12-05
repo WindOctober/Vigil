@@ -32,9 +32,10 @@ Vigil does not duplicate generated files that are already present in
 The omitted LSU/load/store annotations had no committed generated monitor and
 are not canonical liveness tasks.
 
-Slang v11 fully elaborates all three retained tops. The upstream MMU has one
-known implicit named-port width diagnostic; closure validation suppresses that
-diagnostic without modifying the source.
+For the MMU cases, `normalized/mmu.sv` makes the PTW `pmpaddr_i` connection
+explicit. The packed source and port declarations are unchanged: the narrower
+port receives the low bits of the entire packed vector, not a per-entry slice.
+No port-width diagnostic is disabled.
 
 The original `autosva.py` is Python 2 code and the committed SBY projects do
 not constitute an unbounded open-tool baseline. The source and generated SVA

@@ -43,7 +43,10 @@ or withdrawal. Both use a symbolic tracking ID.
 Retired cases 350, 360 and 362 selected input-contract assertions by reversing
 the upstream binding; they are not upstream verification targets.
 
-The upstream PTW monitor also contains three illegal `0'b0` zero-width
-literals, while its generated transaction section is enclosed in a block
-comment. Vigil preserves the upstream file and mechanically generates
-`normalized/ft_ptw/ptw_prop.sv` with that section active and the literals fixed.
+The four PTW cases use `ft_ptw/sva/ptw_prop.sv` from AutoSVA commit
+`f4873cc784968cd0a6ea140d5e2b3fb186fa23d9`, including its designer assumptions
+on translation, flush, and reset. The later AutoSVA2 revision disabled that
+monitor and removed those assumptions.
+The MMU cases retain the PTW hardware but omit this additional monitor:
+its active section has no assumptions or selected MMU targets. Enabling
+the PTW transaction monitor there would introduce new environment assumptions.

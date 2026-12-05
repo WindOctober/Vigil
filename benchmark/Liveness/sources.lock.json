@@ -178,6 +178,24 @@
         "generator": "hw/ip/prim/util/primgen.py",
         "implementation": "generic"
       }
+    },
+    "opentitan-fpv/compile-support/reggen/sysrst_ctrl_csr_assert_fpv.sv": {
+      "origin": {
+        "kind": "generated",
+        "commit": "a78922f14a8cc20c7ee569f322a04626f2ac6127",
+        "generator": "util/regtool.py -f",
+        "input": "hw/ip/sysrst_ctrl/data/sysrst_ctrl.hjson"
+      },
+      "sha256": "077aac19dd1c3bbb6a46b6a3345711c5e3fabf91e9861965cb20c2460b948d9e"
+    },
+    "opentitan-fpv/compile-support/reggen/uart_csr_assert_fpv.sv": {
+      "origin": {
+        "kind": "generated",
+        "commit": "a78922f14a8cc20c7ee569f322a04626f2ac6127",
+        "generator": "util/regtool.py -f",
+        "input": "hw/ip/uart/data/uart.hjson"
+      },
+      "sha256": "de3669bf2d571c435c19c0b7b63dc5926660e28a91be5d54d1af3deb00df2106"
     }
   }
 }

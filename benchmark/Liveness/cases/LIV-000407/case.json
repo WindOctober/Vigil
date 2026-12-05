@@ -1,18 +1,17 @@
 {
   "suite": "opentitan-fpv",
-  "top": "tlul_assert",
-  "undriven_nets": "symbolic",
+  "top": "uart",
   "files": [
-    "../../opentitan-fpv/upstream/hw/ip/prim/rtl/prim_mubi_pkg.sv",
-    "../../opentitan-fpv/upstream/hw/ip/prim/rtl/prim_secded_pkg.sv",
-    "../../opentitan-fpv/upstream/hw/ip/tlul/rtl/tlul_pkg.sv",
-    "../../opentitan-fpv/upstream/hw/ip/tlul/rtl/tlul_assert.sv"
+    "../../opentitan-fpv/normalized/uart_formal.sv"
   ],
   "targets": [
     "addrSizeAlignedErr_A"
   ],
   "clocks": [
-    "clk_i"
+    {
+      "signal": "clk_i",
+      "change_phase": 0
+    }
   ],
   "defines": [
     "FPV_ON"
@@ -20,7 +19,25 @@
   "include_dirs": [
     "../../opentitan-fpv/upstream/hw/ip/prim/rtl"
   ],
-  "unsupported_requirements": [
-    "The selected assertion belongs to the Device branch of tlul_assert. Choose a specific Device bind and its DUT/environment (for example a named xbar port); the response must come from that design, not free checker inputs."
-  ]
+  "initialization": {
+    "kind": "sequence",
+    "uninitialized": "symbolic_bits",
+    "steps": [
+      {
+        "assume": "clk_i == 0 && rst_ni == 1"
+      },
+      {
+        "assume": "clk_i == 0 && rst_ni == 0"
+      },
+      {
+        "assume": "clk_i == 1 && rst_ni == 0"
+      },
+      {
+        "assume": "clk_i == 0 && rst_ni == 0"
+      },
+      {
+        "assume": "clk_i == 0 && rst_ni == 1"
+      }
+    ]
+  }
 }

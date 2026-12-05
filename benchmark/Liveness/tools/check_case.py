@@ -140,6 +140,55 @@ def source_path(filename: str) -> Path:
     return resolved
 
 
+def validate_clocks(clocks: list, directory: Path) -> None:
+    if not isinstance(clocks, list) or not clocks:
+        raise ValueError(f"{directory.name}: invalid clocks")
+    clock_names = []
+    parents = {}
+    for clock in clocks:
+        name = clock.get("signal") if isinstance(clock, dict) else clock
+        if not isinstance(name, str) or not name.strip():
+            raise ValueError(f"{directory.name}: invalid clock signal")
+        clock_names.append(name)
+        if isinstance(clock, dict):
+            if set(clock) - {"signal", "interval", "initial_phase", "change_phase", "progress", "inputs"}:
+                raise ValueError(f"{directory.name}: unknown clock field")
+            phase = clock.get("initial_phase")
+            change = clock.get("change_phase")
+            if ((change is not None and (type(change) is not int or change not in (0, 2)))
+                    or (phase is not None and (type(phase) is not int or not 0 <= phase < 4))
+                    or type(clock.get("progress", False)) is not bool):
+                raise ValueError(f"{directory.name}: invalid clock schedule")
+            iv = clock.get("interval")
+            if iv is not None:
+                if not isinstance(iv, dict) or set(iv) - {
+                    "reference", "min_edges", "max_edges", "reference_edges", "child_edges", "initial_gap"
+                }:
+                    raise ValueError(f"{directory.name}: invalid clock interval fields")
+                ref, lo, hi, gap = (iv.get(k) for k in ("reference", "min_edges", "max_edges", "initial_gap"))
+                if (not isinstance(ref, str) or not ref.strip()
+                        or type(lo) is not int or type(hi) is not int or not 1 <= lo <= hi < 2**32 - 1
+                        or (gap is not None and (type(gap) is not int or not 0 <= gap <= hi))
+                        or any(iv.get(k, "both_edges") not in ("posedge", "both_edges")
+                               for k in ("reference_edges", "child_edges"))):
+                    raise ValueError(f"{directory.name}: invalid clock interval for {name}")
+                parents[name] = ref
+            inputs = clock.get("inputs", [])
+            if not isinstance(inputs, list) or any(not isinstance(i, str) or not i.strip() for i in inputs):
+                raise ValueError(f"{directory.name}: invalid clock-domain inputs")
+    if len(set(clock_names)) != len(clock_names):
+        raise ValueError(f"{directory.name}: duplicate clock input")
+    for name in parents:
+        seen = set()
+        while name in parents:
+            if name in seen:
+                raise ValueError(f"{directory.name}: cycle in clock interval references")
+            seen.add(name)
+            name = parents[name]
+        if name not in clock_names:
+            raise ValueError(f"{directory.name}: unknown reference clock {name}")
+
+
 def validate_case(case: dict, directory: Path) -> None:
     schema = json.loads((CASES / "schema.json").read_text())["$defs"]["catalog"]
     if not set(schema["required"]).issubset(case):
@@ -154,6 +203,8 @@ def validate_case(case: dict, directory: Path) -> None:
     for key in ("configuration", "build", "frontend", "baseline"):
         if not isinstance(case[key], dict):
             raise ValueError(f"{directory.name}: invalid {key}")
+    if "clocks" in case:
+        validate_clocks(case["clocks"], directory)
     target = case["target"]
     if not isinstance(target, dict) or not set(schema["properties"]["target"]["required"]).issubset(target):
         raise ValueError(f"{directory.name}: incomplete target")
@@ -207,30 +258,7 @@ def run_case(case: dict, directory: Path) -> dict:
         raise ValueError(f"{directory.name}: invalid undriven_nets")
     if case.get("input_domain", "two_state") not in ("two_state", "four_state"):
         raise ValueError(f"{directory.name}: invalid input_domain")
-    if not isinstance(clocks, list) or not clocks:
-        raise ValueError(f"{directory.name}: invalid clocks")
-    clock_names = []
-    for clock in clocks:
-        name = clock.get("signal") if isinstance(clock, dict) else clock
-        if not isinstance(name, str) or not name.strip():
-            raise ValueError(f"{directory.name}: invalid clock signal")
-        clock_names.append(name)
-        if isinstance(clock, dict):
-            if set(clock) - {"signal", "advance_group", "period", "low_ticks", "initial_phase", "progress", "inputs"}:
-                raise ValueError(f"{directory.name}: unknown clock field")
-            period, low, phase = clock.get("period", 4), clock.get("low_ticks", 2), clock.get("initial_phase")
-            group = clock.get("advance_group")
-            if ((group is not None and (not isinstance(group, str) or not group.strip()))
-                    or type(period) is not int or type(low) is not int
-                    or not 0 < low < period
-                    or (phase is not None and (type(phase) is not int or not 0 <= phase < period))
-                    or type(clock.get("progress", False)) is not bool):
-                raise ValueError(f"{directory.name}: invalid clock schedule")
-            inputs = clock.get("inputs", [])
-            if not isinstance(inputs, list) or any(not isinstance(i, str) or not i.strip() for i in inputs):
-                raise ValueError(f"{directory.name}: invalid clock-domain inputs")
-    if len(set(clock_names)) != len(clock_names):
-        raise ValueError(f"{directory.name}: duplicate clock input")
+    validate_clocks(clocks, directory)
     targets = case["targets"]
     if targets != "all" and (
         not isinstance(targets, list) or not targets

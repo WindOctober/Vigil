@@ -68,10 +68,10 @@
         "assume": "clk == 0 && rst == 1 && credit_initial_push <= MaxCredit && push_valid == 0 && ram_rd_data_valid == 0"
       },
       {
-        "assume": "clk == 1 && rst == 1 && credit_initial_push <= MaxCredit && push_valid == 0 && ram_rd_data_valid == 0"
+        "assume": "clk == 1 && rst == 1 && credit_initial_push <= MaxCredit && push_valid == 0"
       },
       {
-        "assume": "clk == 0 && rst == 1 && credit_initial_push <= MaxCredit && push_valid == 0 && ram_rd_data_valid == 0"
+        "assume": "clk == 0 && rst == 1 && credit_initial_push <= MaxCredit && push_valid == 0"
       },
       {
         "assume": "clk == 0 && rst == 1 && credit_initial_push <= MaxCredit && push_valid == 0 && ram_rd_data_valid == 0",
@@ -80,10 +80,10 @@
         ]
       },
       {
-        "assume": "clk == 1 && rst == 1 && credit_initial_push <= MaxCredit && push_valid == 0 && ram_rd_data_valid == 0"
+        "assume": "clk == 1 && rst == 1 && credit_initial_push <= MaxCredit && push_valid == 0"
       },
       {
-        "assume": "clk == 0 && rst == 1 && credit_initial_push <= MaxCredit && push_valid == 0 && ram_rd_data_valid == 0"
+        "assume": "clk == 0 && rst == 1 && credit_initial_push <= MaxCredit && push_valid == 0"
       },
       {
         "assume": "clk == 0 && rst == 0"

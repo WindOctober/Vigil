@@ -23,12 +23,10 @@
     "../../autosva-cva6/upstream/src/pmp/src/pmp_entry.sv",
     "../../autosva-cva6/upstream/src/ptw.sv",
     "../../autosva-cva6/upstream/src/tlb.sv",
-    "../../autosva-cva6/upstream/src/mmu.sv",
+    "../../autosva-cva6/normalized/mmu.sv",
     "../../autosva/upstream/ft_mmu/sva/mmu_prop.sv",
     "bind.sv",
-    "../../autosva/normalized/ft_mmu/environment.sv",
-    "../../autosva/upstream/ft_ptw/sva/ptw_prop.sv",
-    "../../autosva/upstream/ft_ptw/sva/ptw_bind.svh"
+    "../../autosva/normalized/ft_mmu/environment.sv"
   ],
   "targets": [
     "as__itlb_lookup_transid_eventual_response"

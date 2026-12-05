@@ -25,7 +25,7 @@ mode. Direct source commands accept `--input-domain two-state|four-state`.
 Paths in this format are relative to `case.json`. Optional `parameters`, `defines`,
 `include_dirs` and `initialization` supply optional execution settings. `clocks`
 explicitly lists the clock inputs and is required for execution. Clock entries
-may be signal names or phase schedules; `advance_group` couples related clocks.
+may be signal names or phase schedules; `interval` bounds the number of reference edges between child edges.
 There is no clock inference or selectable clock-model mode. Source provenance
 belongs beside the assertion and in the suite source lock, not in runtime options.
 All numbered cases use this configuration format.

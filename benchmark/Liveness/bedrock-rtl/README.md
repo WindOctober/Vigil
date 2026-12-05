@@ -24,7 +24,7 @@ vendor-VIP notes inside comments, not active properties.
 Vigil expands the 30 labels over their applicable upstream Bazel formal target
 configurations. Tool-identical JG/VCF elaborations are merged, producing a full
 matrix of 3711 tasks. The original selection contained one configuration per
-design/property family. The maintained suite retains 23 cases with their
+design/property family. The maintained suite retains 22 cases with their
 original identifiers. It excludes configurations whose active formal monitors
 instantiate an unavailable vendor scoreboard or AXI verification IP.
 The upstream snapshot and configuration matrix are unchanged.
@@ -42,5 +42,4 @@ startup input constraints. The retained `br_ram_invariant.tcl` data dependency
 is translated by `normalized/br_ram_invariant.svh`: RAM zeroing remains a sampled
 reset-release assumption, and the coloring invariant remains an assertion.
 No upstream source is modified.
-The fixed-priority arbiter's `no_deadlock_a` is disabled by upstream Tcl and is
-not an enabled upstream proof task.
+The fixed-priority arbiter's `no_deadlock_a` is excluded because upstream Tcl disables it.

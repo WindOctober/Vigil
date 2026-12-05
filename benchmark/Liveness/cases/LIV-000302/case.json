@@ -65,6 +65,18 @@
         "assume": "clk == 0 && rst == 1 && push_valid == 0"
       },
       {
+        "assume": "clk == 1 && rst == 1 && push_valid == 0"
+      },
+      {
+        "assume": "clk == 0 && rst == 1 && push_valid == 0"
+      },
+      {
+        "assume": "clk == 1 && rst == 1 && push_valid == 0"
+      },
+      {
+        "assume": "clk == 0 && rst == 1 && push_valid == 0"
+      },
+      {
         "assume": "clk == 0 && rst == 0"
       }
     ]

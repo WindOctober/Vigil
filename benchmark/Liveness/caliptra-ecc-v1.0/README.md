@@ -1,16 +1,18 @@
 # Caliptra ECC v1.0
 
-Cases 424–449 select 26 assertion targets from the official `v1.0` RTL and
+Cases 424–435 and 437–449 select 25 assertion targets from the official `v1.0` RTL and
 checkers (`e815e542b60d20c1895d7b1bec215ee092f7c3bd`).
 
 | Cases | Top | Configuration |
 | --- | --- | --- |
 | 424–435 | `ecc_dsa_ctrl` | `TOP`; DSA checker and top-level constraints |
-| 436 | `ecc_hmac_drbg_interface` | Interface checker and timing constraints; execution blocked pending internal DRBG cutpoints |
 | 437–449 | `ecc_pm_ctrl` | Standalone controller with the abstract PM checker |
 
+Case 436 is excluded: its antecedent requires `IDLE_ST`, where `ready` is already
+true, so `|-> s_eventually(ready)` does not require a return to idle after the request.
+
 Each `.sv` entry point includes its ordered subset of `upstream/src/ecc/config/ecc_top.vf`
-and the original property modules in one compilation unit. The 25 unblocked
+and the original property modules in one compilation unit. The
 descriptors use symbolic unspecified storage, including the checker counters
 constrained by `$stable`. No reset sequence, permanent reset constraint, or
 vendor proof result is imported. The top-level task and the submodule cutpoints

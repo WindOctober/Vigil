@@ -1,19 +1,35 @@
 {
   "suite": "opentitan-fpv",
-  "top": "prim_reg_cdc",
-  "undriven_nets": "symbolic",
+  "top": "sysrst_ctrl",
   "files": [
-    "../../opentitan-fpv/upstream/hw/ip/prim/rtl/prim_pulse_sync.sv",
-    "../../opentitan-fpv/upstream/hw/ip/prim/rtl/prim_sync_reqack.sv",
-    "../../opentitan-fpv/upstream/hw/ip/prim/rtl/prim_reg_cdc_arb.sv",
-    "../../opentitan-fpv/upstream/hw/ip/prim/rtl/prim_reg_cdc.sv"
+    "../../opentitan-fpv/normalized/sysrst_ctrl_formal.sv"
   ],
   "targets": [
-    "HungHandShake_A"
+    "sysrst_ctrl.u_reg.u_wkup_status_cdc.HungHandShake_A"
   ],
   "clocks": [
-    "clk_src_i",
-    "clk_dst_i"
+    {
+      "signal": "clk_i",
+      "progress": true,
+      "inputs": [
+        "tl_i"
+      ],
+      "change_phase": 0
+    },
+    {
+      "signal": "clk_aon_i",
+      "progress": true,
+      "inputs": [
+        "cio_ac_present_i",
+        "cio_ec_rst_l_i",
+        "cio_key0_in_i",
+        "cio_key1_in_i",
+        "cio_key2_in_i",
+        "cio_pwrb_in_i",
+        "cio_lid_open_i"
+      ],
+      "change_phase": 0
+    }
   ],
   "defines": [
     "FPV_ON"
@@ -21,7 +37,25 @@
   "include_dirs": [
     "../../opentitan-fpv/upstream/hw/ip/prim/rtl"
   ],
-  "unsupported_requirements": [
-    "prim_subreg.core is a library, not a formal job. Select an owning register instance and its source/destination clock, reset and progress contract before enabling this target."
-  ]
+  "initialization": {
+    "kind": "sequence",
+    "uninitialized": "symbolic_bits",
+    "steps": [
+      {
+        "assume": "clk_i == 0 && rst_ni == 1 && clk_aon_i == 0 && rst_aon_ni == 1"
+      },
+      {
+        "assume": "clk_i == 0 && rst_ni == 0 && clk_aon_i == 0 && rst_aon_ni == 0"
+      },
+      {
+        "assume": "clk_i == 1 && rst_ni == 0 && clk_aon_i == 1 && rst_aon_ni == 0"
+      },
+      {
+        "assume": "clk_i == 0 && rst_ni == 0 && clk_aon_i == 0 && rst_aon_ni == 0"
+      },
+      {
+        "assume": "clk_i == 0 && rst_ni == 1 && clk_aon_i == 0 && rst_aon_ni == 1"
+      }
+    ]
+  }
 }

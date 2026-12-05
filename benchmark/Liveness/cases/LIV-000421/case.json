@@ -18,5 +18,26 @@
   ],
   "include_dirs": [
     "../../opentitan-fpv/upstream/hw/ip/prim/rtl"
-  ]
+  ],
+  "initialization": {
+    "kind": "sequence",
+    "uninitialized": "symbolic_bits",
+    "steps": [
+      {
+        "assume": "clk_i == 0 && rst_ni == 1"
+      },
+      {
+        "assume": "clk_i == 0 && rst_ni == 0"
+      },
+      {
+        "assume": "clk_i == 1 && rst_ni == 0"
+      },
+      {
+        "assume": "clk_i == 0 && rst_ni == 0"
+      },
+      {
+        "assume": "clk_i == 0 && rst_ni == 1"
+      }
+    ]
+  }
 }
