@@ -6,7 +6,7 @@ See `upstream/LICENSE` and `../source-closure.lock.json`.
 
 The suite selects 19 assertion targets from the focused upstream snapshot. Two additional
 descriptors select the local PPC arbiter variant and LFSR recurrence property.
-Their compilation inputs are recorded in `../cases/LIV-*/case.json`;
+Their compilation inputs are recorded in `../cases/LIV-*/vigil.toml`;
 assumptions remain in the source monitors. Unresolved upstream integration
 requirements prevent execution. Formal cores select their real testbench top,
 not an assertion module with unconstrained DUT outputs.

@@ -1,0 +1,44 @@
+version = 1
+suite = "opentitan"
+
+[design]
+top = "prim_reg_cdc_arb"
+files = [
+    "upstream/hw/ip/prim_generic/rtl/prim_flop.sv",
+    "upstream/hw/ip/prim_generic/rtl/prim_flop_2sync.sv",
+    "upstream/hw/ip/prim/rtl/prim_sync_reqack.sv",
+    "upstream/hw/ip/prim/rtl/prim_reg_cdc_arb.sv",
+    "env.sv",
+]
+include_dirs = [
+    "upstream/hw/ip/prim/rtl",
+]
+defines = [
+    "FPV_ON",
+]
+
+[design.parameters]
+DstWrReq = 1
+
+[verify]
+targets = ["prim_reg_cdc_arb.gen_wr_req.UpdateTimeout_A"]
+
+[[clock]]
+signal = "clk_src_i"
+progress = true
+inputs = ["rst_src_ni"]
+
+[[clock]]
+signal = "clk_dst_i"
+progress = true
+inputs = ["rst_dst_ni", "dst_req_i", "dst_update_i", "dst_ds_i", "dst_qs_i"]
+
+[initialization]
+kind = "sequence"
+
+[[initialization.steps]]
+assume = "rst_src_ni && rst_dst_ni"
+
+[[initialization.steps]]
+assume = "!rst_src_ni && !rst_dst_ni"
+hold = ["clk_src_i", "clk_dst_i"]

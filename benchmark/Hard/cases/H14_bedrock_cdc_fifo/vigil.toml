@@ -1,0 +1,110 @@
+version = 1
+suite = "bedrock-rtl"
+
+[design]
+top = "br_cdc_fifo_flops_fpv_monitor"
+files = [
+    "upstream/gate/rtl/br_gate_mock.sv",
+    "upstream/misc/rtl/br_misc_unused.sv",
+    "upstream/pkg/br_math_pkg.sv",
+    "upstream/mux/rtl/br_mux_bin.sv",
+    "upstream/mux/rtl/br_mux_bin_structured_gates_mock.sv",
+    "upstream/fpv/lib/fv_delay.sv",
+    "monitor/br_cdc_fifo_basic_fpv_monitor.sv",
+    "upstream/cdc/rtl/br_cdc_pkg.sv",
+    "upstream/cdc/rtl/br_cdc_bit_toggle.sv",
+    "upstream/cdc/rtl/internal/br_cdc_fifo_gray_count_sync.sv",
+    "upstream/cdc/rtl/internal/br_cdc_fifo_reset_overlap_checks.sv",
+    "upstream/counter/rtl/br_counter_incr.sv",
+    "upstream/delay/rtl/br_delay_nr.sv",
+    "upstream/enc/rtl/br_enc_bin2gray.sv",
+    "upstream/enc/rtl/br_enc_gray2bin.sv",
+    "upstream/cdc/rtl/internal/br_cdc_fifo_pop_flag_mgr.sv",
+    "upstream/counter/rtl/br_counter.sv",
+    "upstream/delay/rtl/br_delay_shift_reg.sv",
+    "upstream/delay/rtl/br_delay_valid.sv",
+    "upstream/flow/rtl/internal/br_flow_checks_valid_data_impl.sv",
+    "upstream/flow/rtl/internal/br_flow_checks_valid_data_intg.sv",
+    "upstream/flow/rtl/br_flow_reg_fwd.sv",
+    "upstream/flow/rtl/br_flow_reg_rev.sv",
+    "upstream/misc/rtl/br_misc_tieoff_one.sv",
+    "upstream/misc/rtl/br_misc_tieoff_zero.sv",
+    "upstream/mux/rtl/br_mux_onehot.sv",
+    "upstream/fifo/rtl/internal/br_fifo_staging_buffer.sv",
+    "upstream/fifo/rtl/internal/br_fifo_pop_ctrl_core.sv",
+    "upstream/cdc/rtl/internal/br_cdc_fifo_pop_ctrl.sv",
+    "upstream/cdc/rtl/br_cdc_fifo_ctrl_pop_1r1w.sv",
+    "upstream/cdc/rtl/internal/br_cdc_fifo_push_flag_mgr.sv",
+    "upstream/fifo/rtl/internal/br_fifo_push_ctrl_core.sv",
+    "upstream/cdc/rtl/internal/br_cdc_fifo_push_ctrl.sv",
+    "upstream/cdc/rtl/br_cdc_fifo_ctrl_push_1r1w.sv",
+    "upstream/cdc/rtl/br_cdc_fifo_ctrl_1r1w.sv",
+    "upstream/demux/rtl/br_demux_bin.sv",
+    "upstream/ram/rtl/br_ram_addr_decoder.sv",
+    "upstream/ram/rtl/br_ram_data_rd_pipe.sv",
+    "upstream/enc/rtl/br_enc_bin2onehot.sv",
+    "upstream/ram/rtl/br_ram_flops_tile.sv",
+    "upstream/ram/rtl/br_ram_flops.sv",
+    "upstream/cdc/rtl/br_cdc_fifo_flops.sv",
+    "upstream/cdc/fpv/br_cdc_fifo_flops_fpv_monitor.sv",
+    "env.sv",
+]
+include_dirs = [
+    "upstream/macros",
+]
+defines = [
+    "BR_ASSERT_ON",
+    "BR_ENABLE_IMPL_CHECKS",
+    "BR_DISABLE_FINAL_CHECKS",
+    "BR_ENABLE_FPV",
+    "BR_DISABLE_ASSERT_IMM",
+]
+
+[design.parameters]
+EnableAssertPushValidStability = 0
+
+[verify]
+targets = ["br_cdc_fifo_flops_fpv_monitor.fv_checker.gen_not_stable.no_deadlock_pop_a"]
+
+[[clock]]
+signal = "clk"
+change_phase = 0
+progress = true
+inputs = ["rst"]
+
+[[clock]]
+signal = "push_clk"
+change_phase = 0
+progress = true
+inputs = ["push_rst", "push_valid", "push_data"]
+
+[clock.interval]
+reference = "clk"
+min_edges = 1
+max_edges = 10
+reference_edges = "both_edges"
+child_edges = "both_edges"
+
+[[clock]]
+signal = "pop_clk"
+change_phase = 0
+progress = true
+inputs = ["pop_rst", "pop_ready"]
+
+[clock.interval]
+reference = "clk"
+min_edges = 1
+max_edges = 10
+reference_edges = "both_edges"
+child_edges = "both_edges"
+
+[initialization]
+kind = "sequence"
+uninitialized = "symbolic_bits"
+
+[[initialization.steps]]
+assume = "rst && push_rst && pop_rst"
+
+[[initialization.steps]]
+assume = "rst && push_rst && pop_rst"
+hold = ["clk", "push_clk", "pop_clk"]

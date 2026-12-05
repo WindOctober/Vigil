@@ -1,0 +1,55 @@
+version = 1
+suite = "opentitan"
+
+[design]
+top = "sha3pad"
+files = [
+    "upstream/hw/ip/prim/rtl/prim_util_pkg.sv",
+    "upstream/hw/ip/prim/rtl/prim_mubi_pkg.sv",
+    "upstream/hw/ip/lc_ctrl/rtl/lc_ctrl_state_pkg.sv",
+    "upstream/hw/ip/lc_ctrl/rtl/lc_ctrl_reg_pkg.sv",
+    "upstream/hw/ip/lc_ctrl/rtl/lc_ctrl_pkg.sv",
+    "upstream/hw/ip/kmac/rtl/sha3_pkg.sv",
+    "view/sha3pad.sv",
+    "upstream/hw/ip/prim/rtl/prim_count.sv",
+    "upstream/hw/ip/prim/rtl/prim_count_pkg.sv",
+    "upstream/hw/ip/prim/rtl/prim_sec_anchor_buf.sv",
+    "upstream/hw/ip/prim/rtl/prim_slicer.sv",
+    "upstream/hw/ip/prim/rtl/prim_sparse_fsm_flop.sv",
+    "upstream/hw/ip/prim_generic/rtl/prim_buf.sv",
+    "upstream/hw/ip/prim_generic/rtl/prim_flop.sv",
+    "pad_checker.sv",
+    "env.sv",
+]
+include_dirs = [
+    "upstream/hw/ip/prim/rtl",
+    "upstream/hw/ip/kmac/dv/cov",
+]
+defines = [
+    "FPV_ON",
+]
+
+[verify]
+targets = ["ProcessToRun_A"]
+
+[[clock]]
+signal = "clk_i"
+
+[initialization]
+kind = "sequence"
+uninitialized = "language_default"
+
+[[initialization.steps]]
+assume = "clk_i == 0 && rst_ni == 1"
+
+[[initialization.steps]]
+assume = "clk_i == 0 && rst_ni == 0"
+
+[[initialization.steps]]
+assume = "clk_i == 1 && rst_ni == 0"
+
+[[initialization.steps]]
+assume = "clk_i == 0 && rst_ni == 0"
+
+[[initialization.steps]]
+assume = "clk_i == 0 && rst_ni == 1"

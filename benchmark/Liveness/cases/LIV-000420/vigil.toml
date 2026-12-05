@@ -1,0 +1,19 @@
+version = 1
+suite = "avr-liveness"
+
+[design]
+top = "main"
+files = [
+    "../../avr-liveness/normalized/vending_rtl.sv",
+    "../../avr-liveness/normalized/vending_liveness.sv",
+]
+undriven_nets = "symbolic"
+
+[verify]
+targets = ["BeverageEventually_A"]
+
+[[clock]]
+signal = "clock"
+
+[initialization]
+kind = "symbolic"

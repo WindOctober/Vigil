@@ -1,0 +1,71 @@
+version = 1
+suite = "pulp-axi"
+
+[design]
+top = "h"
+files = [
+    "upstream/common_cells/src/cc_pkg.sv",
+    "upstream/axi/src/axi_pkg.sv",
+    "upstream/axi/src/axi_intf.sv",
+    "upstream/common_cells/src/cc_addr_decode_dync.sv",
+    "upstream/common_cells/src/cc_lzc.sv",
+    "upstream/common_cells/src/cc_spill_register_flushable.sv",
+    "upstream/common_cells/src/cc_addr_decode.sv",
+    "upstream/common_cells/src/cc_counter.sv",
+    "upstream/common_cells/src/cc_delta_counter.sv",
+    "upstream/common_cells/src/cc_fifo.sv",
+    "upstream/common_cells/src/cc_rr_arb_tree.sv",
+    "upstream/common_cells/src/cc_spill_register.sv",
+    "upstream/axi/src/axi_xbar.sv",
+    "upstream/axi/src/axi_xbar_unmuxed.sv",
+    "upstream/axi/src/axi_demux.sv",
+    "upstream/axi/src/axi_demux_simple.sv",
+    "upstream/axi/src/axi_demux_id_counters.sv",
+    "upstream/axi/src/axi_mux.sv",
+    "upstream/axi/src/axi_err_slv.sv",
+    "upstream/axi/src/axi_atop_filter.sv",
+    "upstream/axi/src/axi_id_prepend.sv",
+    "upstream/axi/src/axi_multicut.sv",
+    "upstream/axi/src/axi_cut.sv",
+    "types.sv",
+    "env.sv",
+]
+include_dirs = [
+    "upstream/axi/include",
+    "upstream/common_cells/include",
+]
+defines = [
+    "VERILATOR",
+    "SYNTHESIS",
+]
+
+[verify]
+targets = ["watched_ar_finishes"]
+
+[[clock]]
+signal = "clk_i"
+
+[initialization]
+kind = "sequence"
+uninitialized = "language_default"
+
+[[initialization.steps]]
+assume = "clk_i == 0 && rst_ni == 1"
+
+[[initialization.steps]]
+assume = "clk_i == 0 && rst_ni == 0"
+
+[[initialization.steps]]
+assume = "clk_i == 1 && rst_ni == 0"
+
+[[initialization.steps]]
+assume = "clk_i == 0 && rst_ni == 0"
+
+[[initialization.steps]]
+assume = "clk_i == 1 && rst_ni == 0"
+
+[[initialization.steps]]
+assume = "clk_i == 0 && rst_ni == 0"
+
+[[initialization.steps]]
+assume = "clk_i == 0 && rst_ni == 1"

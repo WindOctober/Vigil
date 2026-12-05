@@ -1,0 +1,92 @@
+version = 1
+suite = "bedrock-rtl"
+
+[design]
+top = "br_fifo_shared_pstatic_flops"
+files = [
+    "upstream/br/pkg/br_math_pkg.sv",
+    "upstream/br/gate/rtl/br_gate_mock.sv",
+    "upstream/br/misc/rtl/br_misc_tieoff_zero.sv",
+    "upstream/br/misc/rtl/br_misc_tieoff_one.sv",
+    "upstream/br/misc/rtl/br_misc_unused.sv",
+    "upstream/br/arb/rtl/internal/br_arb_pairwise_core_internal.sv",
+    "upstream/br/arb/rtl/internal/br_lru_state_internal.sv",
+    "upstream/br/arb/rtl/internal/br_arb_lru_internal.sv",
+    "upstream/br/delay/rtl/br_delay_valid.sv",
+    "upstream/br/demux/rtl/br_demux_bin.sv",
+    "upstream/br/flow/rtl/internal/br_flow_checks_valid_data_impl.sv",
+    "upstream/br/flow/rtl/internal/br_flow_checks_valid_data_intg.sv",
+    "upstream/br/flow/rtl/br_flow_demux_select_unstable.sv",
+    "upstream/br/flow/rtl/internal/br_flow_arb_core.sv",
+    "upstream/br/mux/rtl/br_mux_onehot.sv",
+    "upstream/br/flow/rtl/internal/br_flow_mux_core.sv",
+    "upstream/br/fifo/rtl/internal/br_fifo_shared_read_xbar.sv",
+    "upstream/br/counter/rtl/br_counter.sv",
+    "upstream/br/delay/rtl/br_delay_shift_reg.sv",
+    "upstream/br/flow/rtl/br_flow_reg_fwd.sv",
+    "upstream/br/fifo/rtl/internal/br_fifo_staging_buffer.sv",
+    "upstream/br/flow/rtl/br_flow_fork_select_multihot.sv",
+    "upstream/br/flow/rtl/br_flow_fork.sv",
+    "upstream/br/flow/rtl/br_flow_join_select_multihot.sv",
+    "upstream/br/flow/rtl/br_flow_join.sv",
+    "upstream/br/flow/rtl/br_flow_mux_select_unstable.sv",
+    "upstream/br/fifo/rtl/br_fifo_shared_pop_ctrl_ext_arbiter.sv",
+    "upstream/br/fifo/rtl/br_fifo_shared_pop_ctrl.sv",
+    "upstream/br/counter/rtl/br_counter_incr.sv",
+    "upstream/br/fifo/rtl/internal/br_fifo_shared_pstatic_ptr_mgr.sv",
+    "upstream/br/fifo/rtl/internal/br_fifo_push_ctrl_core.sv",
+    "upstream/br/fifo/rtl/internal/br_fifo_shared_pstatic_push_ctrl.sv",
+    "upstream/br/fifo/rtl/internal/br_fifo_shared_pstatic_size_calc.sv",
+    "upstream/br/fifo/rtl/br_fifo_shared_pstatic_ctrl.sv",
+    "upstream/br/ram/rtl/br_ram_addr_decoder.sv",
+    "upstream/br/ram/rtl/br_ram_data_rd_pipe.sv",
+    "upstream/br/enc/rtl/br_enc_bin2onehot.sv",
+    "upstream/br/mux/rtl/br_mux_bin_structured_gates.sv",
+    "upstream/br/ram/rtl/br_ram_flops_tile.sv",
+    "upstream/br/ram/rtl/br_ram_flops.sv",
+    "upstream/br/fifo/rtl/br_fifo_shared_pstatic_flops.sv",
+    "env.sv",
+    "upstream/br/fifo/fpv/br_fifo_shared_pstatic/br_fifo_shared_pstatic_flops_fpv_monitor.sv",
+]
+include_dirs = ["upstream/br/macros"]
+defines = ["BR_ENABLE_FPV", "BR_ASSERT_ON", "BR_DISABLE_FINAL_CHECKS", "BR_DISABLE_ASSERT_IMM"]
+undriven_nets = "symbolic"
+
+[design.parameters]
+NumFifos = 4
+Depth = 16
+Width = 8
+RegisterPopOutputs = 1
+StagingBufferDepth = 1
+
+[verify]
+targets = ["br_fifo_shared_pstatic_flops.monitor.fv_checker.no_deadlock_pop_a"]
+
+[[clock]]
+signal = "clk"
+progress = true
+change_phase = 0
+inputs = ["rst", "config_base", "config_bound", "push_valid", "push_data", "push_fifo_id", "pop_ready"]
+
+[initialization]
+kind = "sequence"
+uninitialized = "symbolic_bits"
+
+[[initialization.steps]]
+assume = "clk == 0 && rst == 0 && !push_valid && !monitor.fv_checker.fv_config_error"
+
+[[initialization.steps]]
+assume = "clk == 0 && rst == 1 && !push_valid && !monitor.fv_checker.fv_config_error"
+hold = ["config_base", "config_bound"]
+
+[[initialization.steps]]
+assume = "clk == 1 && rst == 1 && !push_valid && !monitor.fv_checker.fv_config_error"
+hold = ["config_base", "config_bound"]
+
+[[initialization.steps]]
+assume = "clk == 0 && rst == 1 && !push_valid && !monitor.fv_checker.fv_config_error"
+hold = ["config_base", "config_bound"]
+
+[[initialization.steps]]
+assume = "clk == 0 && rst == 0 && !push_valid && !monitor.fv_checker.fv_config_error"
+hold = ["config_base", "config_bound"]

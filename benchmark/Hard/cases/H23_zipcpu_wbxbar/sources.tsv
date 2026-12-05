@@ -1,0 +1,4 @@
+rel_path	repo	commit	raw_url	sha256
+upstream/wb/rtl/addrdecode.v	ZipCPU/wb2axip	2e8d3bc2d26ddc33d1881022a2a2b9d3f0c16b9b	https://raw.githubusercontent.com/ZipCPU/wb2axip/2e8d3bc2d26ddc33d1881022a2a2b9d3f0c16b9b/rtl/addrdecode.v	97b348693a5d266a3fb42a2993f9726dd36912bfc084b05b68b9afacb390eb2d
+upstream/wb/rtl/skidbuffer.v	ZipCPU/wb2axip	2e8d3bc2d26ddc33d1881022a2a2b9d3f0c16b9b	https://raw.githubusercontent.com/ZipCPU/wb2axip/2e8d3bc2d26ddc33d1881022a2a2b9d3f0c16b9b/rtl/skidbuffer.v	ed1fda9192563fd7fd7033b564e8cf47ad6cb63ba4f578ed2c302037d47a5389
+upstream/wb/rtl/wbxbar.v	ZipCPU/wb2axip	2e8d3bc2d26ddc33d1881022a2a2b9d3f0c16b9b	https://raw.githubusercontent.com/ZipCPU/wb2axip/2e8d3bc2d26ddc33d1881022a2a2b9d3f0c16b9b/rtl/wbxbar.v	d3fd1f2d7fb8909c2c2950c666e04c97d704c501c867201aedab5011ee106d2e

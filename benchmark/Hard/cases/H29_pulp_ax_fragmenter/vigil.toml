@@ -1,0 +1,47 @@
+version = 1
+suite = "pulp-platform/axi"
+
+[design]
+top = "ax_fragment_env"
+files = [
+    "upstream/axi/src/axi_pkg.sv",
+    "upstream/axi/src/axi_burst_splitter_gran.sv",
+    "upstream/common_cells/src/cc_pkg.sv",
+    "upstream/common_cells/src/cc_delta_counter.sv",
+    "upstream/common_cells/src/cc_spill_register_flushable.sv",
+    "upstream/common_cells/src/cc_spill_register.sv",
+    "upstream/common_cells/src/cc_lzc.sv",
+    "upstream/common_cells/src/cc_onehot_to_bin.sv",
+    "upstream/common_cells/src/cc_id_queue.sv",
+    "env.sv",
+]
+include_dirs = ["upstream/axi/include", "upstream/common_cells/include"]
+defines = ["SYNTHESIS"]
+
+[design.parameters]
+MaxTxns = 4
+FragmentBeats = 2
+
+[verify]
+targets = ["final_fragment_transfers"]
+
+[[clock]]
+signal = "clk"
+progress = true
+change_phase = 0
+
+[initialization]
+kind = "sequence"
+uninitialized = "symbolic_bits"
+
+[[initialization.steps]]
+assume = "clk == 0 && rst_n == 0"
+
+[[initialization.steps]]
+assume = "clk == 1 && rst_n == 0"
+
+[[initialization.steps]]
+assume = "clk == 0 && rst_n == 0"
+
+[[initialization.steps]]
+assume = "clk == 0 && rst_n == 1"

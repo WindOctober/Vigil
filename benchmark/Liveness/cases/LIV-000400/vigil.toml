@@ -1,0 +1,38 @@
+version = 1
+suite = "opentitan-fpv"
+
+[design]
+top = "prim_arbiter_ppc_tb"
+files = [
+    "../../opentitan-fpv/upstream/hw/ip/prim/rtl/prim_arbiter_ppc.sv",
+    "../../opentitan-fpv/upstream/hw/ip/prim/fpv/tb/prim_arbiter_ppc_tb.sv",
+    "../../opentitan-fpv/normalized/ppc_environment.sv",
+]
+include_dirs = ["../../opentitan-fpv/upstream/hw/ip/prim/rtl"]
+defines = ["FPV_ON"]
+undriven_nets = "symbolic"
+
+[verify]
+targets = ["NoStarvation_A"]
+
+[[clock]]
+signal = "clk_i"
+
+[initialization]
+kind = "sequence"
+uninitialized = "symbolic_bits"
+
+[[initialization.steps]]
+assume = "clk_i == 0 && rst_ni == 1"
+
+[[initialization.steps]]
+assume = "clk_i == 0 && rst_ni == 0"
+
+[[initialization.steps]]
+assume = "clk_i == 1 && rst_ni == 0"
+
+[[initialization.steps]]
+assume = "clk_i == 0 && rst_ni == 0"
+
+[[initialization.steps]]
+assume = "clk_i == 0 && rst_ni == 1"

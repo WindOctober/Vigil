@@ -1,0 +1,46 @@
+version = 1
+suite = "pulp-platform/common_cells"
+
+[design]
+top = "four_phase_env"
+files = [
+    "upstream/common_cells/src/cc_cdc_4phase.sv",
+    "upstream/tech_cells_generic/src/rtl/tc_sync.sv",
+    "env.sv",
+]
+include_dirs = ["upstream/common_cells/include"]
+
+[design.parameters]
+Width = 16
+SyncStages = 3
+
+[verify]
+targets = ["four_phase_ack"]
+
+[[clock]]
+signal = "src_clk"
+progress = true
+change_phase = 0
+inputs = ["src_valid", "src_data"]
+
+[[clock]]
+signal = "dst_clk"
+progress = true
+change_phase = 0
+inputs = ["dst_ready"]
+
+[initialization]
+kind = "sequence"
+uninitialized = "symbolic_bits"
+
+[[initialization.steps]]
+assume = "src_clk == 0 && dst_clk == 0 && rst_n == 0"
+
+[[initialization.steps]]
+assume = "src_clk == 1 && dst_clk == 1 && rst_n == 0"
+
+[[initialization.steps]]
+assume = "src_clk == 0 && dst_clk == 0 && rst_n == 0"
+
+[[initialization.steps]]
+assume = "src_clk == 0 && dst_clk == 0 && rst_n == 1"

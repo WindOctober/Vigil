@@ -1,0 +1,17 @@
+version = 1
+suite = "caliptra-ecc-v1.0"
+
+[design]
+top = "ecc_pm_ctrl"
+files = ["../../caliptra-ecc-v1.0/ecc_pm_ctrl.sv"]
+include_dirs = ["../../caliptra-ecc-v1.0"]
+allow_hierarchical_const = true
+
+[verify]
+targets = ["counter_keygen_a_liveness_a"]
+
+[[clock]]
+signal = "clk"
+
+[initialization]
+kind = "symbolic"

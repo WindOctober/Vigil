@@ -1,0 +1,61 @@
+version = 1
+suite = "bedrock-rtl"
+
+[design]
+top = "br_flow_burst_mux_lru_stable"
+files = [
+    "upstream/br/pkg/br_math_pkg.sv",
+    "upstream/br/gate/rtl/br_gate_mock.sv",
+    "upstream/br/misc/rtl/br_misc_tieoff_zero.sv",
+    "upstream/br/misc/rtl/br_misc_tieoff_one.sv",
+    "upstream/br/misc/rtl/br_misc_unused.sv",
+    "upstream/br/arb/rtl/internal/br_arb_pairwise_core_internal.sv",
+    "upstream/br/arb/rtl/internal/br_lru_state_internal.sv",
+    "upstream/br/arb/rtl/internal/br_arb_lru_internal.sv",
+    "upstream/br/arb/rtl/br_arb_grant_hold.sv",
+    "upstream/br/flow/rtl/internal/br_flow_checks_valid_data_impl.sv",
+    "upstream/br/flow/rtl/internal/br_flow_checks_valid_data_intg.sv",
+    "upstream/br/flow/rtl/internal/br_flow_arb_core.sv",
+    "upstream/br/mux/rtl/br_mux_onehot.sv",
+    "upstream/br/flow/rtl/internal/br_flow_mux_core.sv",
+    "upstream/br/flow/rtl/internal/br_flow_burst_mux_core.sv",
+    "upstream/br/flow/rtl/br_flow_reg_fwd.sv",
+    "upstream/br/flow/rtl/br_flow_reg_rev.sv",
+    "upstream/br/flow/rtl/br_flow_reg_both.sv",
+    "upstream/br/flow/rtl/internal/br_flow_burst_mux_core_stable.sv",
+    "upstream/br/flow/rtl/br_flow_burst_mux_lru_stable.sv",
+    "env.sv",
+]
+include_dirs = ["upstream/br/macros"]
+
+[design.parameters]
+NumFlows = 4
+Width = 8
+
+[verify]
+targets = ["br_flow_burst_mux_lru_stable.m.serve_lane_2"]
+
+[[clock]]
+signal = "clk"
+progress = true
+change_phase = 0
+inputs = ["rst", "push_valid", "push_last", "push_data", "pop_ready"]
+
+[initialization]
+kind = "sequence"
+uninitialized = "symbolic_bits"
+
+[[initialization.steps]]
+assume = "clk == 0 && rst == 0 && push_valid == 0"
+
+[[initialization.steps]]
+assume = "clk == 0 && rst == 1 && push_valid == 0"
+
+[[initialization.steps]]
+assume = "clk == 1 && rst == 1 && push_valid == 0"
+
+[[initialization.steps]]
+assume = "clk == 0 && rst == 1 && push_valid == 0"
+
+[[initialization.steps]]
+assume = "clk == 0 && rst == 0 && push_valid == 0"

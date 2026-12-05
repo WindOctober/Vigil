@@ -19,7 +19,7 @@ properties are external LTL strings in the experiment drivers and generated
 SMV files.
 
 Each case under `../cases/LIV-*/` contains a self-contained `design.sv`: the
-original RTL with its assertion inserted into the DUT module. `case.json` specifies
+original RTL with its assertion inserted into the DUT module. `vigil.toml` specifies
 the design inputs, target, clock, and initialization policy. There are
 no shared property templates or bind files. Upstream snapshots remain unchanged;
 source and property provenance is recorded beside the assertion.
@@ -29,7 +29,7 @@ progress guarantees in SVA with explicit sampling clocks. Their comments
 also record the upstream `SVSpec` (including `None` for I2C). These translations
 must not be presented as equivalent to all upstream backend configurations:
 several upstream SVA strings differ from the LTL formulas or are not valid Slang
-inputs. All cases use `"initialization": { "kind": "symbolic" }` to match
+inputs. All cases use `kind = "symbolic"` in `[initialization]` to match
 the upstream Boolean model: each uninitialized storage bit may start at either
 0 or 1. Explicit RTL initializers are preserved; no startup reset is imposed.
 

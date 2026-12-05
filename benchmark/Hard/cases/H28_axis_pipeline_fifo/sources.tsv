@@ -1,0 +1,3 @@
+rel_path	repo	commit	raw_url	sha256
+upstream/verilog-axis/COPYING	alexforencich/verilog-axis	48ff7a7e2ef782cf778d47910cf85835c64b1bce	https://raw.githubusercontent.com/alexforencich/verilog-axis/48ff7a7e2ef782cf778d47910cf85835c64b1bce/COPYING	8ea57f95365e9b16a5b516f422b71269183a1ae53bab5878ae6d69039e58fe77
+upstream/verilog-axis/rtl/axis_pipeline_fifo.v	alexforencich/verilog-axis	48ff7a7e2ef782cf778d47910cf85835c64b1bce	https://raw.githubusercontent.com/alexforencich/verilog-axis/48ff7a7e2ef782cf778d47910cf85835c64b1bce/rtl/axis_pipeline_fifo.v	a7cdccbf905c3f95d4a626fe77d84879a09c3f472dffc5ea2eb7acc9ba113c02

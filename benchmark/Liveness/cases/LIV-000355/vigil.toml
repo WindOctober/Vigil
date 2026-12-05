@@ -1,0 +1,51 @@
+version = 1
+suite = "autosva"
+
+[design]
+top = "mmu"
+files = [
+    "../../autosva-cva6/upstream/include/riscv_pkg.sv",
+    "../../autosva-cva6/upstream/src/riscv-dbg/src/dm_pkg.sv",
+    "../../autosva-cva6/upstream/include/ariane_pkg.sv",
+    "../../autosva-cva6/upstream/src/common_cells/src/lzc.sv",
+    "../../autosva-cva6/upstream/src/pmp/src/pmp.sv",
+    "../../autosva-cva6/upstream/src/pmp/src/pmp_entry.sv",
+    "../../autosva-cva6/upstream/src/ptw.sv",
+    "../../autosva-cva6/upstream/src/tlb.sv",
+    "../../autosva-cva6/normalized/mmu.sv",
+    "../../autosva/upstream/ft_mmu/sva/mmu_prop.sv",
+    "bind.sv",
+    "../../autosva/normalized/ft_mmu/environment.sv",
+]
+include_dirs = [
+    "../../autosva-cva6/upstream/include",
+    "../../autosva-cva6/upstream/src",
+    "../../autosva-cva6/upstream/src/riscv-dbg/src",
+]
+allow_hierarchical_const = true
+undriven_nets = "symbolic"
+
+[verify]
+targets = ["as__itlb_lookup_transid_hsk_or_drop"]
+
+[[clock]]
+signal = "clk_i"
+
+[initialization]
+kind = "sequence"
+uninitialized = "symbolic_bits"
+
+[[initialization.steps]]
+assume = "clk_i == 0 && rst_ni == 1"
+
+[[initialization.steps]]
+assume = "clk_i == 0 && rst_ni == 0"
+
+[[initialization.steps]]
+assume = "clk_i == 1 && rst_ni == 0"
+
+[[initialization.steps]]
+assume = "clk_i == 0 && rst_ni == 0"
+
+[[initialization.steps]]
+assume = "clk_i == 0 && rst_ni == 1"

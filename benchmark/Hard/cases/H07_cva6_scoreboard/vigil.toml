@@ -1,0 +1,42 @@
+version = 1
+suite = "cva6"
+
+[design]
+top = "h"
+files = [
+    "upstream/core/include/config_pkg.sv",
+    "upstream/core/include/cv64a6_splus_config_pkg.sv",
+    "upstream/core/include/riscv_pkg.sv",
+    "upstream/core/include/ariane_pkg.sv",
+    "upstream/core/include/build_config_pkg.sv",
+    "upstream/core/include/wt_cache_pkg.sv",
+    "upstream/core/scoreboard.sv",
+    "upstream/core/commit_stage.sv",
+    "types.sv",
+    "env.sv",
+]
+
+[verify]
+targets = ["issued_occurrence_resolves"]
+
+[[clock]]
+signal = "clk"
+
+[initialization]
+kind = "sequence"
+uninitialized = "language_default"
+
+[[initialization.steps]]
+assume = "clk == 0 && rst_n == 1"
+
+[[initialization.steps]]
+assume = "clk == 0 && rst_n == 0"
+
+[[initialization.steps]]
+assume = "clk == 1 && rst_n == 0"
+
+[[initialization.steps]]
+assume = "clk == 0 && rst_n == 0"
+
+[[initialization.steps]]
+assume = "clk == 0 && rst_n == 1"

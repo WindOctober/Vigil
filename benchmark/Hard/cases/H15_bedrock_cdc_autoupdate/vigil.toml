@@ -1,0 +1,78 @@
+version = 1
+suite = "bedrock-rtl"
+
+[design]
+top = "br_cdc_stable_data_autoupdate_fpv_monitor"
+files = [
+    "upstream/gate/rtl/br_gate_mock.sv",
+    "upstream/cdc/rtl/br_cdc_pkg.sv",
+    "upstream/cdc/rtl/br_cdc_bit_toggle.sv",
+    "upstream/delay/rtl/br_delay_nr.sv",
+    "upstream/misc/rtl/br_misc_unused.sv",
+    "upstream/flow/rtl/internal/br_flow_checks_valid_data_impl.sv",
+    "upstream/flow/rtl/internal/br_flow_checks_valid_data_intg.sv",
+    "upstream/flow/rtl/br_flow_reg_fwd.sv",
+    "upstream/cdc/rtl/internal/br_cdc_reg_pop.sv",
+    "upstream/cdc/rtl/internal/br_cdc_reg_push.sv",
+    "upstream/cdc/rtl/br_cdc_reg.sv",
+    "upstream/cdc/rtl/br_cdc_stable_data.sv",
+    "upstream/cdc/rtl/br_cdc_stable_data_autoupdate.sv",
+    "monitor/br_cdc_stable_data_autoupdate_fpv_monitor.sv",
+    "env.sv",
+]
+include_dirs = [
+    "upstream/macros",
+]
+defines = [
+    "BR_ASSERT_ON",
+    "BR_ENABLE_IMPL_CHECKS",
+    "BR_DISABLE_FINAL_CHECKS",
+    "BR_ENABLE_FPV",
+    "BR_DISABLE_ASSERT_IMM",
+]
+
+[verify]
+targets = ["br_cdc_stable_data_autoupdate_fpv_monitor.src_ready_liveness_a"]
+
+[[clock]]
+signal = "clk"
+change_phase = 0
+progress = true
+inputs = ["rst"]
+
+[[clock]]
+signal = "src_clk"
+change_phase = 0
+progress = true
+inputs = ["src_rst", "src_data"]
+
+[clock.interval]
+reference = "clk"
+min_edges = 1
+max_edges = 10
+reference_edges = "both_edges"
+child_edges = "both_edges"
+
+[[clock]]
+signal = "dst_clk"
+change_phase = 0
+progress = true
+inputs = ["dst_rst"]
+
+[clock.interval]
+reference = "clk"
+min_edges = 1
+max_edges = 10
+reference_edges = "both_edges"
+child_edges = "both_edges"
+
+[initialization]
+kind = "sequence"
+uninitialized = "symbolic_bits"
+
+[[initialization.steps]]
+assume = "rst && src_rst && dst_rst"
+
+[[initialization.steps]]
+assume = "rst && src_rst && dst_rst"
+hold = ["clk", "src_clk", "dst_clk"]

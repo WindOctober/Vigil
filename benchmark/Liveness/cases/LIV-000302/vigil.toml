@@ -1,0 +1,81 @@
+version = 1
+suite = "bedrock-rtl"
+
+[design]
+top = "br_fifo_ctrl_1r1w"
+files = [
+    "../../bedrock-rtl/upstream/fpv/lib/fv_wolper_coloring.sv",
+    "../../bedrock-rtl/upstream/fifo/fpv/br_fifo/br_fifo_basic_fpv_monitor.sv",
+    "../../bedrock-rtl/upstream/pkg/br_math_pkg.sv",
+    "../../bedrock-rtl/upstream/fifo/fpv/br_fifo_fv_ram.sv",
+    "../../bedrock-rtl/upstream/misc/rtl/br_misc_unused.sv",
+    "../../bedrock-rtl/upstream/counter/rtl/br_counter.sv",
+    "../../bedrock-rtl/upstream/delay/rtl/br_delay_shift_reg.sv",
+    "../../bedrock-rtl/upstream/delay/rtl/br_delay_valid.sv",
+    "../../bedrock-rtl/upstream/flow/rtl/internal/br_flow_checks_valid_data_impl.sv",
+    "../../bedrock-rtl/upstream/flow/rtl/internal/br_flow_checks_valid_data_intg.sv",
+    "../../bedrock-rtl/upstream/flow/rtl/br_flow_reg_fwd.sv",
+    "../../bedrock-rtl/upstream/flow/rtl/br_flow_reg_rev.sv",
+    "../../bedrock-rtl/upstream/misc/rtl/br_misc_tieoff_one.sv",
+    "../../bedrock-rtl/upstream/misc/rtl/br_misc_tieoff_zero.sv",
+    "../../bedrock-rtl/upstream/mux/rtl/br_mux_onehot.sv",
+    "../../bedrock-rtl/upstream/fifo/rtl/internal/br_fifo_staging_buffer.sv",
+    "../../bedrock-rtl/upstream/counter/rtl/br_counter_incr.sv",
+    "../../bedrock-rtl/upstream/fifo/rtl/internal/br_fifo_pop_ctrl_core.sv",
+    "../../bedrock-rtl/upstream/fifo/rtl/internal/br_fifo_pop_ctrl.sv",
+    "../../bedrock-rtl/upstream/fifo/rtl/internal/br_fifo_push_ctrl_core.sv",
+    "../../bedrock-rtl/upstream/fifo/rtl/internal/br_fifo_push_ctrl.sv",
+    "../../bedrock-rtl/upstream/fifo/rtl/br_fifo_ctrl_1r1w.sv",
+    "../../bedrock-rtl/upstream/fifo/fpv/br_fifo/br_fifo_ctrl_1r1w_fpv_monitor.sv",
+    "../../bedrock-rtl/normalized/br_fifo_ctrl_1r1w.sv",
+]
+include_dirs = ["../../bedrock-rtl/upstream/macros"]
+defines = [
+    "BR_ASSERT_ON",
+    "BR_ENABLE_IMPL_CHECKS",
+    "BR_DISABLE_FINAL_CHECKS",
+    "BR_ENABLE_FPV",
+    "BR_DISABLE_ASSERT_IMM",
+]
+undriven_nets = "symbolic"
+
+[design.parameters]
+Depth = "4"
+EnableBypass = "1"
+RamDepth = "4"
+RamReadLatency = "2"
+RegisterPopOutputs = "0"
+
+[verify]
+targets = ["no_deadlock_pop_a"]
+
+[[clock]]
+signal = "clk"
+
+[initialization]
+kind = "sequence"
+uninitialized = "symbolic_bits"
+
+[[initialization.steps]]
+assume = "clk == 0 && rst == 1 && push_valid == 0"
+
+[[initialization.steps]]
+assume = "clk == 1 && rst == 1 && push_valid == 0"
+
+[[initialization.steps]]
+assume = "clk == 0 && rst == 1 && push_valid == 0"
+
+[[initialization.steps]]
+assume = "clk == 1 && rst == 1 && push_valid == 0"
+
+[[initialization.steps]]
+assume = "clk == 0 && rst == 1 && push_valid == 0"
+
+[[initialization.steps]]
+assume = "clk == 1 && rst == 1 && push_valid == 0"
+
+[[initialization.steps]]
+assume = "clk == 0 && rst == 1 && push_valid == 0"
+
+[[initialization.steps]]
+assume = "clk == 0 && rst == 0"

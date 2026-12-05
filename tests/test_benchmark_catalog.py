@@ -2,7 +2,7 @@
 
 import importlib.util
 import ast
-import json
+import tomllib
 from pathlib import Path
 import re
 import unittest
@@ -21,7 +21,7 @@ class BenchmarkCatalogTests(unittest.TestCase):
         cls.cases = catalog.load_cases()
 
     def test_descriptors_are_the_complete_catalog(self):
-        paths = list(catalog.CASES.glob("LIV-*/case.json"))
+        paths = list(catalog.CASES.glob("LIV-*/vigil.toml"))
         self.assertEqual(len(self.cases), len(paths))
         self.assertEqual(len({c["case_id"] for c in self.cases}), len(paths))
         self.assertEqual(len({c["semantic_key"] for c in self.cases}), len(paths))
@@ -70,8 +70,8 @@ class BenchmarkCatalogTests(unittest.TestCase):
             if case["suite"] != "neuralmc":
                 continue
             directory = catalog.CASES / case["case_id"]
-            config = json.loads((directory / "case.json").read_text())
-            self.assertEqual(config["files"], ["design.sv"])
+            config = tomllib.loads((directory / "vigil.toml").read_text())
+            self.assertEqual(config["design"]["files"], ["design.sv"])
             local = (directory / "design.sv").read_bytes().decode()
             block = re.search(r"\n  // Vigil property: begin\n.*?  // Vigil property: end\n", local, re.S)
             self.assertIsNotNone(block)
@@ -87,6 +87,9 @@ class BenchmarkCatalogTests(unittest.TestCase):
                               if isinstance(n, ast.Assign)
                               and any(isinstance(t, ast.Name) and t.id == "SVSpec" for t in n.targets))
                 self.assertIn(f"liveness_a: assert property {svspec};", block[0])
+            elif Path(driver).name in {"1_blink.py", "2_gray.py", "3_gray.py"}:
+                self.assertIn("always @(posedge clk or posedge rst)", block[0])
+                self.assertIn("(s_eventually always !(rst || reset_seen)) implies", block[0])
             else:
                 self.assertIn("equivalence to upstream SVSpec is not established", block[0])
             self.assertNotIn("assume property", block[0])
@@ -97,8 +100,8 @@ class BenchmarkCatalogTests(unittest.TestCase):
         command = catalog.slang_command(case, elaborate=True)
         self.assertEqual(command[-1], "cases/LIV-000001/design.sv")
         self.assertNotIn("property_templates.sv", " ".join(command))
-        raw = json.loads((catalog.CASES / "LIV-000001/case.json").read_text())
-        raw["files"] = ["../../../../../../outside.sv"]
+        raw = tomllib.loads((catalog.CASES / "LIV-000001/vigil.toml").read_text())
+        raw["design"]["files"] = ["../../../../../../outside.sv"]
         with self.assertRaises(ValueError):
             catalog.run_case(raw, catalog.CASES / "LIV-000001")
 

@@ -1,0 +1,36 @@
+[initialization]
+kind = "sequence"
+uninitialized = "symbolic_bits"
+
+[[initialization.steps]]
+assume = "clk_i == 0 && rst_b == 1 && masked_i && run_i && clear_i == 9 && !zeroize && !rand_early_i && !rand_valid_i"
+
+[[initialization.steps]]
+assume = "clk_i == 0 && rst_b == 0 && masked_i && run_i && clear_i == 9 && !zeroize && !rand_early_i && !rand_valid_i"
+
+[[initialization.steps]]
+assume = "clk_i == 1 && rst_b == 0 && masked_i && run_i && clear_i == 9 && !zeroize && !rand_early_i && !rand_valid_i"
+
+[[initialization.steps]]
+assume = "clk_i == 0 && rst_b == 0 && masked_i && run_i && clear_i == 9 && !zeroize && !rand_early_i && !rand_valid_i"
+
+[[initialization.steps]]
+assume = "clk_i == 0 && rst_b == 1 && masked_i && run_i && clear_i == 9 && !zeroize && !rand_early_i && !rand_valid_i"
+
+[[initialization.steps]]
+assume = "clk_i == 1 && rst_b && masked_i && run_i && clear_i == 9 && !zeroize && !rand_early_i && !rand_valid_i"
+
+[[initialization.steps]]
+assume = "clk_i == 0 && rst_b && masked_i && run_i && clear_i == 9 && !zeroize && !rand_early_i && !rand_valid_i"
+
+[[initialization.steps]]
+assume = "clk_i == 1 && rst_b && masked_i && run_i && clear_i == 9 && !zeroize && !rand_early_i && !rand_valid_i"
+
+[[initialization.steps]]
+assume = "clk_i == 0 && rst_b && masked_i && run_i && clear_i == 9 && !zeroize && !rand_early_i && !rand_valid_i"
+
+[[initialization.steps]]
+assume = "clk_i == 1 && rst_b && masked_i && run_i && clear_i == 9 && !zeroize && !rand_early_i && !rand_valid_i"
+
+[[initialization.steps]]
+assume = "clk_i == 0 && rst_b && masked_i && run_i && clear_i == 9 && !zeroize && !rand_early_i && !rand_valid_i && m.phase1_state"

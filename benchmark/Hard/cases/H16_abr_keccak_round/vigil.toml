@@ -1,0 +1,60 @@
+version = 1
+suite = "adams-bridge"
+
+[design]
+top = "abr_keccak_round"
+files = [
+    "upstream/ab/src/abr_sha3/rtl/abr_sha3_pkg.sv",
+    "upstream/ab/src/abr_prim/rtl/abr_prim_mubi_pkg.sv",
+    "upstream/ab/src/abr_prim/rtl/abr_prim_pkg.sv",
+    "upstream/ab/src/abr_prim/rtl/abr_prim_sparse_fsm_pkg.sv",
+    "upstream/ab/src/abr_prim_generic/rtl/abr_prim_generic_flop_en.sv",
+    "upstream/ab/src/abr_prim_generic/rtl/abr_prim_generic_flop.sv",
+    "upstream/ab/src/abr_prim_generic/rtl/abr_prim_generic_buf.sv",
+    "upstream/ab/src/abr_prim_generic/rtl/abr_prim_generic_xor2.sv",
+    "upstream/ab/src/abr_prim/rtl/abr_prim_sec_anchor_buf.sv",
+    "upstream/ab/src/abr_prim/rtl/abr_prim_count.sv",
+    "upstream/ab/src/abr_prim/rtl/abr_prim_sparse_fsm_flop.sv",
+    "upstream/ab/src/abr_prim/rtl/abr_prim_dom_and_2share.sv",
+    "upstream/ab/src/abr_prim/rtl/abr_prim_buf.sv",
+    "upstream/ab/src/abr_prim/rtl/abr_prim_flop.sv",
+    "upstream/ab/src/abr_prim/rtl/abr_prim_flop_en.sv",
+    "upstream/ab/src/abr_prim/rtl/abr_prim_xor2.sv",
+    "upstream/ab/src/abr_sha3/rtl/abr_keccak_round.sv",
+    "upstream/ab/src/abr_sha3/rtl/abr_keccak_2share.sv",
+    "env.sv",
+]
+include_dirs = ["upstream/ab/src/abr_prim/rtl"]
+defines = ["SYNTHESIS", "ABR_PRIM_DEFAULT_IMPL=abr_prim_pkg::ImplGeneric"]
+
+[design.parameters]
+EnMasking = 1
+Width = 1600
+
+[verify]
+targets = ["abr_keccak_round.m.assert_keccak_round_phase1_eventually_left"]
+
+[[clock]]
+signal = "clk_i"
+progress = true
+change_phase = 0
+inputs = ["rst_b", "zeroize", "data_i", "run_i", "masked_i", "squeezing_i", "rand_valid_i", "rand_early_i", "rand_data_i", "rand_aux_i", "clear_i"]
+
+[initialization]
+kind = "sequence"
+uninitialized = "symbolic_bits"
+
+[[initialization.steps]]
+assume = "clk_i == 0 && rst_b == 1"
+
+[[initialization.steps]]
+assume = "clk_i == 0 && rst_b == 0"
+
+[[initialization.steps]]
+assume = "clk_i == 1 && rst_b == 0"
+
+[[initialization.steps]]
+assume = "clk_i == 0 && rst_b == 0"
+
+[[initialization.steps]]
+assume = "clk_i == 0 && rst_b == 1"

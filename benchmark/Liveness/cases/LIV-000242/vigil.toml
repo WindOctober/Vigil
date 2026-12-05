@@ -1,0 +1,62 @@
+version = 1
+suite = "bedrock-rtl"
+
+[design]
+top = "br_credit_counter"
+files = [
+    "../../bedrock-rtl/upstream/credit/rtl/br_credit_counter.sv",
+    "../../bedrock-rtl/upstream/credit/fpv/br_credit_counter_fpv_monitor.sv",
+    "../../bedrock-rtl/normalized/br_credit_counter.sv",
+]
+include_dirs = ["../../bedrock-rtl/upstream/macros"]
+defines = [
+    "BR_ASSERT_ON",
+    "BR_ENABLE_IMPL_CHECKS",
+    "BR_DISABLE_FINAL_CHECKS",
+    "BR_ENABLE_FPV",
+    "BR_DISABLE_ASSERT_IMM",
+]
+undriven_nets = "symbolic"
+
+[design.parameters]
+EnableAssertAlwaysDecr = "0"
+EnableAssertNoDecrementBackpressure = "0"
+EnableCoverDecrementBackpressure = "0"
+EnableCoverWithhold = "0"
+EnableCoverZeroDecrement = "0"
+EnableCoverZeroIncrement = "0"
+MaxDecrement = "1"
+MaxIncrement = "1"
+MaxValue = "5"
+MaxChange = "3"
+
+[verify]
+targets = ["available_liveness_a"]
+
+[[clock]]
+signal = "clk"
+
+[initialization]
+kind = "sequence"
+uninitialized = "symbolic_bits"
+
+[[initialization.steps]]
+assume = "clk == 0 && rst == 1 && initial_value <= MaxValue"
+
+[[initialization.steps]]
+assume = "clk == 1 && rst == 1 && initial_value <= MaxValue"
+
+[[initialization.steps]]
+assume = "clk == 0 && rst == 1 && initial_value <= MaxValue"
+
+[[initialization.steps]]
+assume = "clk == 0 && rst == 1 && initial_value <= MaxValue"
+
+[[initialization.steps]]
+assume = "clk == 1 && rst == 1 && initial_value <= MaxValue"
+
+[[initialization.steps]]
+assume = "clk == 0 && rst == 1 && initial_value <= MaxValue"
+
+[[initialization.steps]]
+assume = "clk == 0 && rst == 0"

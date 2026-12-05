@@ -1,0 +1,18 @@
+version = 1
+suite = "avr-liveness"
+
+[design]
+top = "main"
+files = [
+    "../../avr-liveness/normalized/tree_arb_rtl.sv",
+    "../../avr-liveness/normalized/tree_arb_liveness.sv",
+]
+
+[verify]
+targets = ["NoStarvation5_A"]
+
+[[clock]]
+signal = "clk"
+
+[initialization]
+kind = "symbolic"

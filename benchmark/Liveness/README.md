@@ -1,8 +1,8 @@
 # Liveness Benchmarks
 
-Each `cases/LIV-*/case.json` specifies a design configuration and assertion targets.
-NeuralMC cases use compact execution settings and a local `design.sv` containing
-both RTL and the assertion; other suites retain imported catalog descriptors.
+Each `cases/LIV-*/vigil.toml` specifies a design configuration and assertion targets.
+All suites use the same versioned TOML manifest. NeuralMC cases include a local
+`design.sv` containing both RTL and the assertion.
 Descriptors are maintained directly; there are no generated indexes,
 separate count files, or case-generation scripts.
 
@@ -12,7 +12,7 @@ retained, not compiled intermediates or solver binaries.
 
 ## Inspection
 
-Run from the Vigil repository root:
+Run with Python 3.11 or later from the Vigil repository root:
 
 ```sh
 python3 benchmark/Liveness/tools/check_case.py --list
@@ -30,8 +30,8 @@ containing `bin/slang`. Slang is not bundled with this repository.
 
 `LIV-000421` is a PPC arbiter implementation variant. `LIV-000422` provides the
 LFSR recurrence environment and an explicit reset-startup configuration.
-`LIV-000423` retains incomplete Ibex harness requirements; descriptor metadata
-must not be interpreted as implemented assumptions.
+`LIV-000423` includes a local Ibex harness as a design input; catalog metadata
+does not supply assumptions.
 
 ## Provenance
 

@@ -1,0 +1,95 @@
+version = 1
+suite = "black-parrot"
+
+[design]
+top = "h"
+files = [
+    "upstream/black-parrot/external/basejump_stl/bsg_cache/bsg_cache_pkg.sv",
+    "upstream/black-parrot/external/basejump_stl/bsg_noc/bsg_noc_pkg.sv",
+    "upstream/black-parrot/bp_common/test/common/bp_common_test_pkg.sv",
+    "upstream/black-parrot/bp_me/src/include/bp_me_pkg.sv",
+    "upstream/black-parrot/external/basejump_stl/bsg_dataflow/bsg_flow_counter.sv",
+    "upstream/black-parrot/external/basejump_stl/bsg_dataflow/bsg_two_fifo.sv",
+    "upstream/black-parrot/external/basejump_stl/bsg_mem/bsg_mem_1r1w.sv",
+    "upstream/black-parrot/external/basejump_stl/bsg_mem/bsg_mem_1r1w_synth.sv",
+    "upstream/black-parrot/external/basejump_stl/bsg_mem/bsg_mem_1rw_sync_mask_write_bit.sv",
+    "upstream/black-parrot/external/basejump_stl/bsg_mem/bsg_mem_1rw_sync_mask_write_bit_synth.sv",
+    "upstream/black-parrot/external/basejump_stl/bsg_misc/bsg_counter_clear_up.sv",
+    "upstream/black-parrot/external/basejump_stl/bsg_misc/bsg_counter_clear_up_one_hot.sv",
+    "upstream/black-parrot/external/basejump_stl/bsg_misc/bsg_counter_set_en.sv",
+    "upstream/black-parrot/external/basejump_stl/bsg_misc/bsg_counter_up_down.sv",
+    "upstream/black-parrot/external/basejump_stl/bsg_misc/bsg_decode.sv",
+    "upstream/black-parrot/external/basejump_stl/bsg_misc/bsg_dff.sv",
+    "upstream/black-parrot/external/basejump_stl/bsg_misc/bsg_dff_en_bypass.sv",
+    "upstream/black-parrot/external/basejump_stl/bsg_misc/bsg_dff_en.sv",
+    "upstream/black-parrot/external/basejump_stl/bsg_misc/bsg_dlatch.sv",
+    "upstream/black-parrot/external/basejump_stl/bsg_misc/bsg_encode_one_hot.sv",
+    "upstream/black-parrot/external/basejump_stl/bsg_misc/bsg_hash_bank.sv",
+    "upstream/black-parrot/external/basejump_stl/bsg_misc/bsg_mux_bitwise.sv",
+    "upstream/black-parrot/external/basejump_stl/bsg_misc/bsg_mux_one_hot.sv",
+    "upstream/black-parrot/external/basejump_stl/bsg_misc/bsg_mux_segmented.sv",
+    "upstream/black-parrot/external/basejump_stl/bsg_misc/bsg_priority_encode.sv",
+    "upstream/black-parrot/external/basejump_stl/bsg_misc/bsg_priority_encode_one_hot_out.sv",
+    "upstream/black-parrot/external/basejump_stl/bsg_misc/bsg_reduce_segmented.sv",
+    "upstream/black-parrot/external/basejump_stl/bsg_misc/bsg_scan.sv",
+    "upstream/black-parrot/external/basejump_stl/bsg_misc/bsg_transpose.sv",
+    "upstream/black-parrot/bp_me/src/v/cce/bp_bedrock_size_to_len.sv",
+    "upstream/black-parrot/bp_me/src/v/cce/bp_cce_dir_lru_extract.sv",
+    "upstream/black-parrot/bp_me/src/v/cce/bp_cce_dir_segment.sv",
+    "upstream/black-parrot/bp_me/src/v/cce/bp_cce_dir_tag_checker.sv",
+    "upstream/black-parrot/bp_me/src/v/cce/bp_cce_dir.sv",
+    "upstream/black-parrot/bp_me/src/v/cce/bp_cce_gad.sv",
+    "upstream/black-parrot/bp_me/src/v/cce/bp_cce_pending_bits.sv",
+    "upstream/black-parrot/bp_me/src/v/cce/bp_cce_pma.sv",
+    "upstream/black-parrot/bp_me/src/v/cce/bp_cce_spec_bits.sv",
+    "upstream/black-parrot/bp_me/src/v/cce/bp_cce_fsm.sv",
+    "upstream/black-parrot/bp_me/src/v/network/bp_me_stream_gearbox.sv",
+    "upstream/black-parrot/bp_me/src/v/network/bp_me_stream_pump_in.sv",
+    "upstream/black-parrot/bp_me/src/v/network/bp_me_stream_pump_out.sv",
+    "upstream/black-parrot/bp_me/src/v/network/bp_me_stream_pump_control.sv",
+    "upstream/black-parrot/bp_common/src/v/bsg_parallel_in_serial_out_passthrough_dynamic.sv",
+    "upstream/black-parrot/bp_common/src/v/bsg_serial_in_parallel_out_passthrough_dynamic.sv",
+    "upstream/black-parrot/external/basejump_stl/bsg_misc/bsg_array_reverse.sv",
+    "upstream/black-parrot/external/basejump_stl/bsg_misc/bsg_clkgate_optional.sv",
+    "env.sv",
+]
+include_dirs = [
+    "upstream/black-parrot/external/basejump_stl/bsg_cache",
+    "upstream/black-parrot/external/basejump_stl/bsg_dataflow",
+    "upstream/black-parrot/external/basejump_stl/bsg_mem",
+    "upstream/black-parrot/external/basejump_stl/bsg_misc",
+    "upstream/black-parrot/external/basejump_stl/bsg_noc",
+    "upstream/black-parrot/bp_common/src/include",
+    "upstream/black-parrot/bp_me/src/include",
+]
+
+[verify]
+targets = ["invalidation_wave_finishes"]
+
+[[clock]]
+signal = "clk_i"
+
+[initialization]
+kind = "sequence"
+uninitialized = "language_default"
+
+[[initialization.steps]]
+assume = "clk_i == 0 && reset_i == 0"
+
+[[initialization.steps]]
+assume = "clk_i == 0 && reset_i == 1"
+
+[[initialization.steps]]
+assume = "clk_i == 1 && reset_i == 1"
+
+[[initialization.steps]]
+assume = "clk_i == 0 && reset_i == 1"
+
+[[initialization.steps]]
+assume = "clk_i == 1 && reset_i == 1"
+
+[[initialization.steps]]
+assume = "clk_i == 0 && reset_i == 1"
+
+[[initialization.steps]]
+assume = "clk_i == 0 && reset_i == 0"

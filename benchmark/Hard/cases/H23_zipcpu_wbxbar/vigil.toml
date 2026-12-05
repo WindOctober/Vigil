@@ -1,0 +1,47 @@
+version = 1
+suite = "wb2axip"
+
+[design]
+top = "wbxbar"
+files = [
+    "skidbuffer_comb.sv",
+    "addrdecode_scoped.sv",
+    "wbxbar_scoped.sv",
+    "env.sv",
+]
+defines = ["SYNTHESIS"]
+
+[design.parameters]
+NM = 4
+NS = 2
+LGMAXBURST = 4
+OPT_TIMEOUT = 0
+OPT_STARVATION_TIMEOUT = 0
+
+[verify]
+targets = ["wbxbar.m.no_starve_30"]
+
+[[clock]]
+signal = "i_clk"
+progress = true
+change_phase = 0
+inputs = ["i_reset", "i_mcyc", "i_mstb", "i_mwe", "i_maddr", "i_mdata", "i_msel", "i_sstall", "i_sack", "i_sdata", "i_serr"]
+
+[initialization]
+kind = "sequence"
+uninitialized = "symbolic_bits"
+
+[[initialization.steps]]
+assume = "i_clk == 0 && i_reset == 0 && i_mcyc == 0 && i_mstb == 0 && i_sack == 0"
+
+[[initialization.steps]]
+assume = "i_clk == 0 && i_reset == 1 && i_mcyc == 0 && i_mstb == 0 && i_sack == 0"
+
+[[initialization.steps]]
+assume = "i_clk == 1 && i_reset == 1 && i_mcyc == 0 && i_mstb == 0 && i_sack == 0"
+
+[[initialization.steps]]
+assume = "i_clk == 0 && i_reset == 1 && i_mcyc == 0 && i_mstb == 0 && i_sack == 0"
+
+[[initialization.steps]]
+assume = "i_clk == 0 && i_reset == 0 && i_mcyc == 0 && i_mstb == 0 && i_sack == 0"

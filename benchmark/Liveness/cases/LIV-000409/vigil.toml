@@ -1,0 +1,34 @@
+version = 1
+suite = "opentitan-fpv"
+
+[design]
+top = "uart"
+files = ["../../opentitan-fpv/normalized/uart_formal.sv"]
+include_dirs = ["../../opentitan-fpv/upstream/hw/ip/prim/rtl"]
+defines = ["FPV_ON"]
+
+[verify]
+targets = ["sizeGTEMaskErr_A"]
+
+[[clock]]
+signal = "clk_i"
+change_phase = 0
+
+[initialization]
+kind = "sequence"
+uninitialized = "symbolic_bits"
+
+[[initialization.steps]]
+assume = "clk_i == 0 && rst_ni == 1"
+
+[[initialization.steps]]
+assume = "clk_i == 0 && rst_ni == 0"
+
+[[initialization.steps]]
+assume = "clk_i == 1 && rst_ni == 0"
+
+[[initialization.steps]]
+assume = "clk_i == 0 && rst_ni == 0"
+
+[[initialization.steps]]
+assume = "clk_i == 0 && rst_ni == 1"

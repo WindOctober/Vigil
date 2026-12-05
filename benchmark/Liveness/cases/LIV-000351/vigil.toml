@@ -1,0 +1,35 @@
+version = 1
+suite = "autosva"
+
+[design]
+top = "fifo"
+files = [
+    "../../autosva/upstream/quickstart/fifo.v",
+    "../../autosva/upstream/ft_fifo/sva/fifo_prop.sv",
+    "bind.sv",
+    "../../autosva/normalized/ft_fifo/environment.sv",
+]
+allow_hierarchical_const = true
+undriven_nets = "symbolic"
+
+[verify]
+targets = ["as__fifo_transid_eventual_response"]
+
+[[clock]]
+signal = "clk"
+
+[initialization]
+kind = "sequence"
+uninitialized = "symbolic_bits"
+
+[[initialization.steps]]
+assume = "clk == 0 && rst_n == 0"
+
+[[initialization.steps]]
+assume = "clk == 1 && rst_n == 0"
+
+[[initialization.steps]]
+assume = "clk == 0 && rst_n == 0"
+
+[[initialization.steps]]
+assume = "clk == 0 && rst_n == 1"

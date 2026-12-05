@@ -1,0 +1,27 @@
+[initialization]
+kind = "sequence"
+uninitialized = "symbolic_bits"
+
+[[initialization.steps]]
+assume = "i_clk == 0 && i_reset == 0 && i_mcyc == 0 && i_mstb == 0 && i_sack == 0"
+
+[[initialization.steps]]
+assume = "i_clk == 0 && i_reset == 1 && i_mcyc == 0 && i_mstb == 0 && i_sack == 0"
+
+[[initialization.steps]]
+assume = "i_clk == 1 && i_reset == 1 && i_mcyc == 0 && i_mstb == 0 && i_sack == 0"
+
+[[initialization.steps]]
+assume = "i_clk == 0 && i_reset == 1 && i_mcyc == 0 && i_mstb == 0 && i_sack == 0"
+
+[[initialization.steps]]
+assume = "i_clk == 0 && i_reset == 0 && i_mcyc == 0 && i_mstb == 0 && i_sack == 0"
+
+[[initialization.steps]]
+assume = "i_clk == 0 && !i_reset && i_mstb == 9 && i_mcyc == 9 && i_maddr == 0 && i_msel == '1 && i_mdata == 0 && i_mwe == 0 && i_sack == 0 && i_sstall == 0 && i_serr == 0 && i_sdata == 0"
+
+[[initialization.steps]]
+assume = "i_clk == 1 && !i_reset && i_mstb == 9 && i_mcyc == 9 && i_maddr == 0 && i_msel == '1 && i_mdata == 0 && i_mwe == 0 && i_sack == 0 && i_sstall == 0 && i_serr == 0 && i_sdata == 0"
+
+[[initialization.steps]]
+assume = "i_clk == 0 && !i_reset && i_mstb == 9 && i_mcyc == 9 && i_maddr == 0 && i_msel == '1 && i_mdata == 0 && i_mwe == 0 && i_sack == 0 && i_sstall == 0 && i_serr == 0 && i_sdata == 0 && m.req30 && !m.gnt30"

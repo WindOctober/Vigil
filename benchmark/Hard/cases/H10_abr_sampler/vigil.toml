@@ -1,0 +1,108 @@
+version = 1
+suite = "adams-bridge"
+
+[design]
+top = "abr_sampler_top"
+files = [
+    "upstream/src/abr_top/rtl/abr_params_pkg.sv",
+    "upstream/src/abr_top/rtl/abr_reg_pkg.sv",
+    "upstream/src/abr_sampler_top/rtl/abr_sampler_pkg.sv",
+    "upstream/src/ntt_top/rtl/ntt_defines_pkg.sv",
+    "upstream/src/abr_libs/rtl/abr_1r1w_ram.sv",
+    "upstream/src/abr_libs/rtl/abr_1r1w_be_ram.sv",
+    "upstream/src/abr_libs/rtl/abr_icg.sv",
+    "upstream/src/abr_libs/rtl/abr_2ff_sync.sv",
+    "upstream/src/abr_libs/rtl/abr_piso_multi.sv",
+    "upstream/src/abr_libs/rtl/abr_piso.sv",
+    "upstream/src/abr_libs/rtl/abr_sample_buffer.sv",
+    "upstream/src/abr_libs/rtl/abr_msg_buffer.sv",
+    "upstream/src/abr_libs/rtl/abr_rd_lat_buffer.sv",
+    "upstream/src/abr_libs/rtl/abr_ahb_defines_pkg.sv",
+    "upstream/src/abr_libs/rtl/abr_ahb_slv_sif.sv",
+    "upstream/src/abr_libs/rtl/abr_adder.sv",
+    "upstream/src/abr_libs/rtl/abr_add_sub_mod.sv",
+    "upstream/src/abr_libs/rtl/abr_ntt_add_sub_mod.sv",
+    "upstream/src/abr_libs/rtl/abr_splitter.sv",
+    "upstream/src/abr_libs/rtl/abr_recombiner.sv",
+    "upstream/src/abr_prim/rtl/abr_prim_alert_pkg.sv",
+    "upstream/src/abr_prim/rtl/abr_prim_mubi_pkg.sv",
+    "upstream/src/abr_prim/rtl/abr_prim_cipher_pkg.sv",
+    "upstream/src/abr_prim/rtl/abr_prim_pkg.sv",
+    "upstream/src/abr_prim/rtl/abr_prim_sparse_fsm_pkg.sv",
+    "upstream/src/abr_prim_generic/rtl/abr_prim_generic_flop_en.sv",
+    "upstream/src/abr_prim_generic/rtl/abr_prim_generic_flop.sv",
+    "upstream/src/abr_prim_generic/rtl/abr_prim_generic_buf.sv",
+    "upstream/src/abr_prim_generic/rtl/abr_prim_generic_xor2.sv",
+    "upstream/src/abr_prim/rtl/abr_prim_lfsr.sv",
+    "upstream/src/abr_prim/rtl/abr_prim_sec_anchor_buf.sv",
+    "upstream/src/abr_prim/rtl/abr_prim_count.sv",
+    "upstream/src/abr_prim/rtl/abr_prim_sparse_fsm_flop.sv",
+    "upstream/src/abr_prim/rtl/abr_prim_dom_and_2share.sv",
+    "upstream/src/abr_prim/rtl/abr_prim_buf.sv",
+    "upstream/src/abr_prim/rtl/abr_prim_flop.sv",
+    "upstream/src/abr_prim/rtl/abr_prim_flop_en.sv",
+    "upstream/src/abr_prim/rtl/abr_prim_xor2.sv",
+    "upstream/src/rej_bounded/rtl/rej_bounded_ctrl.sv",
+    "upstream/src/rej_bounded/rtl/rej_bounded2.sv",
+    "upstream/src/rej_sampler/rtl/rej_sampler_ctrl.sv",
+    "upstream/src/rej_sampler/rtl/rej_sampler.sv",
+    "upstream/src/exp_mask/rtl/exp_mask_ctrl.sv",
+    "upstream/src/exp_mask/rtl/exp_mask.sv",
+    "upstream/src/sample_in_ball/rtl/sample_in_ball_pkg.sv",
+    "upstream/src/sample_in_ball/rtl/sib_mem.sv",
+    "upstream/src/sample_in_ball/rtl/sample_in_ball_ctrl.sv",
+    "upstream/src/sample_in_ball/rtl/sample_in_ball_shuffler.sv",
+    "upstream/src/sample_in_ball/rtl/sample_in_ball.sv",
+    "upstream/src/cbd_sampler/rtl/cbd_sampler_ctrl.sv",
+    "upstream/src/cbd_sampler/rtl/cbd_sampler.sv",
+    "upstream/src/abr_sha3/rtl/abr_sha3_pkg.sv",
+    "view/abr_keccak_round.sv",
+    "upstream/src/abr_sha3/rtl/abr_keccak_2share.sv",
+    "view/abr_sha3pad.sv",
+    "view/abr_sha3.sv",
+    "upstream/src/abr_sampler_top/rtl/abr_sampler_top.sv",
+    "upstream/formal/fv_sampler_top/fv_sampler_top_pkg.sv",
+    "env.sv",
+]
+include_dirs = [
+    "upstream/src/abr_top/rtl",
+    "upstream/src/abr_sampler_top/rtl",
+    "upstream/src/ntt_top/rtl",
+    "upstream/src/abr_libs/rtl",
+    "upstream/src/abr_prim/rtl",
+    "upstream/src/abr_prim_generic/rtl",
+    "upstream/src/rej_bounded/rtl",
+    "upstream/src/rej_sampler/rtl",
+    "upstream/src/exp_mask/rtl",
+    "upstream/src/sample_in_ball/rtl",
+    "upstream/src/cbd_sampler/rtl",
+    "upstream/src/abr_sha3/rtl",
+]
+defines = [
+    "ABR_PRIM_DEFAULT_IMPL=abr_prim_pkg::ImplGeneric",
+]
+
+[verify]
+targets = ["a_liveness_sampler_busy"]
+
+[[clock]]
+signal = "clk"
+
+[initialization]
+kind = "sequence"
+uninitialized = "language_default"
+
+[[initialization.steps]]
+assume = "clk == 0 && rst_b == 1"
+
+[[initialization.steps]]
+assume = "clk == 0 && rst_b == 0"
+
+[[initialization.steps]]
+assume = "clk == 1 && rst_b == 0"
+
+[[initialization.steps]]
+assume = "clk == 0 && rst_b == 0"
+
+[[initialization.steps]]
+assume = "clk == 0 && rst_b == 1"

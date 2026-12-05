@@ -1,0 +1,39 @@
+version = 1
+suite = "alexforencich/verilog-axis"
+
+[design]
+top = "axis_pipeline_fifo"
+files = [
+    "upstream/verilog-axis/rtl/axis_pipeline_fifo.v",
+    "env.sv",
+]
+
+[design.parameters]
+LENGTH = 5
+DATA_WIDTH = 16
+ID_ENABLE = 1
+ID_WIDTH = 3
+
+[verify]
+targets = ["tagged_tail_drains"]
+
+[[clock]]
+signal = "clk"
+progress = true
+change_phase = 0
+
+[initialization]
+kind = "sequence"
+uninitialized = "symbolic_bits"
+
+[[initialization.steps]]
+assume = "clk == 0 && rst == 1"
+
+[[initialization.steps]]
+assume = "clk == 1 && rst == 1"
+
+[[initialization.steps]]
+assume = "clk == 0 && rst == 1"
+
+[[initialization.steps]]
+assume = "clk == 0 && rst == 0"

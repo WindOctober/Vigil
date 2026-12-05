@@ -1,0 +1,51 @@
+version = 1
+suite = "bedrock-rtl"
+
+[design]
+top = "br_arb_multi_rr"
+files = [
+    "../../bedrock-rtl/upstream/enc/rtl/br_enc_countones.sv",
+    "../../bedrock-rtl/upstream/misc/rtl/br_misc_unused.sv",
+    "../../bedrock-rtl/upstream/enc/rtl/br_enc_priority_encoder.sv",
+    "../../bedrock-rtl/upstream/pkg/br_math_pkg.sv",
+    "../../bedrock-rtl/upstream/enc/rtl/br_enc_priority_dynamic.sv",
+    "../../bedrock-rtl/upstream/mux/rtl/br_mux_bin.sv",
+    "../../bedrock-rtl/upstream/arb/rtl/br_arb_multi_rr.sv",
+    "../../bedrock-rtl/upstream/arb/fpv/br_arb_multi_rr_fpv_monitor.sv",
+    "../../bedrock-rtl/normalized/br_arb_multi_rr.sv",
+]
+include_dirs = ["../../bedrock-rtl/upstream/macros"]
+defines = [
+    "BR_ASSERT_ON",
+    "BR_ENABLE_IMPL_CHECKS",
+    "BR_DISABLE_FINAL_CHECKS",
+    "BR_ENABLE_FPV",
+    "BR_DISABLE_ASSERT_IMM",
+]
+undriven_nets = "symbolic"
+
+[design.parameters]
+MaxGrantPerCycle = "3"
+NumRequesters = "5"
+
+[verify]
+targets = ["no_deadlock_a"]
+
+[[clock]]
+signal = "clk"
+
+[initialization]
+kind = "sequence"
+uninitialized = "symbolic_bits"
+
+[[initialization.steps]]
+assume = "clk == 0 && rst == 1"
+
+[[initialization.steps]]
+assume = "clk == 1 && rst == 1"
+
+[[initialization.steps]]
+assume = "clk == 0 && rst == 1"
+
+[[initialization.steps]]
+assume = "clk == 0 && rst == 0"

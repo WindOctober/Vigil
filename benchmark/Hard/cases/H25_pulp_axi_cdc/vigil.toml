@@ -1,0 +1,57 @@
+version = 1
+suite = "pulp-platform/axi"
+
+[design]
+top = "axi_cdc_env"
+files = [
+    "upstream/axi/src/axi_pkg.sv",
+    "upstream/axi/src/axi_intf.sv",
+    "upstream/axi/src/axi_cdc_src.sv",
+    "upstream/axi/src/axi_cdc_dst.sv",
+    "upstream/axi/src/axi_cdc.sv",
+    "upstream/common_cells/src/cc_pkg.sv",
+    "upstream/common_cells/src/cc_binary_to_gray.sv",
+    "upstream/common_cells/src/cc_gray_to_binary.sv",
+    "upstream/common_cells/src/cc_spill_register_flushable.sv",
+    "upstream/common_cells/src/cc_spill_register.sv",
+    "upstream/common_cells/src/cc_cdc_fifo_gray.sv",
+    "upstream/tech_cells_generic/src/rtl/tc_sync.sv",
+    "env.sv",
+]
+include_dirs = ["upstream/axi/include", "upstream/common_cells/include"]
+defines = ["SYNTHESIS"]
+
+[design.parameters]
+LogDepth = 2
+SyncStages = 2
+
+[verify]
+targets = ["read_round_trip"]
+
+[[clock]]
+signal = "src_clk"
+progress = true
+change_phase = 0
+inputs = ["src_req"]
+
+[[clock]]
+signal = "dst_clk"
+progress = true
+change_phase = 0
+inputs = ["dst_resp"]
+
+[initialization]
+kind = "sequence"
+uninitialized = "symbolic_bits"
+
+[[initialization.steps]]
+assume = "src_clk == 0 && dst_clk == 0 && rst_n == 0"
+
+[[initialization.steps]]
+assume = "src_clk == 1 && dst_clk == 1 && rst_n == 0"
+
+[[initialization.steps]]
+assume = "src_clk == 0 && dst_clk == 0 && rst_n == 0"
+
+[[initialization.steps]]
+assume = "src_clk == 0 && dst_clk == 0 && rst_n == 1"

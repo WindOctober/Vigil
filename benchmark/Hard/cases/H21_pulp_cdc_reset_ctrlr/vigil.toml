@@ -1,0 +1,52 @@
+version = 1
+suite = "common_cells"
+
+[design]
+top = "reset_ctrlr_case"
+files = [
+    "upstream/tc/src/rtl/tc_sync.sv",
+    "upstream/cc/src/cc_pkg.sv",
+    "upstream/cc/src/cc_cdc_4phase.sv",
+    "upstream/cc/src/cc_cdc_reset_ctrlr.sv",
+    "env.sv",
+]
+include_dirs = ["upstream/cc/include"]
+defines = ["SYNTHESIS"]
+
+[design.parameters]
+SyncStages = 2
+ClearOnAsyncReset = 0
+
+[verify]
+targets = ["reset_ctrlr_case.clear_then_resume"]
+
+[[clock]]
+signal = "a_clk_i"
+progress = true
+change_phase = 0
+inputs = ["a_rst_ni", "start_i"]
+
+[[clock]]
+signal = "b_clk_i"
+progress = true
+change_phase = 0
+inputs = ["b_rst_ni"]
+
+[initialization]
+kind = "sequence"
+uninitialized = "symbolic_bits"
+
+[[initialization.steps]]
+assume = "a_clk_i == 0 && b_clk_i == 0 && a_rst_ni == 1 && b_rst_ni == 1 && !start_i"
+
+[[initialization.steps]]
+assume = "a_clk_i == 0 && b_clk_i == 0 && a_rst_ni == 0 && b_rst_ni == 0 && !start_i"
+
+[[initialization.steps]]
+assume = "a_clk_i == 1 && b_clk_i == 1 && a_rst_ni == 0 && b_rst_ni == 0 && !start_i"
+
+[[initialization.steps]]
+assume = "a_clk_i == 0 && b_clk_i == 0 && a_rst_ni == 0 && b_rst_ni == 0 && !start_i"
+
+[[initialization.steps]]
+assume = "a_clk_i == 0 && b_clk_i == 0 && a_rst_ni == 1 && b_rst_ni == 1 && !start_i"

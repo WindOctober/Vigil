@@ -1,0 +1,16 @@
+version = 1
+suite = "symbiyosys"
+
+[design]
+top = "fib"
+files = ["design.sv"]
+defines = ["FORMAL"]
+
+[verify]
+targets = ["eventually_done_A"]
+
+[[clock]]
+signal = "clk"
+
+[initialization]
+kind = "symbolic"

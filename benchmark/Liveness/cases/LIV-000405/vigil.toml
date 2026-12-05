@@ -1,0 +1,50 @@
+version = 1
+suite = "opentitan-fpv"
+
+[design]
+top = "sysrst_ctrl"
+files = ["../../opentitan-fpv/normalized/sysrst_ctrl_formal.sv"]
+include_dirs = ["../../opentitan-fpv/upstream/hw/ip/prim/rtl"]
+defines = ["FPV_ON"]
+
+[verify]
+targets = ["ReqTimeout_A"]
+
+[[clock]]
+signal = "clk_i"
+progress = true
+inputs = ["tl_i"]
+change_phase = 0
+
+[[clock]]
+signal = "clk_aon_i"
+progress = true
+inputs = [
+    "cio_ac_present_i",
+    "cio_ec_rst_l_i",
+    "cio_key0_in_i",
+    "cio_key1_in_i",
+    "cio_key2_in_i",
+    "cio_pwrb_in_i",
+    "cio_lid_open_i",
+]
+change_phase = 0
+
+[initialization]
+kind = "sequence"
+uninitialized = "symbolic_bits"
+
+[[initialization.steps]]
+assume = "clk_i == 0 && rst_ni == 1 && clk_aon_i == 0 && rst_aon_ni == 1"
+
+[[initialization.steps]]
+assume = "clk_i == 0 && rst_ni == 0 && clk_aon_i == 0 && rst_aon_ni == 0"
+
+[[initialization.steps]]
+assume = "clk_i == 1 && rst_ni == 0 && clk_aon_i == 1 && rst_aon_ni == 0"
+
+[[initialization.steps]]
+assume = "clk_i == 0 && rst_ni == 0 && clk_aon_i == 0 && rst_aon_ni == 0"
+
+[[initialization.steps]]
+assume = "clk_i == 0 && rst_ni == 1 && clk_aon_i == 0 && rst_aon_ni == 1"

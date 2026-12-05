@@ -1,0 +1,21 @@
+[initialization]
+kind = "sequence"
+uninitialized = "symbolic_bits"
+
+[[initialization.steps]]
+assume = "clk_i == 0 && clk_edn_i == 0 && rst_ni == 1 && rst_edn_ni == 1 && !req_i && edn_i == 0 && req_chk_i"
+
+[[initialization.steps]]
+assume = "clk_i == 0 && clk_edn_i == 0 && rst_ni == 0 && rst_edn_ni == 0 && !req_i && edn_i == 0 && req_chk_i"
+
+[[initialization.steps]]
+assume = "clk_i == 1 && clk_edn_i == 1 && rst_ni == 0 && rst_edn_ni == 0 && !req_i && edn_i == 0 && req_chk_i"
+
+[[initialization.steps]]
+assume = "clk_i == 0 && clk_edn_i == 0 && rst_ni == 0 && rst_edn_ni == 0 && !req_i && edn_i == 0 && req_chk_i"
+
+[[initialization.steps]]
+assume = "clk_i == 0 && clk_edn_i == 0 && rst_ni == 1 && rst_edn_ni == 1 && !req_i && edn_i == 0 && req_chk_i"
+
+[[initialization.steps]]
+assume = "clk_i == 0 && clk_edn_i == 0 && rst_ni && rst_edn_ni && req_chk_i && req_i && edn_i == 0 && !ack_o && m.used_rst_ni && !m.repeated_rst_ni && m.used_rst_edn_ni && !m.repeated_rst_edn_ni"

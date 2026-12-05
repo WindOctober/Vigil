@@ -1,0 +1,24 @@
+version = 1
+suite = "ibex"
+
+[design]
+top = "ibex_dummy_instr_harness"
+files = [
+    "../../ibex/compile-support/ibex_pkg.sv",
+    "../../opentitan-fpv/local/prim_lfsr.sv",
+    "../../ibex/rtl/ibex_dummy_instr.sv",
+    "harness.sv",
+]
+include_dirs = ["../../opentitan-fpv/upstream/hw/ip/prim/rtl"]
+defines = ["FORMAL_DUMMY_FAIR_RECURRENCE"]
+
+[verify]
+targets = ["DummyInsertionRecurs_A"]
+
+[[clock]]
+signal = "clk_i"
+
+[initialization]
+kind = "reset"
+signal = "rst_ni"
+active_level = 0

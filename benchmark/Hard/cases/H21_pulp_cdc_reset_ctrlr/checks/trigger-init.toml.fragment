@@ -1,0 +1,21 @@
+[initialization]
+kind = "sequence"
+uninitialized = "symbolic_bits"
+
+[[initialization.steps]]
+assume = "a_clk_i == 0 && b_clk_i == 0 && a_rst_ni == 1 && b_rst_ni == 1 && !start_i"
+
+[[initialization.steps]]
+assume = "a_clk_i == 0 && b_clk_i == 0 && a_rst_ni == 0 && b_rst_ni == 0 && !start_i"
+
+[[initialization.steps]]
+assume = "a_clk_i == 1 && b_clk_i == 1 && a_rst_ni == 0 && b_rst_ni == 0 && !start_i"
+
+[[initialization.steps]]
+assume = "a_clk_i == 0 && b_clk_i == 0 && a_rst_ni == 0 && b_rst_ni == 0 && !start_i"
+
+[[initialization.steps]]
+assume = "a_clk_i == 0 && b_clk_i == 0 && a_rst_ni == 1 && b_rst_ni == 1 && !start_i"
+
+[[initialization.steps]]
+assume = "a_clk_i == 0 && b_clk_i == 0 && a_rst_ni && b_rst_ni && start_i && a_clear_i && !a_isolate_o && !b_isolate_o && used_a_rst_ni && !repeated_a_rst_ni && used_b_rst_ni && !repeated_b_rst_ni"

@@ -1,0 +1,43 @@
+version = 1
+suite = "opentitan"
+
+[design]
+top = "h"
+files = [
+    "upstream/hw/ip/prim_generic/rtl/prim_flop.sv",
+    "upstream/hw/ip/prim_generic/rtl/prim_flop_2sync.sv",
+    "functional_cell.sv",
+    "upstream/hw/top_earlgrey/ip_autogen/pwrmgr/rtl/pwrmgr_reg_pkg.sv",
+    "upstream/hw/top_earlgrey/ip_autogen/pwrmgr/rtl/pwrmgr_pkg.sv",
+    "upstream/hw/top_earlgrey/ip_autogen/pwrmgr/rtl/pwrmgr_slow_fsm.sv",
+    "env.sv",
+]
+include_dirs = [
+    "functional_include",
+    "upstream/hw/ip/prim/rtl",
+]
+
+[verify]
+targets = ["wake_reaches_idle"]
+
+[[clock]]
+signal = "clk"
+
+[initialization]
+kind = "sequence"
+uninitialized = "language_default"
+
+[[initialization.steps]]
+assume = "clk == 0 && rst_n == 1"
+
+[[initialization.steps]]
+assume = "clk == 0 && rst_n == 0"
+
+[[initialization.steps]]
+assume = "clk == 1 && rst_n == 0"
+
+[[initialization.steps]]
+assume = "clk == 0 && rst_n == 0"
+
+[[initialization.steps]]
+assume = "clk == 0 && rst_n == 1"

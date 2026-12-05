@@ -1,0 +1,56 @@
+version = 1
+suite = "opentitan"
+
+[design]
+top = "prim_edn_req"
+files = [
+    "edn_bus_view.sv",
+    "upstream/ot/hw/ip/prim/rtl/prim_alert_pkg.sv",
+    "upstream/ot/hw/ip/prim_generic/rtl/prim_flop.sv",
+    "upstream/ot/hw/ip/prim_generic/rtl/prim_flop_2sync.sv",
+    "upstream/ot/hw/ip/prim/rtl/prim_sync_reqack.sv",
+    "upstream/ot/hw/ip/prim/rtl/prim_sync_reqack_data.sv",
+    "upstream/ot/hw/ip/prim/rtl/prim_packer_fifo.sv",
+    "upstream/ot/hw/ip/prim/rtl/prim_edn_req.sv",
+    "env.sv",
+]
+include_dirs = ["upstream/ot/hw/ip/prim/rtl"]
+defines = ["SYNTHESIS"]
+
+[design.parameters]
+OutWidth = 128
+MaxLatency = 0
+
+[verify]
+targets = ["prim_edn_req.m.entropy_request_completes"]
+
+[[clock]]
+signal = "clk_i"
+progress = true
+change_phase = 0
+inputs = ["rst_ni", "req_chk_i", "req_i"]
+
+[[clock]]
+signal = "clk_edn_i"
+progress = true
+change_phase = 0
+inputs = ["rst_edn_ni", "edn_i"]
+
+[initialization]
+kind = "sequence"
+uninitialized = "symbolic_bits"
+
+[[initialization.steps]]
+assume = "clk_i == 0 && clk_edn_i == 0 && rst_ni == 1 && rst_edn_ni == 1 && !req_i && edn_i == 0 && req_chk_i"
+
+[[initialization.steps]]
+assume = "clk_i == 0 && clk_edn_i == 0 && rst_ni == 0 && rst_edn_ni == 0 && !req_i && edn_i == 0 && req_chk_i"
+
+[[initialization.steps]]
+assume = "clk_i == 1 && clk_edn_i == 1 && rst_ni == 0 && rst_edn_ni == 0 && !req_i && edn_i == 0 && req_chk_i"
+
+[[initialization.steps]]
+assume = "clk_i == 0 && clk_edn_i == 0 && rst_ni == 0 && rst_edn_ni == 0 && !req_i && edn_i == 0 && req_chk_i"
+
+[[initialization.steps]]
+assume = "clk_i == 0 && clk_edn_i == 0 && rst_ni == 1 && rst_edn_ni == 1 && !req_i && edn_i == 0 && req_chk_i"

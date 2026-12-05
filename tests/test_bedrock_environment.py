@@ -1,6 +1,7 @@
 """Preserve the selected upstream Tcl property contracts during migration."""
 
 import json
+import tomllib
 from pathlib import Path
 import re
 import subprocess
@@ -46,11 +47,12 @@ class BedrockEnvironmentTests(unittest.TestCase):
 
     def test_startup_constraints_follow_the_upstream_reset_protocol(self):
         for number in CASES:
-            path = ROOT / "cases" / f"LIV-{number:06d}" / "case.json"
-            case = json.loads(path.read_text())
+            path = ROOT / "cases" / f"LIV-{number:06d}" / "vigil.toml"
+            case = tomllib.loads(path.read_text())
             with self.subTest(case=path.parent.name):
-                environment = f"../../bedrock-rtl/normalized/{case['top']}.sv"
-                self.assertIn(environment, case["files"])
+                design = case["design"]
+                environment = f"../../bedrock-rtl/normalized/{design['top']}.sv"
+                self.assertIn(environment, design["files"])
                 unresolved = " ".join(case.get("unsupported_requirements", []))
                 self.assertNotIn("startup", unresolved)
                 startup = case["initialization"]
@@ -59,29 +61,36 @@ class BedrockEnvironmentTests(unittest.TestCase):
                 steps = startup["steps"]
                 self.assertEqual(steps[-1]["assume"], "clk == 0 && rst == 0")
                 reset_samples = [s for s in steps if s["assume"].startswith("clk == 1")]
-                credit = "push_credit" in case["top"]
-                counter = case["top"] == "br_credit_counter"
+                credit = "push_credit" in design["top"]
+                counter = design["top"] == "br_credit_counter"
                 # Credit Tcl has reset-stage initialization AND a bounded
                 # first formal reset cycle; ordinary reset needs one edge.
-                self.assertEqual(len(reset_samples), 2 if credit or counter else 1)
-                for step in steps[:-1]:
+                # LIV-000302's registered RAM read path has an explicit three-edge prefix.
+                expected = 3 if number == 302 else (2 if credit or counter else 1)
+                self.assertEqual(len(reset_samples), expected)
+                for step, following in zip(steps, steps[1:]):
                     self.assertIn("rst == 1", step["assume"])
                     if counter:
                         self.assertIn("initial_value <= MaxValue", step["assume"])
                     if credit:
                         self.assertIn("credit_initial_push <= MaxCredit", step["assume"])
-                        self.assertIn("ram_rd_data_valid == 0", step["assume"])
-                    if "fifo" in case["top"]:
+                        # The RAM output can change at the edge. The upstream
+                        # assumption samples it before a rising edge, not after.
+                        is_internal = design["top"] == "br_fifo_flops_push_credit"
+                        sampled = following["assume"].startswith("clk == 1") and step["assume"].startswith("clk == 0")
+                        self.assertEqual("ram_rd_data_valid == 0" in step["assume"],
+                                         not is_internal or sampled)
+                    if "fifo" in design["top"]:
                         self.assertIn("push_valid == 0", step["assume"])
                 if credit:
                     self.assertEqual(steps[3]["hold"], ["credit_initial_push"])
-                if case["top"].startswith("br_fifo_flops"):
+                if design["top"].startswith("br_fifo_flops"):
                     self.assertNotIn("br_ram_invariant.tcl", unresolved)
                 if 225 <= number <= 228:
-                    self.assertEqual(case["targets"], ["no_deadlock_a"])
+                    self.assertEqual(case["verify"]["targets"], ["no_deadlock_a"])
                     # The standard task retains the existing assumption; do not
                     # import the special task's assumption/target disable commands.
-                    sources = "\n".join((path.parent / name).read_text() for name in case["files"])
+                    sources = "\n".join((path.parent / name).read_text() for name in design["files"])
                     self.assertIn("`BR_ASSUME(req_hold_until_grant_a,", sources)
 
     def test_formal_data_filegroups_are_retained(self):

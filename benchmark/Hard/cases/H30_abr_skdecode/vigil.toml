@@ -1,0 +1,40 @@
+version = 1
+suite = "chipsalliance/adams-bridge"
+
+[design]
+top = "skdecode_ctrl"
+files = [
+    "upstream/adams-bridge/src/abr_top/rtl/abr_params_pkg.sv",
+    "upstream/adams-bridge/src/sk_decode/rtl/skdecode_defines_pkg.sv",
+    "upstream/adams-bridge/src/sk_decode/rtl/skdecode_ctrl.sv",
+    "env.sv",
+]
+
+[design.parameters]
+MLDSA_N = 256
+MLDSA_K = 8
+MLDSA_L = 7
+
+[verify]
+targets = ["fresh_decode_finishes"]
+
+[[clock]]
+signal = "clk"
+progress = true
+change_phase = 0
+
+[initialization]
+kind = "sequence"
+uninitialized = "symbolic_bits"
+
+[[initialization.steps]]
+assume = "clk == 0 && reset_n == 0"
+
+[[initialization.steps]]
+assume = "clk == 1 && reset_n == 0"
+
+[[initialization.steps]]
+assume = "clk == 0 && reset_n == 0"
+
+[[initialization.steps]]
+assume = "clk == 0 && reset_n == 1"

@@ -1,0 +1,30 @@
+[initialization]
+kind = "sequence"
+uninitialized = "symbolic_bits"
+
+[[initialization.steps]]
+assume = "clk == 0 && rst == 0 && push_valid == 0"
+
+[[initialization.steps]]
+assume = "clk == 0 && rst == 1 && push_valid == 0"
+
+[[initialization.steps]]
+assume = "clk == 1 && rst == 1 && push_valid == 0"
+
+[[initialization.steps]]
+assume = "clk == 0 && rst == 1 && push_valid == 0"
+
+[[initialization.steps]]
+assume = "clk == 0 && rst == 0 && push_valid == 0"
+
+[[initialization.steps]]
+assume = "clk == 0 && !rst && push_last == 0 && push_data == 0 && pop_ready && push_valid == 1"
+
+[[initialization.steps]]
+assume = "clk == 1 && !rst && push_last == 0 && push_data == 0 && pop_ready && push_valid == 1"
+
+[[initialization.steps]]
+assume = "clk == 0 && !rst && push_last == 0 && push_data == 0 && pop_ready && push_valid == 1"
+
+[[initialization.steps]]
+assume = "clk == 0 && !rst && push_last == 0 && push_data == 0 && pop_ready && push_valid == 5 && !push_ready[2]"

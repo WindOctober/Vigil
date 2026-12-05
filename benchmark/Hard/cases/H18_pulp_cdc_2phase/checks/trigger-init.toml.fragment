@@ -1,0 +1,21 @@
+[initialization]
+kind = "sequence"
+uninitialized = "symbolic_bits"
+
+[[initialization.steps]]
+assume = "src_clk_i == 0 && dst_clk_i == 0 && src_rst_ni == 1 && dst_rst_ni == 1 && !src_valid_i && !dst_ready_i"
+
+[[initialization.steps]]
+assume = "src_clk_i == 0 && dst_clk_i == 0 && src_rst_ni == 0 && dst_rst_ni == 0 && !src_valid_i && !dst_ready_i"
+
+[[initialization.steps]]
+assume = "src_clk_i == 1 && dst_clk_i == 1 && src_rst_ni == 0 && dst_rst_ni == 0 && !src_valid_i && !dst_ready_i"
+
+[[initialization.steps]]
+assume = "src_clk_i == 0 && dst_clk_i == 0 && src_rst_ni == 0 && dst_rst_ni == 0 && !src_valid_i && !dst_ready_i"
+
+[[initialization.steps]]
+assume = "src_clk_i == 0 && dst_clk_i == 0 && src_rst_ni == 1 && dst_rst_ni == 1 && !src_valid_i && !dst_ready_i"
+
+[[initialization.steps]]
+assume = "src_clk_i == 0 && dst_clk_i == 0 && src_rst_ni && dst_rst_ni && src_valid_i && src_data_i == 0 && !dst_ready_i && src_ready_o && m.used_src_rst_ni && !m.repeated_src_rst_ni && m.used_dst_rst_ni && !m.repeated_dst_rst_ni"

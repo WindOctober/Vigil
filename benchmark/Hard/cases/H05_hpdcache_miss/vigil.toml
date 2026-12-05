@@ -1,0 +1,60 @@
+version = 1
+suite = "hpdcache"
+
+[design]
+top = "h"
+files = [
+    "upstream/cv-hpdcache/rtl/src/hpdcache_pkg.sv",
+    "upstream/cv-hpdcache/rtl/src/common/hpdcache_sync_buffer.sv",
+    "upstream/cv-hpdcache/rtl/src/common/hpdcache_fifo_reg.sv",
+    "upstream/cv-hpdcache/rtl/src/common/hpdcache_mux.sv",
+    "upstream/cv-hpdcache/rtl/src/common/hpdcache_decoder.sv",
+    "upstream/cv-hpdcache/rtl/src/common/hpdcache_1hot_to_binary.sv",
+    "upstream/cv-hpdcache/rtl/src/common/hpdcache_prio_bin_encoder.sv",
+    "upstream/cv-hpdcache/rtl/src/common/hpdcache_sram_wbyteenable.sv",
+    "upstream/cv-hpdcache/rtl/src/common/hpdcache_sram_wmask.sv",
+    "upstream/cv-hpdcache/rtl/src/common/hpdcache_regbank_wbyteenable_1rw.sv",
+    "upstream/cv-hpdcache/rtl/src/common/hpdcache_regbank_wmask_1rw.sv",
+    "upstream/cv-hpdcache/rtl/src/common/hpdcache_data_downsize.sv",
+    "upstream/cv-hpdcache/rtl/src/common/hpdcache_data_upsize.sv",
+    "upstream/cv-hpdcache/rtl/src/common/hpdcache_data_resize.sv",
+    "upstream/cv-hpdcache/rtl/src/hpdcache_cbuf.sv",
+    "upstream/cv-hpdcache/rtl/src/hpdcache_miss_handler.sv",
+    "upstream/cv-hpdcache/rtl/src/hpdcache_mshr.sv",
+    "types.sv",
+    "env.sv",
+]
+include_dirs = [
+    "upstream/cv-hpdcache/rtl/include",
+]
+
+[verify]
+targets = ["allocated_miss_returns"]
+
+[[clock]]
+signal = "clk_i"
+
+[initialization]
+kind = "sequence"
+uninitialized = "language_default"
+
+[[initialization.steps]]
+assume = "clk_i == 0 && rst_ni == 1"
+
+[[initialization.steps]]
+assume = "clk_i == 0 && rst_ni == 0"
+
+[[initialization.steps]]
+assume = "clk_i == 1 && rst_ni == 0"
+
+[[initialization.steps]]
+assume = "clk_i == 0 && rst_ni == 0"
+
+[[initialization.steps]]
+assume = "clk_i == 1 && rst_ni == 0"
+
+[[initialization.steps]]
+assume = "clk_i == 0 && rst_ni == 0"
+
+[[initialization.steps]]
+assume = "clk_i == 0 && rst_ni == 1"

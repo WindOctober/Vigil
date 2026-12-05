@@ -37,7 +37,7 @@ graph. Numbered cases contain the dependency-ordered source closure, defines
 and top-level parameter overrides.
 For cases 225–228, 242–245, 286–289 and 299–308, `normalized/` supplies the
 selected Tcl properties as bound SV environments and clocked startup sequences
-in `case.json`. Credit variants retain the additional bounded reset cycle and
+in `vigil.toml`. Credit variants retain the additional bounded reset cycle and
 startup input constraints. The retained `br_ram_invariant.tcl` data dependency
 is translated by `normalized/br_ram_invariant.svh`: RAM zeroing remains a sampled
 reset-release assumption, and the coloring invariant remains an assertion.

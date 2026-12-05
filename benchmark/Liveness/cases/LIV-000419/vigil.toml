@@ -1,0 +1,18 @@
+version = 1
+suite = "avr-liveness"
+
+[design]
+top = "main"
+files = [
+    "../../avr-liveness/normalized/unidec_rtl.sv",
+    "../../avr-liveness/normalized/unidec_liveness.sv",
+]
+
+[verify]
+targets = ["TrapEventually_A"]
+
+[[clock]]
+signal = "clk"
+
+[initialization]
+kind = "symbolic"

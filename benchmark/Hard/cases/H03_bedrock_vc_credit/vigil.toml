@@ -1,0 +1,61 @@
+version = 1
+suite = "bedrock-rtl"
+
+[design]
+top = "br_credit_sender_vc"
+files = [
+    "bedrock/credit/rtl/br_credit_counter.sv",
+    "bedrock/delay/rtl/br_delay_nr.sv",
+    "bedrock/delay/rtl/br_delay_valid.sv",
+    "bedrock/pkg/br_math_pkg.sv",
+    "bedrock/enc/rtl/br_enc_onehot2bin.sv",
+    "bedrock/misc/rtl/br_misc_unused.sv",
+    "bedrock/flow/rtl/internal/br_flow_checks_valid_data_impl.sv",
+    "bedrock/flow/rtl/internal/br_flow_checks_valid_data_intg.sv",
+    "bedrock/flow/rtl/br_flow_fork_select_multihot.sv",
+    "bedrock/flow/rtl/br_flow_fork.sv",
+    "bedrock/flow/rtl/internal/br_flow_arb_core.sv",
+    "bedrock/mux/rtl/br_mux_onehot.sv",
+    "bedrock/flow/rtl/internal/br_flow_mux_core.sv",
+    "bedrock/credit/rtl/br_credit_sender_vc.sv",
+    "credit_monitor.sv",
+    "vc_env.sv",
+]
+include_dirs = [
+    "bedrock/macros",
+]
+defines = [
+    "BR_ENABLE_FPV",
+    "BR_ASSERT_ON",
+    "BR_DISABLE_FINAL_CHECKS",
+    "BR_DISABLE_ASSERT_IMM",
+]
+undriven_nets = "symbolic"
+
+[design.parameters]
+NumVcs = 4
+MaxCredit = 7
+Width = 8
+
+[verify]
+targets = ["push_valid_deadlock_a"]
+
+[[clock]]
+signal = "clk"
+
+[initialization]
+kind = "sequence"
+uninitialized = "symbolic_bits"
+
+[[initialization.steps]]
+assume = "clk == 0 && rst == 1 && pop_receiver_in_reset == 0 && push_valid == 0 && pop_credit == 0"
+
+[[initialization.steps]]
+assume = "clk == 1 && rst == 1 && pop_receiver_in_reset == 0 && push_valid == 0 && pop_credit == 0"
+hold = ["credit_initial"]
+
+[[initialization.steps]]
+assume = "clk == 0 && rst == 1 && pop_receiver_in_reset == 0 && push_valid == 0 && pop_credit == 0"
+
+[[initialization.steps]]
+assume = "clk == 0 && rst == 0 && pop_receiver_in_reset == 0"

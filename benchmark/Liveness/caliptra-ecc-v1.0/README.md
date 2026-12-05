@@ -23,5 +23,5 @@ the Vigil repository:
 
 ```sh
 python3 benchmark/Liveness/tools/check_case.py LIV-000437 --elaborate
-vigil --case benchmark/Liveness/cases/LIV-000437/case.json --describe-logic
+vigil --case benchmark/Liveness/cases/LIV-000437/vigil.toml --describe-logic
 ```

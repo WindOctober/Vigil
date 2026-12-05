@@ -13,6 +13,7 @@ import re
 import shlex
 import shutil
 import subprocess
+import tomllib
 
 ROOT = Path(__file__).resolve().parents[1]
 CASES = ROOT / "cases"
@@ -140,42 +141,69 @@ def source_path(filename: str) -> Path:
     return resolved
 
 
+def strings(value: object) -> bool:
+    return isinstance(value, list) and all(isinstance(item, str) for item in value)
+
+
+def valid_initialization(init: object) -> bool:
+    if not isinstance(init, dict):
+        return False
+    match init.get("kind"):
+        case "source" | "symbolic":
+            return set(init) == {"kind"}
+        case "reset":
+            return (set(init) == {"kind", "signal", "active_level"} and isinstance(init["signal"], str)
+                    and type(init["active_level"]) is int and init["active_level"] in (0, 1))
+        case "sequence":
+            return (not set(init) - {"kind", "scope", "uninitialized", "steps"}
+                    and isinstance(init.get("scope", ""), str)
+                    and init.get("uninitialized", "language_default") in ("language_default", "symbolic_bits")
+                    and isinstance(init.get("steps"), list) and all(
+                        isinstance(step, dict) and not set(step) - {"assume", "hold"}
+                        and isinstance(step.get("assume"), str) and strings(step.get("hold", []))
+                        for step in init["steps"]))
+        case _:
+            return False
+
+
 def validate_clocks(clocks: list, directory: Path) -> None:
     if not isinstance(clocks, list) or not clocks:
         raise ValueError(f"{directory.name}: invalid clocks")
     clock_names = []
     parents = {}
     for clock in clocks:
-        name = clock.get("signal") if isinstance(clock, dict) else clock
+        name = clock.get("signal") if isinstance(clock, dict) else None
         if not isinstance(name, str) or not name.strip():
             raise ValueError(f"{directory.name}: invalid clock signal")
         clock_names.append(name)
-        if isinstance(clock, dict):
-            if set(clock) - {"signal", "interval", "initial_phase", "change_phase", "progress", "inputs"}:
-                raise ValueError(f"{directory.name}: unknown clock field")
-            phase = clock.get("initial_phase")
-            change = clock.get("change_phase")
-            if ((change is not None and (type(change) is not int or change not in (0, 2)))
-                    or (phase is not None and (type(phase) is not int or not 0 <= phase < 4))
-                    or type(clock.get("progress", False)) is not bool):
-                raise ValueError(f"{directory.name}: invalid clock schedule")
-            iv = clock.get("interval")
-            if iv is not None:
-                if not isinstance(iv, dict) or set(iv) - {
-                    "reference", "min_edges", "max_edges", "reference_edges", "child_edges", "initial_gap"
-                }:
-                    raise ValueError(f"{directory.name}: invalid clock interval fields")
-                ref, lo, hi, gap = (iv.get(k) for k in ("reference", "min_edges", "max_edges", "initial_gap"))
-                if (not isinstance(ref, str) or not ref.strip()
-                        or type(lo) is not int or type(hi) is not int or not 1 <= lo <= hi < 2**32 - 1
-                        or (gap is not None and (type(gap) is not int or not 0 <= gap <= hi))
-                        or any(iv.get(k, "both_edges") not in ("posedge", "both_edges")
-                               for k in ("reference_edges", "child_edges"))):
-                    raise ValueError(f"{directory.name}: invalid clock interval for {name}")
-                parents[name] = ref
-            inputs = clock.get("inputs", [])
+        if set(clock) - {"signal", "interval", "initial_phase", "change_phase", "progress", "inputs", "rate_inputs", "rate_edges"}:
+            raise ValueError(f"{directory.name}: unknown clock field")
+        phase = clock.get("initial_phase")
+        change = clock.get("change_phase")
+        if ((change is not None and (type(change) is not int or change not in (0, 2)))
+                or (phase is not None and (type(phase) is not int or not 0 <= phase < 4))
+                or type(clock.get("progress", False)) is not bool):
+            raise ValueError(f"{directory.name}: invalid clock schedule")
+        iv = clock.get("interval")
+        if iv is not None:
+            if not isinstance(iv, dict) or set(iv) - {
+                "reference", "min_edges", "max_edges", "reference_edges", "child_edges", "initial_gap"
+            }:
+                raise ValueError(f"{directory.name}: invalid clock interval fields")
+            ref, lo, hi, gap = (iv.get(k) for k in ("reference", "min_edges", "max_edges", "initial_gap"))
+            if (not isinstance(ref, str) or not ref.strip()
+                    or type(lo) is not int or type(hi) is not int or not 1 <= lo <= hi < 2**32 - 1
+                    or (gap is not None and (type(gap) is not int or not 0 <= gap <= hi))
+                    or any(iv.get(k, "both_edges") not in ("posedge", "both_edges")
+                           for k in ("reference_edges", "child_edges"))):
+                raise ValueError(f"{directory.name}: invalid clock interval for {name}")
+            parents[name] = ref
+        if clock.get("rate_edges", "posedge") not in ("posedge", "both_edges"):
+            raise ValueError(f"{directory.name}: invalid rate_edges")
+        for field in ("inputs", "rate_inputs"):
+            inputs = clock.get(field, [])
             if not isinstance(inputs, list) or any(not isinstance(i, str) or not i.strip() for i in inputs):
-                raise ValueError(f"{directory.name}: invalid clock-domain inputs")
+                raise ValueError(f"{directory.name}: invalid {field}")
     if len(set(clock_names)) != len(clock_names):
         raise ValueError(f"{directory.name}: duplicate clock input")
     for name in parents:
@@ -189,88 +217,54 @@ def validate_clocks(clocks: list, directory: Path) -> None:
             raise ValueError(f"{directory.name}: unknown reference clock {name}")
 
 
-def validate_case(case: dict, directory: Path) -> None:
-    schema = json.loads((CASES / "schema.json").read_text())["$defs"]["catalog"]
-    if not set(schema["required"]).issubset(case):
-        raise ValueError(f"{directory.name}: missing descriptor fields")
-    if set(case) - set(schema["properties"]):
-        raise ValueError(f"{directory.name}: unknown descriptor fields")
-    if case["case_id"] != directory.name or case["schema_version"] != 1:
-        raise ValueError(f"{directory.name}: invalid case identity or schema version")
-    for key in ("semantic_key", "suite", "design", "top"):
-        if not isinstance(case[key], str) or not case[key]:
-            raise ValueError(f"{directory.name}: invalid {key}")
-    for key in ("configuration", "build", "frontend", "baseline"):
-        if not isinstance(case[key], dict):
-            raise ValueError(f"{directory.name}: invalid {key}")
-    if "clocks" in case:
-        validate_clocks(case["clocks"], directory)
-    target = case["target"]
-    if not isinstance(target, dict) or not set(schema["properties"]["target"]["required"]).issubset(target):
-        raise ValueError(f"{directory.name}: incomplete target")
-    if target["role"] != "assert" or target["language"] not in ("SVA", "LTL"):
-        raise ValueError(f"{directory.name}: invalid target role or language")
-    lines = source_path(target["source_file"]).read_text().splitlines()
-    line = target["source_line"]
-    if type(line) is not int or not 1 <= line <= len(lines):
-        raise ValueError(f"{directory.name}: invalid target source line")
-    if not target["label"] or not target["text"]:
-        raise ValueError(f"{directory.name}: empty target")
-    if not isinstance(case["assumptions"], list):
-        raise ValueError(f"{directory.name}: invalid assumptions")
-    for assumption in case["assumptions"]:
-        if not {"label", "source_file", "source_line", "form"}.issubset(assumption):
-            raise ValueError(f"{directory.name}: incomplete assumption")
-        assumption_lines = source_path(assumption["source_file"]).read_text().splitlines()
-        if type(assumption["source_line"]) is not int or not 1 <= assumption["source_line"] <= len(assumption_lines):
-            raise ValueError(f"{directory.name}: invalid assumption source line")
-    files = case["inputs"].get("files")
-    if not isinstance(files, list) or not files:
-        raise ValueError(f"{directory.name}: empty input list")
-    for filename in files + case["frontend"].get("files", []):
-        path = source_path(filename)
-        if path.suffix.lower() in {".aig", ".aag", ".smv", ".btor2"}:
-            raise ValueError(f"{directory.name}: lowered representation is not a source input")
-    for filename in case["frontend"].get("include_dirs", []):
-        relative = Path(filename)
-        path = (ROOT / relative).resolve()
-        if relative.is_absolute() or ".." in relative.parts or not path.is_relative_to(ROOT.resolve()) or not path.is_dir():
-            raise ValueError(f"{directory.name}: invalid include directory {filename}")
-
-
-def run_case(case: dict, directory: Path) -> dict:
-    """Adapt a compact, case-relative configuration for catalog inspection."""
-    schema = json.loads((CASES / "schema.json").read_text())["$defs"]["run"]
-    if not set(schema["required"]).issubset(case) or set(case) - set(schema["properties"]):
-        raise ValueError(f"{directory.name}: invalid execution configuration fields")
-    for name in ("top", "suite"):
-        if not isinstance(case.get(name), str) or not case[name]:
-            raise ValueError(f"{directory.name}: missing {name}")
-    clocks = case["clocks"]
-    requirements = case.get("unsupported_requirements", [])
+def run_case(manifest: dict, directory: Path) -> dict:
+    """Resolve one versioned manifest into a catalog entry."""
+    if (type(manifest.get("version")) is not int or manifest["version"] != 1
+            or set(manifest) - {"version", "suite", "unsupported_requirements", "design", "verify", "clock", "initialization"}):
+        raise ValueError(f"{directory.name}: invalid vigil.toml version or fields")
+    if not isinstance(manifest.get("suite", ""), str) or not valid_initialization(manifest.get("initialization", {"kind": "source"})):
+        raise ValueError(f"{directory.name}: invalid suite or initialization")
+    design = manifest.get("design")
+    if (not isinstance(design, dict) or set(design) - {
+            "top", "files", "parameters", "include_dirs", "defines", "allow_hierarchical_const", "undriven_nets", "input_domain"}
+            or not isinstance(design.get("top"), str) or not design["top"].strip()):
+        raise ValueError(f"{directory.name}: invalid design")
+    if not all(strings(design.get(k, [])) for k in ("files", "defines", "include_dirs")):
+        raise ValueError(f"{directory.name}: expected string arrays in design")
+    params = design.get("parameters", {})
+    if not isinstance(params, dict) or any(
+        not re.fullmatch(r"[A-Za-z0-9_]+", k) or type(v) not in (str, int) for k, v in params.items()
+    ):
+        raise ValueError(f"{directory.name}: invalid design.parameters")
+    if not isinstance(manifest.get("verify"), dict) or set(manifest["verify"]) != {"targets"}:
+        raise ValueError(f"{directory.name}: expected verify.targets")
+    clocks = manifest.get("clock")
+    requirements = manifest.get("unsupported_requirements", [])
     if not isinstance(requirements, list) or any(
         not isinstance(r, str) or not r.strip() for r in requirements
     ):
         raise ValueError(f"{directory.name}: invalid unsupported_requirements")
-    if type(case.get("allow_hierarchical_const", False)) is not bool:
+    if type(design.get("allow_hierarchical_const", False)) is not bool:
         raise ValueError(f"{directory.name}: invalid allow_hierarchical_const")
-    if case.get("undriven_nets", "ieee") not in ("ieee", "symbolic"):
+    if design.get("undriven_nets", "ieee") not in ("ieee", "symbolic"):
         raise ValueError(f"{directory.name}: invalid undriven_nets")
-    if case.get("input_domain", "two_state") not in ("two_state", "four_state"):
+    if design.get("input_domain", "two_state") not in ("two_state", "four_state"):
         raise ValueError(f"{directory.name}: invalid input_domain")
     validate_clocks(clocks, directory)
-    targets = case["targets"]
+    targets = manifest["verify"]["targets"]
     if targets != "all" and (
         not isinstance(targets, list) or not targets
         or any(not isinstance(t, str) or not t for t in targets)
         or len(set(targets)) != len(targets)
     ):
         raise ValueError(f"{directory.name}: invalid targets")
-    files = case["files"]
+    files = design.get("files")
     if not isinstance(files, list) or not files:
         raise ValueError(f"{directory.name}: empty input list")
 
     def resolve(filename: str, is_directory: bool = False) -> str:
+        if not isinstance(filename, str) or not filename or Path(filename).is_absolute():
+            raise ValueError(f"{directory.name}: expected relative input path: {filename}")
         path = (directory / filename).resolve()
         if not path.is_relative_to(ROOT.resolve()) or not (
             path.is_dir() if is_directory else path.is_file()
@@ -284,20 +278,20 @@ def run_case(case: dict, directory: Path) -> dict:
             raise ValueError(f"{directory.name}: lowered representation is not a source input")
     return {
         "case_id": directory.name, "semantic_key": directory.name,
-        "suite": case["suite"], "top": case["top"],
+        "suite": manifest.get("suite", ""), "top": design["top"],
         "targets": targets,
         "clocks": clocks,
-        "undriven_nets": case.get("undriven_nets", "ieee"),
-        "input_domain": case.get("input_domain", "two_state"),
-        "initialization": case.get("initialization", {"kind": "source"}),
+        "undriven_nets": design.get("undriven_nets", "ieee"),
+        "input_domain": design.get("input_domain", "two_state"),
+        "initialization": manifest.get("initialization", {"kind": "source"}),
         "target": {"label": targets if targets == "all" else ",".join(targets)},
-        "configuration": {"parameters": case.get("parameters", {})},
+        "configuration": {"parameters": design.get("parameters", {})},
         "inputs": {"files": resolved}, "build": {},
         "unsupported_requirements": requirements,
         "frontend": {
-            "defines": case.get("defines", []),
-            "include_dirs": [resolve(p, True) for p in case.get("include_dirs", [])],
-            "options": ["--allow-hierarchical-const"] if case.get("allow_hierarchical_const", False) else [],
+            "defines": design.get("defines", []),
+            "include_dirs": [resolve(p, True) for p in design.get("include_dirs", [])],
+            "options": ["--allow-hierarchical-const"] if design.get("allow_hierarchical_const", False) else [],
         },
     }
 
@@ -310,11 +304,8 @@ def load_cases() -> list[dict]:
             continue
         if not re.fullmatch(r"LIV-[0-9]{6}", directory.name):
             raise ValueError(f"invalid case directory: {directory.name}")
-        case = json.loads((directory / "case.json").read_text())
-        if "files" in case:
-            case = run_case(case, directory)
-        else:
-            validate_case(case, directory)
+        with (directory / "vigil.toml").open("rb") as source:
+            case = run_case(tomllib.load(source), directory)
         if case["semantic_key"] in keys:
             raise ValueError(f"duplicate semantic key: {case['semantic_key']}")
         keys.add(case["semantic_key"])
@@ -403,7 +394,7 @@ def main() -> None:
         validate_liveness()
         print(f"PASS: {len(cases)} descriptors and source integrity checks; no proof run.")
         return
-    if args.stats:
+    if args.stats or (not args.selector and args.list is None and not (args.show or args.print_command or args.elaborate)):
         print(json.dumps({"total_cases": len(cases), "suites": dict(sorted(Counter(c["suite"] for c in cases).items()))}, indent=2))
         return
     if args.list is not None:
@@ -415,7 +406,7 @@ def main() -> None:
         parser.error("a selector or --list/--stats/--validate is required")
     case = select_case(cases, args.selector)
     if args.show:
-        print((CASES / case["case_id"] / "case.json").read_text(), end="")
+        print((CASES / case["case_id"] / "vigil.toml").read_text(), end="")
         return
     validate_file_hashes()
     if case.get("unsupported_requirements"):

@@ -1,0 +1,49 @@
+version = 1
+suite = "common_cells"
+
+[design]
+top = "cc_cdc_2phase"
+files = [
+    "upstream/tc/src/rtl/tc_sync.sv",
+    "upstream/cc/src/cc_cdc_2phase.sv",
+    "env.sv",
+]
+include_dirs = ["upstream/cc/include"]
+defines = ["SYNTHESIS"]
+
+[design.parameters]
+SyncStages = 2
+
+[verify]
+targets = ["cc_cdc_2phase.m.source_rearms"]
+
+[[clock]]
+signal = "src_clk_i"
+progress = true
+change_phase = 0
+inputs = ["src_rst_ni", "src_valid_i", "src_data_i"]
+
+[[clock]]
+signal = "dst_clk_i"
+progress = true
+change_phase = 0
+inputs = ["dst_rst_ni", "dst_ready_i"]
+
+[initialization]
+kind = "sequence"
+uninitialized = "symbolic_bits"
+
+[[initialization.steps]]
+assume = "src_clk_i == 0 && dst_clk_i == 0 && src_rst_ni == 1 && dst_rst_ni == 1 && !src_valid_i && !dst_ready_i"
+
+[[initialization.steps]]
+assume = "src_clk_i == 0 && dst_clk_i == 0 && src_rst_ni == 0 && dst_rst_ni == 0 && !src_valid_i && !dst_ready_i"
+
+[[initialization.steps]]
+assume = "src_clk_i == 1 && dst_clk_i == 1 && src_rst_ni == 0 && dst_rst_ni == 0 && !src_valid_i && !dst_ready_i"
+
+[[initialization.steps]]
+assume = "src_clk_i == 0 && dst_clk_i == 0 && src_rst_ni == 0 && dst_rst_ni == 0 && !src_valid_i && !dst_ready_i"
+
+[[initialization.steps]]
+assume = "src_clk_i == 0 && dst_clk_i == 0 && src_rst_ni == 1 && dst_rst_ni == 1 && !src_valid_i && !dst_ready_i"

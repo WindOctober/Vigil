@@ -1,0 +1,55 @@
+version = 1
+suite = "common_cells"
+
+[design]
+top = "cc_cdc_fifo_gray"
+files = [
+    "upstream/tc/src/rtl/tc_sync.sv",
+    "upstream/cc/src/cc_binary_to_gray.sv",
+    "upstream/cc/src/cc_gray_to_binary.sv",
+    "upstream/cc/src/cc_spill_register_flushable.sv",
+    "upstream/cc/src/cc_spill_register.sv",
+    "upstream/cc/src/cc_cdc_fifo_gray.sv",
+    "env.sv",
+]
+include_dirs = ["upstream/cc/include"]
+defines = ["SYNTHESIS"]
+
+[design.parameters]
+SyncStages = 2
+LogDepth = 3
+Width = 8
+
+[verify]
+targets = ["cc_cdc_fifo_gray.m.source_space_returns"]
+
+[[clock]]
+signal = "src_clk_i"
+progress = true
+change_phase = 0
+inputs = ["src_rst_ni", "src_valid_i", "src_data_i"]
+
+[[clock]]
+signal = "dst_clk_i"
+progress = true
+change_phase = 0
+inputs = ["dst_rst_ni", "dst_ready_i"]
+
+[initialization]
+kind = "sequence"
+uninitialized = "symbolic_bits"
+
+[[initialization.steps]]
+assume = "src_clk_i == 0 && dst_clk_i == 0 && src_rst_ni == 1 && dst_rst_ni == 1 && !src_valid_i && !dst_ready_i"
+
+[[initialization.steps]]
+assume = "src_clk_i == 0 && dst_clk_i == 0 && src_rst_ni == 0 && dst_rst_ni == 0 && !src_valid_i && !dst_ready_i"
+
+[[initialization.steps]]
+assume = "src_clk_i == 1 && dst_clk_i == 1 && src_rst_ni == 0 && dst_rst_ni == 0 && !src_valid_i && !dst_ready_i"
+
+[[initialization.steps]]
+assume = "src_clk_i == 0 && dst_clk_i == 0 && src_rst_ni == 0 && dst_rst_ni == 0 && !src_valid_i && !dst_ready_i"
+
+[[initialization.steps]]
+assume = "src_clk_i == 0 && dst_clk_i == 0 && src_rst_ni == 1 && dst_rst_ni == 1 && !src_valid_i && !dst_ready_i"

@@ -1,0 +1,54 @@
+version = 1
+suite = "opentitan-fpv"
+
+[design]
+top = "vigil_prim_esc_rxtx_tb"
+files = [
+    "../../opentitan-fpv/compile-support/fusesoc/prim_pkg.sv",
+    "../../opentitan-fpv/upstream/hw/ip/prim_generic/rtl/prim_generic_buf.sv",
+    "../../opentitan-fpv/upstream/hw/ip/prim_generic/rtl/prim_generic_flop.sv",
+    "../../opentitan-fpv/upstream/hw/ip/prim_generic/rtl/prim_generic_xnor2.sv",
+    "../../opentitan-fpv/upstream/hw/ip/prim/rtl/prim_count_pkg.sv",
+    "../../opentitan-fpv/upstream/hw/ip/prim/rtl/prim_count.sv",
+    "../../opentitan-fpv/upstream/hw/ip/prim/rtl/prim_sec_anchor_buf.sv",
+    "../../opentitan-fpv/upstream/hw/ip/prim/rtl/prim_sec_anchor_flop.sv",
+    "../../opentitan-fpv/compile-support/fusesoc/prim_buf.sv",
+    "../../opentitan-fpv/compile-support/fusesoc/prim_flop.sv",
+    "../../opentitan-fpv/compile-support/fusesoc/prim_xnor2.sv",
+    "../../opentitan-fpv/upstream/hw/ip/prim/rtl/prim_diff_decode.sv",
+    "../../opentitan-fpv/upstream/hw/ip/prim/rtl/prim_esc_pkg.sv",
+    "../../opentitan-fpv/upstream/hw/ip/prim/rtl/prim_esc_receiver.sv",
+    "../../opentitan-fpv/upstream/hw/ip/prim/rtl/prim_esc_sender.sv",
+    "../../opentitan-fpv/upstream/hw/ip/prim/fpv/vip/prim_esc_rxtx_assert_fpv.sv",
+    "../../opentitan-fpv/upstream/hw/ip/prim/fpv/tb/prim_esc_rxtx_tb.sv",
+    "../../opentitan-fpv/normalized/fpv_environment.sv",
+    "../../opentitan-fpv/normalized/prim_esc_rxtx_tb_connection.sv",
+]
+include_dirs = ["../../opentitan-fpv/upstream/hw/ip/prim/rtl"]
+defines = ["FPV_ON"]
+undriven_nets = "symbolic"
+
+[verify]
+targets = ["FsmLivenessSender_A"]
+
+[[clock]]
+signal = "clk_i"
+
+[initialization]
+kind = "sequence"
+uninitialized = "symbolic_bits"
+
+[[initialization.steps]]
+assume = "clk_i == 0 && rst_ni == 1"
+
+[[initialization.steps]]
+assume = "clk_i == 0 && rst_ni == 0"
+
+[[initialization.steps]]
+assume = "clk_i == 1 && rst_ni == 0"
+
+[[initialization.steps]]
+assume = "clk_i == 0 && rst_ni == 0"
+
+[[initialization.steps]]
+assume = "clk_i == 0 && rst_ni == 1"

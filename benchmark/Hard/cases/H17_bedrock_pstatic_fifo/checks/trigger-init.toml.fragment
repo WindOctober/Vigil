@@ -1,0 +1,25 @@
+[initialization]
+kind = "sequence"
+uninitialized = "symbolic_bits"
+
+[[initialization.steps]]
+assume = "clk == 0 && rst == 0 && !push_valid && !monitor.fv_checker.fv_config_error && config_base == 16'hc840 && config_bound == 16'hfb73 && push_fifo_id == 2 && pop_ready == 0"
+
+[[initialization.steps]]
+assume = "clk == 0 && rst == 1 && !push_valid && !monitor.fv_checker.fv_config_error && config_base == 16'hc840 && config_bound == 16'hfb73 && push_fifo_id == 2 && pop_ready == 0"
+hold = ["config_base", "config_bound"]
+
+[[initialization.steps]]
+assume = "clk == 1 && rst == 1 && !push_valid && !monitor.fv_checker.fv_config_error && config_base == 16'hc840 && config_bound == 16'hfb73 && push_fifo_id == 2 && pop_ready == 0"
+hold = ["config_base", "config_bound"]
+
+[[initialization.steps]]
+assume = "clk == 0 && rst == 1 && !push_valid && !monitor.fv_checker.fv_config_error && config_base == 16'hc840 && config_bound == 16'hfb73 && push_fifo_id == 2 && pop_ready == 0"
+hold = ["config_base", "config_bound"]
+
+[[initialization.steps]]
+assume = "clk == 0 && rst == 0 && !push_valid && !monitor.fv_checker.fv_config_error && config_base == 16'hc840 && config_bound == 16'hfb73 && push_fifo_id == 2 && pop_ready == 0"
+hold = ["config_base", "config_bound"]
+
+[[initialization.steps]]
+assume = "clk == 0 && !rst && push_valid && config_base == 16'hc840 && config_bound == 16'hfb73 && push_fifo_id == 2 && pop_ready == 0 && monitor.fv_checker.fv_fifo_id == 2 && monitor.fv_checker.fv_push_valid && !pop_valid[2]"

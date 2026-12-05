@@ -1,0 +1,48 @@
+version = 1
+suite = "opentitan-fpv"
+
+[design]
+top = "alert_handler_esc_timer_tb"
+files = [
+    "../../opentitan-fpv/compile-support/fusesoc/prim_pkg.sv",
+    "../../opentitan-fpv/upstream/hw/ip/prim_generic/rtl/prim_generic_flop.sv",
+    "../../opentitan-fpv/upstream/hw/ip/prim/rtl/prim_count_pkg.sv",
+    "../../opentitan-fpv/upstream/hw/ip/prim/rtl/prim_count.sv",
+    "../../opentitan-fpv/upstream/hw/ip/prim/rtl/prim_sparse_fsm_flop.sv",
+    "../../opentitan-fpv/compile-support/fusesoc/prim_flop.sv",
+    "../../opentitan-fpv/upstream/hw/top_earlgrey/ip_autogen/alert_handler/rtl/alert_handler_reg_pkg.sv",
+    "../../opentitan-fpv/upstream/hw/top_earlgrey/ip_autogen/alert_handler/rtl/alert_pkg.sv",
+    "../../opentitan-fpv/upstream/hw/top_earlgrey/ip_autogen/alert_handler/rtl/alert_handler_esc_timer.sv",
+    "../../opentitan-fpv/upstream/hw/top_earlgrey/ip_autogen/alert_handler/fpv/vip/alert_handler_esc_timer_assert_fpv.sv",
+    "../../opentitan-fpv/upstream/hw/top_earlgrey/ip_autogen/alert_handler/fpv/tb/alert_handler_esc_timer_tb.sv",
+    "../../opentitan-fpv/normalized/fpv_environment.sv",
+    "../../opentitan-fpv/normalized/alert_handler_esc_timer_tb_connection.sv",
+]
+include_dirs = ["../../opentitan-fpv/upstream/hw/ip/prim/rtl"]
+defines = ["FPV_ON"]
+undriven_nets = "symbolic"
+
+[verify]
+targets = ["TerminalState_A"]
+
+[[clock]]
+signal = "clk_i"
+
+[initialization]
+kind = "sequence"
+uninitialized = "symbolic_bits"
+
+[[initialization.steps]]
+assume = "clk_i == 0 && rst_ni == 1"
+
+[[initialization.steps]]
+assume = "clk_i == 0 && rst_ni == 0"
+
+[[initialization.steps]]
+assume = "clk_i == 1 && rst_ni == 0"
+
+[[initialization.steps]]
+assume = "clk_i == 0 && rst_ni == 0"
+
+[[initialization.steps]]
+assume = "clk_i == 0 && rst_ni == 1"

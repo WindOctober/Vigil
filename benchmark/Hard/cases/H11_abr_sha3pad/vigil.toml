@@ -1,0 +1,93 @@
+version = 1
+suite = "adams-bridge"
+
+[design]
+top = "pad_choices"
+files = [
+    "upstream/src/abr_sha3/rtl/abr_sha3_pkg.sv",
+    "upstream/src/abr_top/rtl/abr_params_pkg.sv",
+    "upstream/src/abr_top/rtl/abr_reg_pkg.sv",
+    "upstream/src/ntt_top/rtl/ntt_defines_pkg.sv",
+    "upstream/src/abr_libs/rtl/abr_1r1w_ram.sv",
+    "upstream/src/abr_libs/rtl/abr_1r1w_be_ram.sv",
+    "upstream/src/abr_libs/rtl/abr_icg.sv",
+    "upstream/src/abr_libs/rtl/abr_2ff_sync.sv",
+    "upstream/src/abr_libs/rtl/abr_piso_multi.sv",
+    "upstream/src/abr_libs/rtl/abr_piso.sv",
+    "upstream/src/abr_libs/rtl/abr_sample_buffer.sv",
+    "upstream/src/abr_libs/rtl/abr_msg_buffer.sv",
+    "upstream/src/abr_libs/rtl/abr_rd_lat_buffer.sv",
+    "upstream/src/abr_libs/rtl/abr_ahb_defines_pkg.sv",
+    "upstream/src/abr_libs/rtl/abr_ahb_slv_sif.sv",
+    "upstream/src/abr_libs/rtl/abr_adder.sv",
+    "upstream/src/abr_libs/rtl/abr_add_sub_mod.sv",
+    "upstream/src/abr_libs/rtl/abr_ntt_add_sub_mod.sv",
+    "upstream/src/abr_libs/rtl/abr_splitter.sv",
+    "upstream/src/abr_libs/rtl/abr_recombiner.sv",
+    "upstream/src/abr_prim/rtl/abr_prim_alert_pkg.sv",
+    "upstream/src/abr_prim/rtl/abr_prim_mubi_pkg.sv",
+    "upstream/src/abr_prim/rtl/abr_prim_cipher_pkg.sv",
+    "upstream/src/abr_prim/rtl/abr_prim_pkg.sv",
+    "upstream/src/abr_prim/rtl/abr_prim_sparse_fsm_pkg.sv",
+    "upstream/src/abr_prim_generic/rtl/abr_prim_generic_flop_en.sv",
+    "upstream/src/abr_prim_generic/rtl/abr_prim_generic_flop.sv",
+    "upstream/src/abr_prim_generic/rtl/abr_prim_generic_buf.sv",
+    "upstream/src/abr_prim_generic/rtl/abr_prim_generic_xor2.sv",
+    "upstream/src/abr_prim/rtl/abr_prim_lfsr.sv",
+    "upstream/src/abr_prim/rtl/abr_prim_sec_anchor_buf.sv",
+    "upstream/src/abr_prim/rtl/abr_prim_count.sv",
+    "upstream/src/abr_prim/rtl/abr_prim_sparse_fsm_flop.sv",
+    "upstream/src/abr_prim/rtl/abr_prim_dom_and_2share.sv",
+    "upstream/src/abr_prim/rtl/abr_prim_buf.sv",
+    "upstream/src/abr_prim/rtl/abr_prim_flop.sv",
+    "upstream/src/abr_prim/rtl/abr_prim_flop_en.sv",
+    "upstream/src/abr_prim/rtl/abr_prim_xor2.sv",
+    "upstream/src/abr_sha3/rtl/abr_keccak_round.sv",
+    "upstream/src/abr_sha3/rtl/abr_keccak_2share.sv",
+    "view/abr_sha3pad.sv",
+    "upstream/src/abr_sha3/rtl/abr_sha3.sv",
+    "upstream/formal/fv_abr_sha3/fv_abr_sha3pad/properties/fv_abr_sha3pad.sv",
+    "upstream/formal/fv_abr_sha3/fv_abr_sha3pad/properties/fv_abr_sha3pad_constraints.sv",
+    "upstream/formal/fv_abr_sha3/fv_abr_sha3pad/properties/fv_abr_sha3pad_incr_counter_m.sv",
+    "upstream/formal/fv_abr_sha3/fv_abr_sha3pad/properties/fv_abr_sha3pad_scoreboard.sv",
+    "upstream/formal/fv_abr_sha3/fv_abr_sha3pad/properties/fv_abr_sha3pad_scoreboard_properties.sv",
+    "upstream/formal/fv_abr_sha3/fv_abr_sha3pad/properties/fv_abr_sha3pad_scoreboard_tracking.sv",
+    "env.sv",
+    "pad_choices.sv",
+]
+include_dirs = [
+    "upstream/src/abr_sha3/rtl",
+    "upstream/src/abr_top/rtl",
+    "upstream/src/ntt_top/rtl",
+    "upstream/src/abr_libs/rtl",
+    "upstream/src/abr_prim/rtl",
+    "upstream/src/abr_prim_generic/rtl",
+]
+defines = [
+    "ABR_PRIM_DEFAULT_IMPL=abr_prim_pkg::ImplGeneric",
+]
+
+[verify]
+targets = ["assert_data_ordering_and_integrity_liveness"]
+
+[[clock]]
+signal = "clk_i"
+
+[initialization]
+kind = "sequence"
+uninitialized = "symbolic_bits"
+
+[[initialization.steps]]
+assume = "clk_i == 0 && rst_b == 1"
+
+[[initialization.steps]]
+assume = "clk_i == 0 && rst_b == 0"
+
+[[initialization.steps]]
+assume = "clk_i == 1 && rst_b == 0"
+
+[[initialization.steps]]
+assume = "clk_i == 0 && rst_b == 0"
+
+[[initialization.steps]]
+assume = "clk_i == 0 && rst_b == 1"

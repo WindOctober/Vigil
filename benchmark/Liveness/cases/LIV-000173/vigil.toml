@@ -1,0 +1,15 @@
+version = 1
+suite = "neuralmc"
+
+[design]
+top = "SEVEN"
+files = ["design.sv"]
+
+[verify]
+targets = ["liveness_a"]
+
+[[clock]]
+signal = "clk"
+
+[initialization]
+kind = "symbolic"

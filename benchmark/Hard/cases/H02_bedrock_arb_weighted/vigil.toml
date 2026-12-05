@@ -1,0 +1,63 @@
+version = 1
+suite = "bedrock-rtl"
+
+[design]
+top = "br_flow_mux_weighted_rr"
+files = [
+    "bedrock/flow/fpv/mux/br_flow_mux_basic_fpv_monitor.sv",
+    "bedrock/flow/fpv/mux/br_flow_mux_weighted_basic_fpv_monitor.sv",
+    "bedrock/arb/fpv/rr_basic_fpv_monitor.sv",
+    "bedrock/arb/rtl/internal/br_rr_state_internal.sv",
+    "bedrock/misc/rtl/br_misc_unused.sv",
+    "bedrock/pkg/br_math_pkg.sv",
+    "bedrock/arb/rtl/br_arb_pri_rr.sv",
+    "bedrock/arb/rtl/internal/br_arb_pairwise_core_internal.sv",
+    "bedrock/counter/rtl/br_counter.sv",
+    "bedrock/arb/rtl/internal/br_arb_weight_handler.sv",
+    "bedrock/arb/rtl/br_arb_weighted_rr.sv",
+    "bedrock/flow/rtl/internal/br_flow_checks_valid_data_impl.sv",
+    "bedrock/flow/rtl/internal/br_flow_checks_valid_data_intg.sv",
+    "bedrock/flow/rtl/internal/br_flow_arb_core.sv",
+    "bedrock/mux/rtl/br_mux_onehot.sv",
+    "bedrock/flow/rtl/internal/br_flow_mux_core.sv",
+    "bedrock/flow/rtl/br_flow_mux_weighted_rr.sv",
+    "bedrock/flow/fpv/mux/br_flow_mux_weighted_rr_fpv_monitor.sv",
+    "weight_bind.sv",
+]
+include_dirs = [
+    "bedrock/macros",
+]
+defines = [
+    "BR_ENABLE_FPV",
+    "BR_ASSERT_ON",
+    "BR_DISABLE_FINAL_CHECKS",
+    "BR_DISABLE_ASSERT_IMM",
+]
+undriven_nets = "symbolic"
+
+[design.parameters]
+NumFlows = 4
+MaxWeight = 3
+Width = 8
+
+[verify]
+targets = ["service_lane2"]
+
+[[clock]]
+signal = "clk"
+
+[initialization]
+kind = "sequence"
+uninitialized = "symbolic_bits"
+
+[[initialization.steps]]
+assume = "clk == 0 && rst == 1"
+
+[[initialization.steps]]
+assume = "clk == 1 && rst == 1"
+
+[[initialization.steps]]
+assume = "clk == 0 && rst == 1"
+
+[[initialization.steps]]
+assume = "clk == 0 && rst == 0"

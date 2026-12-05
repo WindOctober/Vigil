@@ -1,0 +1,15 @@
+version = 1
+suite = "symbiyosys"
+
+[design]
+top = "top"
+files = ["top.sv"]
+
+[verify]
+targets = ["eventually_counter_15_A"]
+
+[[clock]]
+signal = "clk"
+
+[initialization]
+kind = "symbolic"
