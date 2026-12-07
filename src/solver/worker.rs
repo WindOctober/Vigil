@@ -2,10 +2,10 @@ use super::{Backend, Error, ModelValue, Result, Status, native::ffi, query::Wire
 use crate::symbolic::formula::Sort;
 use bincode::Options;
 use serde::{Deserialize, Serialize};
-use std::io::{Read, Write};
+use std::io::{self, Read, Write};
 
-pub(super) const MAX_MESSAGE: u64 = 128 * 1024 * 1024;
-const PROTOCOL: u32 = 1;
+pub(super) const MAX_MESSAGE: u64 = 512 * 1024 * 1024;
+const PROTOCOL: u32 = 2;
 
 fn codec() -> impl Options {
     bincode::DefaultOptions::new()
@@ -14,11 +14,18 @@ fn codec() -> impl Options {
         .reject_trailing_bytes()
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Deserialize)]
 struct Request {
     protocol: u32,
     timeout_ms: u64,
     query: WireQuery,
+}
+
+#[derive(Serialize)]
+struct RequestRef<'a> {
+    protocol: u32,
+    timeout_ms: u64,
+    query: &'a WireQuery,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -32,10 +39,10 @@ struct Reply {
 
 pub(super) fn encode(query: &WireQuery, timeout_ms: u64) -> Result<Vec<u8>> {
     codec()
-        .serialize(&Request {
+        .serialize(&RequestRef {
             protocol: PROTOCOL,
             timeout_ms,
-            query: query.clone(),
+            query,
         })
         .map_err(|e| Error(e.to_string()))
 }
@@ -76,7 +83,19 @@ pub(super) fn decode(
 /// Internal same-binary worker entry. Formula construction and solving use native
 /// APIs; only a bounded binary DAG/message protocol crosses the process boundary.
 pub fn worker_main(backend: Backend) -> std::process::ExitCode {
-    match run(backend) {
+    exit_status(run(backend))
+}
+
+pub fn worker_pool_main(backend: Backend) -> std::process::ExitCode {
+    exit_status(serve_frames(
+        backend,
+        io::stdin().lock(),
+        io::stdout().lock(),
+    ))
+}
+
+fn exit_status(result: Result<()>) -> std::process::ExitCode {
+    match result {
         Ok(()) => std::process::ExitCode::SUCCESS,
         Err(error) => {
             eprintln!("solver worker: {error}");
@@ -94,18 +113,58 @@ fn run(backend: Backend) -> Result<()> {
     if bytes.len() as u64 > MAX_MESSAGE {
         return Err(Error("worker request too large".into()));
     }
+    io::stdout().write_all(&solve(backend, bytes)?)?;
+    Ok(())
+}
+
+pub(super) fn frame_size(header: [u8; 8]) -> io::Result<usize> {
+    match u64::from_le_bytes(header) {
+        n @ 1..=MAX_MESSAGE => Ok(n as usize),
+        n => Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            format!("invalid frame length {n}"),
+        )),
+    }
+}
+
+fn serve_frames(backend: Backend, mut input: impl Read, mut output: impl Write) -> Result<()> {
+    loop {
+        let mut header = [0; 8];
+        match input.read(&mut header) {
+            Ok(0) => return Ok(()), // EOF is clean only between frames.
+            Ok(n) => input.read_exact(&mut header[n..])?,
+            Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
+            Err(e) => return Err(e.into()),
+        }
+        let mut request = vec![0; frame_size(header)?];
+        input.read_exact(&mut request)?;
+        let bytes = solve(backend, request)?;
+        output.write_all(&(bytes.len() as u64).to_le_bytes())?;
+        output.write_all(&bytes)?;
+        output.flush()?;
+    }
+}
+
+fn solve(backend: Backend, bytes: Vec<u8>) -> Result<Vec<u8>> {
     let request: Request = codec()
         .deserialize(&bytes)
         .map_err(|e| Error(e.to_string()))?;
+    drop(bytes);
     if request.protocol != PROTOCOL || request.timeout_ms == 0 {
         return Err(Error("invalid worker protocol or timeout".into()));
     }
     let nodes = request.query.validate()?;
+    let WireQuery {
+        nodes: wire_nodes,
+        assertions,
+        observations,
+    } = request.query;
+    drop(wire_nodes);
     let answer = ffi::native_solve(
         backend.code(),
         &nodes,
-        &request.query.assertions,
-        &request.query.observations,
+        &assertions,
+        &observations,
         request.timeout_ms,
     )
     .map_err(|e| Error(e.to_string()))?;
@@ -122,12 +181,7 @@ fn run(backend: Backend) -> Result<()> {
         reason: answer.reason,
         version: answer.version,
     };
-    let bytes = codec()
-        .serialize(&reply)
-        .map_err(|e| Error(e.to_string()))?;
-    std::io::stdout()
-        .write_all(&bytes)
-        .map_err(|e| Error(e.to_string()))
+    codec().serialize(&reply).map_err(|e| Error(e.to_string()))
 }
 
 #[cfg(test)]
@@ -136,12 +190,27 @@ mod tests {
     use crate::symbolic::formula::Formula;
 
     #[test]
+    fn frame_boundary_eof_is_clean_but_invalid_frames_fail_closed() {
+        let serve = |input: &[u8]| serve_frames(Backend::Z3, input, io::sink());
+        serve(&[]).unwrap();
+        for input in [
+            &[1, 0][..],
+            &0u64.to_le_bytes(),
+            &(MAX_MESSAGE + 1).to_le_bytes(),
+            &1u64.to_le_bytes(),
+            &[1, 0, 0, 0, 0, 0, 0, 0, 255],
+        ] {
+            assert!(serve(input).is_err());
+        }
+    }
+
+    #[test]
     fn malformed_or_nondefinite_replies_never_supply_a_model() {
         let mut f = Formula::default();
         let bit = f.bits(1, 0);
         let query = super::super::Query::new(&[], &[bit]).unwrap();
         for (protocol, status, values) in [
-            (2, Status::Unsat, vec![]),
+            (PROTOCOL + 1, Status::Unsat, vec![]),
             (PROTOCOL, Status::Cancelled, vec![]),
             (PROTOCOL, Status::Error, vec![]),
             (PROTOCOL, Status::Sat, vec![]),

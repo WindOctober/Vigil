@@ -54,6 +54,93 @@ fn quantified_round_may_choose_a_different_move_for_each_entry() {
 }
 
 #[test]
+fn missing_extension_observes_only_free_entry_values() {
+    use super::Query;
+    let mut f = Formula::default();
+    let state = f.input("state".into(), 3);
+    let local = f.input("move".into(), 3);
+    let extra = f.input("entry_only".into(), 3);
+    let two = f.bits(3, 2);
+    let five = f.bits(3, 5);
+    let enabled = f.bv_compare("bvult", state.clone(), two.clone());
+    let valid_move = f.bv_compare("bvult", local.clone(), two);
+    let round = f.and(enabled, valid_move);
+    let failed = f.not(round);
+    let entry_extra = f.eq(extra.clone(), five);
+    for (v, expected) in [(2, 1), (1, 2)] {
+        let bits = f.bits(3, v);
+        let here = f.eq(state.clone(), bits);
+        let entry = f.and(here, entry_extra.clone());
+        let shared = std::slice::from_ref(&state);
+        let obs = [state.clone(), extra.clone()];
+        let q = Query::missing_extension_observed(&entry, &failed, shared, &obs).unwrap();
+        let mut decision = q.clone();
+        decision.wire.observations.clear();
+        assert_eq!(q.assertion_digest(), decision.assertion_digest());
+        assert!(
+            q.wire
+                .nodes
+                .iter()
+                .any(|(_, n)| matches!(n, WireNode::Forall { .. }))
+        );
+        assert!(
+            Query::missing_extension_observed(
+                &entry,
+                &failed,
+                shared,
+                std::slice::from_ref(&local)
+            )
+            .is_err()
+        );
+        let array = f.array_input("mem".into(), 2, 8);
+        assert!(Query::missing_extension_observed(&entry, &failed, shared, &[array]).is_err());
+        for b in Backend::ALL {
+            let a = ffi::native_solve(
+                b.code(),
+                &q.wire.validate().unwrap(),
+                &q.wire.assertions,
+                &q.wire.observations,
+                10_000,
+            )
+            .unwrap();
+            assert_eq!(a.status, expected, "{b:?}: {}", a.reason);
+            if expected == 1 {
+                assert_eq!(a.values, ["010", "101"], "{b:?}");
+            }
+        }
+    }
+}
+
+#[test]
+fn bounded_path_observes_the_reached_frame_not_an_earlier_copy() {
+    use super::{Query, path::Ports};
+    let mut f = Formula::default();
+    let pre = f.input("before".into(), 3);
+    let post = f.input("after".into(), 3);
+    let zero = f.bits(3, 0);
+    let one = f.bits(3, 1);
+    let init = f.eq(pre.clone(), zero);
+    let next = f.bv("bvadd", pre.clone(), one);
+    let step = f.eq(post.clone(), next);
+    let first = f.and(init, step.clone());
+    let ports = Ports::new(&[(pre.clone(), post)]).unwrap();
+    let query =
+        Query::bounded_path_observed(&[first, step, f.boolean(true)], &ports, &[pre]).unwrap();
+    for b in Backend::ALL {
+        let a = ffi::native_solve(
+            b.code(),
+            &query.wire.validate().unwrap(),
+            &query.wire.assertions,
+            &query.wire.observations,
+            10_000,
+        )
+        .unwrap();
+        assert_eq!(a.status, 1, "{b:?}: {}", a.reason);
+        assert_eq!(a.values, ["010"], "{b:?}");
+    }
+}
+
+#[test]
 fn auxiliary_state_preserves_simultaneous_updates_unknown_bits_and_initial_freedom() {
     use crate::symbolic::auxiliary::Auxiliary;
     let mut f = Formula::default();
@@ -455,6 +542,115 @@ fn malformed_dags_are_rejected_before_native_access() {
             nodes: prefix,
             assertions: vec![],
             observations: vec![99]
+        }
+        .validate()
+        .is_err()
+    );
+}
+
+#[test]
+fn array_theory_all_backends() {
+    let mut f = Formula::default();
+    let a = f.array_input("mem".into(), 3, 8);
+    let k = f.input("k".into(), 3);
+    let j = f.input("j".into(), 3);
+    let zero = f.bits(8, 0);
+    let init = f.const_array(3, zero);
+    let one = f.bits(8, 1);
+    let stored = f.store(a.clone(), k.clone(), one);
+    let flag = f.bool_input("flag".into());
+    let choice = f.ite(flag.clone(), stored.clone(), init.clone());
+    let same = f.eq(k, j.clone());
+    let read = f.select(choice, j);
+    let eq = f.eq(a.clone(), init.clone());
+    check(&[same, eq, flag], &[read], &["00000001".into()]);
+    let post = f.array_input("post".into(), 3, 8);
+    let def = f.eq(post, stored);
+    assert_eq!(super::Query::new(&[def], &[]).unwrap().node_count(), 0);
+    let key = f.bits(3, 0);
+    let read = f.select(a, key.clone());
+    let zero = f.bits(8, 0);
+    let body = f.eq(read, zero);
+    let witness = f.array_input("witness".into(), 3, 8);
+    let wr = f.select(witness.clone(), key);
+    let one = f.bits(8, 1);
+    let nonzero = f.eq(wr, one);
+    let constant = f.eq(witness.clone(), init);
+    let differs = f.not(constant);
+    let entry = f.and(nonzero, differs);
+    let q = super::Query::missing_extension(&entry, &body, &[witness]).unwrap();
+    for backend in Backend::ALL {
+        let a = ffi::native_solve(
+            backend.code(),
+            &q.wire.validate().unwrap(),
+            &q.wire.assertions,
+            &[],
+            3000,
+        )
+        .unwrap();
+        assert_eq!(a.status, 2, "{backend:?}: {}", a.reason);
+    }
+}
+
+#[test]
+fn invalid_array_wires_are_rejected() {
+    let array = Sort::Array {
+        index: 3,
+        element: 8,
+    };
+    let base = vec![
+        (array, WireNode::Input("a".into())),
+        (Sort::Bits(4), WireNode::Bits("0000".into())),
+        (Sort::Bits(3), WireNode::Bits("000".into())),
+    ];
+    for bad in [
+        (array, WireNode::ConstArray("0000000x".into())),
+        (Sort::Bits(8), WireNode::ConstArray("00000000".into())),
+        (array, WireNode::Bits("00000000".into())),
+        (
+            Sort::Array {
+                index: 0,
+                element: 8,
+            },
+            WireNode::Input("b".into()),
+        ),
+        (
+            Sort::Array {
+                index: 1,
+                element: 16_777_217,
+            },
+            WireNode::Input("b".into()),
+        ),
+        (
+            Sort::Bits(8),
+            WireNode::App("select".into(), vec![WireTerm(0), WireTerm(1)]),
+        ),
+        (
+            Sort::Bits(4),
+            WireNode::App("select".into(), vec![WireTerm(0), WireTerm(2)]),
+        ),
+        (
+            array,
+            WireNode::App("store".into(), vec![WireTerm(0), WireTerm(2), WireTerm(1)]),
+        ),
+    ] {
+        let mut nodes = base.clone();
+        nodes.push(bad);
+        assert!(
+            WireQuery {
+                nodes,
+                assertions: vec![],
+                observations: vec![]
+            }
+            .validate()
+            .is_err()
+        );
+    }
+    assert!(
+        WireQuery {
+            nodes: base,
+            assertions: vec![],
+            observations: vec![0]
         }
         .validate()
         .is_err()

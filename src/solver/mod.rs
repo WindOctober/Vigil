@@ -1,5 +1,6 @@
 //! Native bit-vector solver portfolio. SMT-LIB text is not part of the interface.
 
+mod cache;
 mod native;
 mod portfolio;
 mod query;
@@ -11,9 +12,16 @@ mod tests;
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
 
+pub(crate) use cache::digest;
+pub use cache::{CacheStats, SolverCache};
+pub(crate) use native::ffi::Op;
 pub use portfolio::{Config, Portfolio};
 pub use query::Query;
-pub use worker::worker_main;
+pub(crate) use query::path;
+pub(crate) use query::{operation, validate_args};
+pub(crate) const MAX_BIT_WIDTH: u32 = 16_777_216;
+pub(crate) const RSS_LIMIT_DIAGNOSTIC: &str = "solver worker exceeded RSS limit";
+pub use worker::{worker_main, worker_pool_main};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Error(pub String);
@@ -23,9 +31,14 @@ impl std::fmt::Display for Error {
     }
 }
 impl std::error::Error for Error {}
+impl From<std::io::Error> for Error {
+    fn from(e: std::io::Error) -> Self {
+        Self(e.to_string())
+    }
+}
 pub type Result<T> = std::result::Result<T, Error>;
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Hash, Serialize, Deserialize)]
 pub enum Backend {
     Bitwuzla,
     Cvc5,
@@ -90,10 +103,29 @@ pub struct Attempt {
 
 #[derive(Clone, Debug)]
 pub struct Answer {
+    pub smt2: Option<std::path::PathBuf>,
     /// Sat / Unsat on a definite answer; otherwise Unknown.
     pub status: Status,
     pub winner: Option<Backend>,
     /// In the query's observation order; empty unless SAT.
     pub model: Vec<ModelValue>,
     pub attempts: Vec<Attempt>,
+}
+impl Answer {
+    pub fn memory_limited(&self) -> bool {
+        !self.status.is_definite()
+            && self
+                .attempts
+                .iter()
+                .any(|a| a.diagnostic.starts_with(RSS_LIMIT_DIAGNOSTIC))
+    }
+
+    pub fn memory_limit_reason(&self) -> Option<&str> {
+        self.memory_limited().then(|| {
+            self.attempts
+                .iter()
+                .find(|a| a.diagnostic.starts_with(RSS_LIMIT_DIAGNOSTIC))
+                .map_or(RSS_LIMIT_DIAGNOSTIC, |a| a.diagnostic.as_str())
+        })
+    }
 }

@@ -15,6 +15,7 @@ namespace {
 // Only this finite operator set crosses the FFI; no solver parses formula text.
 #define OPERATORS(M) \
   M(Not, NOT, NOT) M(And, AND, AND) M(Or, OR, OR) \
+  M(Select, ARRAY_SELECT, SELECT) M(Store, ARRAY_STORE, STORE) \
   M(Equal, EQUAL, EQUAL) M(Ite, ITE, ITE) \
   M(BvNot, BV_NOT, BITVECTOR_NOT) M(BvNeg, BV_NEG, BITVECTOR_NEG) \
   M(BvAnd, BV_AND, BITVECTOR_AND) M(BvOr, BV_OR, BITVECTOR_OR) \
@@ -63,7 +64,10 @@ Answer bitwuzla_solve(rust::Slice<const Node> nodes,
   terms.reserve(nodes.size());
   for (const auto &n : nodes) {
     auto sort = n.width ? tm.mk_bv_sort(n.width) : tm.mk_bool_sort();
-    if (n.op == Op::Input) terms.push_back(tm.mk_const(sort, std::string(n.text)));
+    if (n.index_width) sort = tm.mk_array_sort(tm.mk_bv_sort(n.index_width), sort);
+    if (n.op == Op::ConstArray) terms.push_back(tm.mk_const_array(
+        sort, tm.mk_bv_value(tm.mk_bv_sort(n.width), std::string(n.text), 2)));
+    else if (n.op == Op::Input) terms.push_back(tm.mk_const(sort, std::string(n.text)));
     else if (n.op == Op::Forall) {
       std::unordered_map<bitwuzla::Term, bitwuzla::Term> replacements;
       std::vector<bitwuzla::Term> args;
@@ -99,20 +103,33 @@ Answer bitwuzla_solve(rust::Slice<const Node> nodes,
   return answer;
 }
 
+const char *logic(rust::Slice<const Node> nodes) {
+  const bool quantified = std::any_of(nodes.begin(), nodes.end(), [](const Node &n){ return n.op == Op::Forall; });
+  const bool arrays = std::any_of(nodes.begin(), nodes.end(), [](const Node &n){ return n.index_width != 0; });
+  return arrays ? (quantified ? "ABV" : "QF_ABV") : (quantified ? "BV" : "QF_BV");
+}
+
 Answer cvc5_solve(rust::Slice<const Node> nodes,
                  rust::Slice<const std::uint32_t> assertions,
                  rust::Slice<const std::uint32_t> observations,
                  std::uint64_t timeout) {
   cvc5::TermManager tm;
   cvc5::Solver solver(tm);
-  const bool quantified = std::any_of(nodes.begin(), nodes.end(), [](const Node &n){ return n.op == Op::Forall; });
-  solver.setLogic(quantified ? "BV" : "QF_BV");
+
+  solver.setLogic(logic(nodes));
+  // cvc5 1.4.2 gates STORE_ALL on arrays-exp even in QF_ABV / ABV.
+  if (std::any_of(nodes.begin(), nodes.end(), [](const Node &n){ return n.op == Op::ConstArray; }))
+    solver.setOption("arrays-exp", "true");
   solver.setOption("produce-models", "true");
   solver.setOption("tlimit-per", std::to_string(timeout));
   std::vector<cvc5::Term> terms;
   terms.reserve(nodes.size());
   for (const auto &n : nodes) {
-    if (n.op == Op::Input) terms.push_back(tm.mkConst(n.width ? tm.mkBitVectorSort(n.width) : tm.getBooleanSort(), std::string(n.text)));
+    auto sort = n.width ? tm.mkBitVectorSort(n.width) : tm.getBooleanSort();
+    if (n.index_width) sort = tm.mkArraySort(tm.mkBitVectorSort(n.index_width), sort);
+    if (n.op == Op::ConstArray) terms.push_back(tm.mkConstArray(
+        sort, tm.mkBitVector(n.width, std::string(n.text), 2)));
+    else if (n.op == Op::Input) terms.push_back(tm.mkConst(sort, std::string(n.text)));
     else if (n.op == Op::Forall) {
       std::vector<cvc5::Term> keys, vars;
       for (size_t i = 1; i < n.args.size(); ++i) {
@@ -152,6 +169,8 @@ Answer cvc5_solve(rust::Slice<const Node> nodes,
 z3::expr z3_term(z3::context &ctx, const Node &n, const std::vector<z3::expr> &terms) {
   if (n.op == Op::Input) {
     auto name = std::string(n.text);
+    if (n.index_width) return ctx.constant(
+        name.c_str(), ctx.array_sort(ctx.bv_sort(n.index_width), ctx.bv_sort(n.width)));
     return n.width ? ctx.bv_const(name.c_str(), n.width) : ctx.bool_const(name.c_str());
   }
   if (n.op == Op::Bool) return ctx.bool_val(n.text == "true");
@@ -160,11 +179,12 @@ z3::expr z3_term(z3::context &ctx, const Node &n, const std::vector<z3::expr> &t
     for (size_t i = 1; i < n.args.size(); ++i) vars.push_back(terms.at(n.args[i]));
     return z3::forall(vars, terms.at(n.args[0]));
   }
-  if (n.op == Op::Bits) {
+  if (n.op == Op::Bits || n.op == Op::ConstArray) {
     // Z3's bool-array constructor takes bits in least-significant-first order.
     auto bits = std::make_unique<bool[]>(n.width);
     for (std::uint32_t i = 0; i < n.width; ++i) bits[i] = n.text.data()[n.width - i - 1] == '1';
-    return ctx.bv_val(n.width, bits.get());
+    auto value = ctx.bv_val(n.width, bits.get());
+    return n.index_width ? z3::const_array(ctx.bv_sort(n.index_width), value) : value;
   }
   const auto &a = terms.at(n.args.at(0));
   switch (n.op) {
@@ -178,6 +198,8 @@ z3::expr z3_term(z3::context &ctx, const Node &n, const std::vector<z3::expr> &t
   }
   const auto &b = terms.at(n.args.at(1));
   switch (n.op) {
+    case Op::Select: return z3::select(a, b);
+    case Op::Store: return z3::store(a, b, terms.at(n.args.at(2)));
     case Op::And: return a && b;
     case Op::Or: return a || b;
     case Op::Equal: return a == b;
@@ -213,8 +235,8 @@ Answer z3_solve(rust::Slice<const Node> nodes,
                rust::Slice<const std::uint32_t> observations,
                std::uint64_t timeout) {
   z3::context ctx;
-  const bool quantified = std::any_of(nodes.begin(), nodes.end(), [](const Node &n){ return n.op == Op::Forall; });
-  z3::solver solver(ctx, quantified ? "BV" : "QF_BV");
+
+  z3::solver solver(ctx, logic(nodes));
   solver.set("timeout", static_cast<unsigned>(std::min<std::uint64_t>(timeout, std::numeric_limits<unsigned>::max())));
   std::vector<z3::expr> terms;
   terms.reserve(nodes.size());

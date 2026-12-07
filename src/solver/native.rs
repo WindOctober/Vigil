@@ -7,6 +7,9 @@ pub(crate) mod ffi {
         Input,
         Bool,
         Bits,
+        ConstArray,
+        Select,
+        Store,
         Not,
         And,
         Or,
@@ -46,6 +49,7 @@ pub(crate) mod ffi {
         op: Op,
         /// Zero denotes Bool; positive widths denote bit-vectors.
         width: u32,
+        index_width: u32,
         text: String,
         args: Vec<u32>,
         indices: Vec<u32>,
