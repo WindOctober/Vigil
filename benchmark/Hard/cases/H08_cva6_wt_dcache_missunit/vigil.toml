@@ -32,6 +32,10 @@ files = [
 [verify]
 targets = ["flush_ack_after_request"]
 
+[[reset]]
+signal = "rst_n"
+active_level = 0
+
 [[clock]]
 signal = "clk"
 

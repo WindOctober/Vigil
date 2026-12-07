@@ -17,6 +17,10 @@ SyncStages = 3
 [verify]
 targets = ["four_phase_ack"]
 
+[[reset]]
+signal = "rst_n"
+active_level = 0
+
 [[clock]]
 signal = "src_clk"
 progress = true

@@ -85,6 +85,10 @@ defines = [
 [verify]
 targets = ["a_liveness_sampler_busy"]
 
+[[reset]]
+signal = "rst_b"
+active_level = 0
+
 [[clock]]
 signal = "clk"
 

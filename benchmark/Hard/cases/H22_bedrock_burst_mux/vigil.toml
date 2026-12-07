@@ -35,6 +35,10 @@ Width = 8
 [verify]
 targets = ["br_flow_burst_mux_lru_stable.m.serve_lane_2"]
 
+[[reset]]
+signal = "rst"
+active_level = 1
+
 [[clock]]
 signal = "clk"
 progress = true

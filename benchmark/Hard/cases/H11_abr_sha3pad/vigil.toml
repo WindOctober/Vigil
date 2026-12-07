@@ -70,6 +70,10 @@ defines = [
 [verify]
 targets = ["assert_data_ordering_and_integrity_liveness"]
 
+[[reset]]
+signal = "rst_b"
+active_level = 0
+
 [[clock]]
 signal = "clk_i"
 

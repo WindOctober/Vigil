@@ -40,6 +40,10 @@ Width = 8
 [verify]
 targets = ["push_valid_deadlock_a"]
 
+[[reset]]
+signal = "rst"
+active_level = 1
+
 [[clock]]
 signal = "clk"
 

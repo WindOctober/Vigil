@@ -34,6 +34,10 @@ Width = 1600
 [verify]
 targets = ["abr_keccak_round.m.assert_keccak_round_phase1_eventually_left"]
 
+[[reset]]
+signal = "rst_b"
+active_level = 0
+
 [[clock]]
 signal = "clk_i"
 progress = true

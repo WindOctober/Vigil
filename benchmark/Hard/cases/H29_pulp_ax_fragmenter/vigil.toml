@@ -25,6 +25,10 @@ FragmentBeats = 2
 [verify]
 targets = ["final_fragment_transfers"]
 
+[[reset]]
+signal = "rst_n"
+active_level = 0
+
 [[clock]]
 signal = "clk"
 progress = true

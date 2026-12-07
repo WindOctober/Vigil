@@ -21,6 +21,10 @@ OPT_STARVATION_TIMEOUT = 0
 [verify]
 targets = ["wbxbar.m.no_starve_30"]
 
+[[reset]]
+signal = "i_reset"
+active_level = 1
+
 [[clock]]
 signal = "i_clk"
 progress = true

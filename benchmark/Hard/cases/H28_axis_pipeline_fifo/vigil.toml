@@ -17,6 +17,10 @@ ID_WIDTH = 3
 [verify]
 targets = ["tagged_tail_drains"]
 
+[[reset]]
+signal = "rst"
+active_level = 1
+
 [[clock]]
 signal = "clk"
 progress = true

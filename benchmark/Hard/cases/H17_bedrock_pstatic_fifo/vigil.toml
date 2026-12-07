@@ -62,6 +62,10 @@ StagingBufferDepth = 1
 [verify]
 targets = ["br_fifo_shared_pstatic_flops.monitor.fv_checker.no_deadlock_pop_a"]
 
+[[reset]]
+signal = "rst"
+active_level = 1
+
 [[clock]]
 signal = "clk"
 progress = true

@@ -18,6 +18,10 @@ MLDSA_L = 7
 [verify]
 targets = ["fresh_decode_finishes"]
 
+[[reset]]
+signal = "reset_n"
+active_level = 0
+
 [[clock]]
 signal = "clk"
 progress = true

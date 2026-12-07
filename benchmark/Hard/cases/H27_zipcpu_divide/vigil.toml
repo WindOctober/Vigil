@@ -15,6 +15,10 @@ LGBW = 5
 [verify]
 targets = ["divide_retires"]
 
+[[reset]]
+signal = "i_reset"
+active_level = 1
+
 [[clock]]
 signal = "i_clk"
 progress = true

@@ -1,4 +1,5 @@
 version = 1
+reset_mode = "dynamic"
 suite = "opentitan"
 
 [design]
@@ -22,6 +23,14 @@ DstWrReq = 1
 
 [verify]
 targets = ["prim_reg_cdc_arb.gen_wr_req.UpdateTimeout_A"]
+
+[[reset]]
+signal = "rst_src_ni"
+active_level = 0
+
+[[reset]]
+signal = "rst_dst_ni"
+active_level = 0
 
 [[clock]]
 signal = "clk_src_i"

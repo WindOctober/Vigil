@@ -20,6 +20,10 @@ include_dirs = [
 [verify]
 targets = ["wake_reaches_idle"]
 
+[[reset]]
+signal = "rst_n"
+active_level = 0
+
 [[clock]]
 signal = "clk"
 

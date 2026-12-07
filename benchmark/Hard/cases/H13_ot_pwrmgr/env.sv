@@ -14,6 +14,9 @@ module h import pwrmgr_pkg::*; (input logic clk,rst_n,rst_main_n,wake,reset_req,
  // Model return-to-zero latency: an ack may linger after the request drops.
  ack_origin: assume property (@(posedge clk) disable iff(!rst_n) !req |-> !$rose(ack));
  ack_hold: assume property (@(posedge clk) disable iff(!rst_n) req && ack |=> !req || ack);
+ // Main reset is an asynchronous input to the POK capture flop. Its falling
+ // edge must respect powered-on stability even between slow-clock samples.
+ main_reset_fall: assume property (@(negedge rst_main_n) disable iff(!rst_n) !en.main_pd_n);
  wire [4:0] enable_mask={en.main_pd_n,en.main_pd_n,en.core_clk_en,en.io_clk_en,en.usb_clk_en};
  wire [4:0] response={rst_main_n,ast.main_pok,ast.core_clk_val,ast.io_clk_val,ast.usb_clk_val};
  for(genvar i=0;i<5;i++) begin: services

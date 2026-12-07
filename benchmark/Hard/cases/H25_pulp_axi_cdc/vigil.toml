@@ -28,6 +28,10 @@ SyncStages = 2
 [verify]
 targets = ["read_round_trip"]
 
+[[reset]]
+signal = "rst_n"
+active_level = 0
+
 [[clock]]
 signal = "src_clk"
 progress = true

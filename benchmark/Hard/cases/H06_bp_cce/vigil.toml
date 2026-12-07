@@ -66,6 +66,10 @@ include_dirs = [
 [verify]
 targets = ["invalidation_wave_finishes"]
 
+[[reset]]
+signal = "reset_i"
+active_level = 1
+
 [[clock]]
 signal = "clk_i"
 

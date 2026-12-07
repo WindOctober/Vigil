@@ -1,4 +1,5 @@
 version = 1
+reset_mode = "dynamic"
 suite = "bedrock-rtl"
 
 [design]
@@ -34,6 +35,10 @@ defines = [
 [verify]
 targets = ["br_cdc_stable_data_autoupdate_fpv_monitor.src_ready_liveness_a"]
 
+[[reset]]
+signal = "rst"
+active_level = 1
+
 [[clock]]
 signal = "clk"
 change_phase = 0
@@ -42,9 +47,8 @@ inputs = ["rst"]
 
 [[clock]]
 signal = "src_clk"
-change_phase = 0
 progress = true
-inputs = ["src_rst", "src_data"]
+rate_inputs = ["src_rst", "src_data"]
 
 [clock.interval]
 reference = "clk"
@@ -55,9 +59,8 @@ child_edges = "both_edges"
 
 [[clock]]
 signal = "dst_clk"
-change_phase = 0
 progress = true
-inputs = ["dst_rst"]
+rate_inputs = ["dst_rst"]
 
 [clock.interval]
 reference = "clk"

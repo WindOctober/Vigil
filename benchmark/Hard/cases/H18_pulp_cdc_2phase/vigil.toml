@@ -17,6 +17,14 @@ SyncStages = 2
 [verify]
 targets = ["cc_cdc_2phase.m.source_rearms"]
 
+[[reset]]
+signal = "src_rst_ni"
+active_level = 0
+
+[[reset]]
+signal = "dst_rst_ni"
+active_level = 0
+
 [[clock]]
 signal = "src_clk_i"
 progress = true

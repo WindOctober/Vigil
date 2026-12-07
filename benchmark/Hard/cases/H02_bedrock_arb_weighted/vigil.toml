@@ -43,6 +43,10 @@ Width = 8
 [verify]
 targets = ["service_lane2"]
 
+[[reset]]
+signal = "rst"
+active_level = 1
+
 [[clock]]
 signal = "clk"
 

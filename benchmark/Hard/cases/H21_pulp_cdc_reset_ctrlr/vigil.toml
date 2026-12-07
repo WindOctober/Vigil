@@ -20,6 +20,14 @@ ClearOnAsyncReset = 0
 [verify]
 targets = ["reset_ctrlr_case.clear_then_resume"]
 
+[[reset]]
+signal = "a_rst_ni"
+active_level = 0
+
+[[reset]]
+signal = "b_rst_ni"
+active_level = 0
+
 [[clock]]
 signal = "a_clk_i"
 progress = true

@@ -220,7 +220,7 @@ def validate_clocks(clocks: list, directory: Path) -> None:
 def run_case(manifest: dict, directory: Path) -> dict:
     """Resolve one versioned manifest into a catalog entry."""
     if (type(manifest.get("version")) is not int or manifest["version"] != 1
-            or set(manifest) - {"version", "suite", "unsupported_requirements", "design", "verify", "clock", "initialization"}):
+            or set(manifest) - {"version", "suite", "unsupported_requirements", "design", "verify", "clock", "initialization", "reset_mode", "reset"}):
         raise ValueError(f"{directory.name}: invalid vigil.toml version or fields")
     if not isinstance(manifest.get("suite", ""), str) or not valid_initialization(manifest.get("initialization", {"kind": "source"})):
         raise ValueError(f"{directory.name}: invalid suite or initialization")
@@ -251,6 +251,23 @@ def run_case(manifest: dict, directory: Path) -> dict:
     if design.get("input_domain", "two_state") not in ("two_state", "four_state"):
         raise ValueError(f"{directory.name}: invalid input_domain")
     validate_clocks(clocks, directory)
+    reset_mode = manifest.get("reset_mode", "locked")
+    resets = manifest.get("reset", [])
+    if reset_mode not in ("locked", "dynamic") or not isinstance(resets, list):
+        raise ValueError(f"{directory.name}: invalid reset contract")
+    levels = {}
+    for r in resets:
+        if (not isinstance(r, dict) or set(r) != {"signal", "active_level"}
+                or not isinstance(r["signal"], str) or type(r["active_level"]) is not int
+                or r["active_level"] not in (0, 1) or r["signal"] in levels):
+            raise ValueError(f"{directory.name}: invalid or duplicate reset")
+        levels[r["signal"]] = r["active_level"]
+    init = manifest.get("initialization", {})
+    if init.get("kind") == "reset" and levels.setdefault(init["signal"], init["active_level"]) != init["active_level"]:
+        raise ValueError(f"{directory.name}: conflicting startup reset polarity")
+    reserved = {name for c in clocks for name in [c["signal"], *c.get("rate_inputs", [])]}
+    if any(not name.strip() or name in reserved for name in levels):
+        raise ValueError(f"{directory.name}: reset must name a non-clock, non-rate input")
     targets = manifest["verify"]["targets"]
     if targets != "all" and (
         not isinstance(targets, list) or not targets
@@ -281,6 +298,8 @@ def run_case(manifest: dict, directory: Path) -> dict:
         "suite": manifest.get("suite", ""), "top": design["top"],
         "targets": targets,
         "clocks": clocks,
+        "reset_mode": reset_mode,
+        "resets": [{"signal": n, "active_level": v} for n, v in levels.items()],
         "undriven_nets": design.get("undriven_nets", "ieee"),
         "input_domain": design.get("input_domain", "two_state"),
         "initialization": manifest.get("initialization", {"kind": "source"}),

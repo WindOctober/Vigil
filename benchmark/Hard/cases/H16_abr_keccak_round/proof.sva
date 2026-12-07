@@ -1,8 +1,0 @@
-(* vig_scope="abr_keccak_round.m", vig_target="assert_keccak_round_phase1_eventually_left" *) module graph;
-(* vig_node, vig_initial *) property Other; !phase1_state; endproperty
-(* vig_node *) property Wait; phase1_state; endproperty
-(* vig_edge, vig_from="Other", vig_to="Other" *) property Other_Other; 1'b1; endproperty
-(* vig_edge, vig_from="Other", vig_to="Wait" *) property Other_Wait; 1'b1; endproperty
-(* vig_edge, vig_from="Wait", vig_to="Other" *) property Wait_Other; 1'b1; endproperty
-(* vig_edge, vig_from="Wait", vig_to="Wait" *) property Wait_Wait; 1'b1; endproperty
-endmodule

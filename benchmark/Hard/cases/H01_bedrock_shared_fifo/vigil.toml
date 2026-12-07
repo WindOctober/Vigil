@@ -81,6 +81,10 @@ NumWritePorts = 2
 [verify]
 targets = ["no_deadlock_pop_a"]
 
+[[reset]]
+signal = "rst"
+active_level = 1
+
 [[clock]]
 signal = "clk"
 

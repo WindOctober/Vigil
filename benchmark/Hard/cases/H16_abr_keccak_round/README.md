@@ -4,8 +4,6 @@ The property declaration and assertion are copied from `fv_abr_keccak_round_top.
 
 **Non-vacuity.** Hold `run_i=masked_i=1`, `clear_i=9`, `zeroize=rand_early_i=rand_valid_i=0` through POR and three further clock cycles. At their end the RTL is in Phase1 with cancellation false. Releasing entropy afterwards is a fair continuation.
 
-**Result.** Liveness **proved**. Replay with `vigil --case vigil.toml --check-reduction reduction.json --check-proof proof.sva`. The independent reduction and two-node RTL graph give `property_proved: true`, `property_refuted: false`.
-
 Validated with the release Vigil binary: `--describe-logic` returned 3 target-domain APs, 0 cross-clock temporal domain(s), 0 cross-clock step premise(s). The universal graph gave **Proven for abstraction coverage**: initial domain SAT, initial and successor uncovered queries both UNSAT. The separate trigger prefix also had a SAT terminal domain.
 
 **Replay** (from this directory, with Vigil and its solver environment on PATH; use an empty temporary `$D`). `checks/trigger-init.toml.fragment` is only a diagnostic startup replacement, not the benchmark manifest. The same unmodified design and monitor are used.

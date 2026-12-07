@@ -19,6 +19,10 @@ files = [
 [verify]
 targets = ["issued_occurrence_resolves"]
 
+[[reset]]
+signal = "rst_n"
+active_level = 0
+
 [[clock]]
 signal = "clk"
 

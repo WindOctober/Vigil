@@ -32,6 +32,10 @@ defines = [
 [verify]
 targets = ["ProcessToRun_A"]
 
+[[reset]]
+signal = "rst_ni"
+active_level = 0
+
 [[clock]]
 signal = "clk_i"
 

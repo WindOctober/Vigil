@@ -1,4 +1,5 @@
 version = 1
+reset_mode = "dynamic"
 suite = "bedrock-rtl"
 
 [design]
@@ -66,6 +67,10 @@ EnableAssertPushValidStability = 0
 [verify]
 targets = ["br_cdc_fifo_flops_fpv_monitor.fv_checker.gen_not_stable.no_deadlock_pop_a"]
 
+[[reset]]
+signal = "rst"
+active_level = 1
+
 [[clock]]
 signal = "clk"
 change_phase = 0
@@ -74,9 +79,8 @@ inputs = ["rst"]
 
 [[clock]]
 signal = "push_clk"
-change_phase = 0
 progress = true
-inputs = ["push_rst", "push_valid", "push_data"]
+rate_inputs = ["push_rst", "push_valid", "push_data"]
 
 [clock.interval]
 reference = "clk"
@@ -87,9 +91,8 @@ child_edges = "both_edges"
 
 [[clock]]
 signal = "pop_clk"
-change_phase = 0
 progress = true
-inputs = ["pop_rst", "pop_ready"]
+rate_inputs = ["pop_rst", "pop_ready"]
 
 [clock.interval]
 reference = "clk"

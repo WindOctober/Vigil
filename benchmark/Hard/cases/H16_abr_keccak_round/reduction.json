@@ -1,1 +1,0 @@
-{"histories":[{"name":"pending","initial":false,"update":"(((pending & !cancel0_since) | (!cancel0_now & ap0)) & !ap1)"}],"target":"G F (!pending | cancel0_since | ap1)","assumptions":"G F ap2"}

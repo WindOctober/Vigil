@@ -23,6 +23,14 @@ Width = 8
 [verify]
 targets = ["cc_cdc_fifo_gray.m.source_space_returns"]
 
+[[reset]]
+signal = "src_rst_ni"
+active_level = 0
+
+[[reset]]
+signal = "dst_rst_ni"
+active_level = 0
+
 [[clock]]
 signal = "src_clk_i"
 progress = true
