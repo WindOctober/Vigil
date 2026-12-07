@@ -1,5 +1,9 @@
 //! Infinite-word satisfiability using Spot's exact language-emptiness filter.
-use super::ltl::Ltl;
+use super::{
+    ltl::{Binary, Ltl},
+    nuxmv::NuXmv,
+    reduction::{History, history_extension},
+};
 use crate::solver::Status;
 use std::io::{Read, Seek, Write};
 use std::path::PathBuf;
@@ -38,10 +42,11 @@ impl Spot {
         input.rewind().map_err(|e| e.to_string())?;
         let mut output = tempfile::tempfile().map_err(|e| e.to_string())?;
         let mut errors = tempfile::tempfile().map_err(|e| e.to_string())?;
-        // Exactly one formula. The filter counts satisfiable formulas; it does
-        // not merely simplify syntax or use a bounded search. No LTLf conversion.
+        // Count languages not contained in empty. Do not use --satisfiable:
+        // on Spot 2.16.3 it reports !{1[*];p} satisfiable even though the
+        // PSL language is empty (a weak closure can wait for p forever).
         let mut child = Command::new(&self.executable)
-            .args(["--satisfiable", "--count", "-F", "-"])
+            .args(["--imply=0", "--invert-match", "--count", "-F", "-"])
             .stdin(Stdio::from(input))
             .stdout(Stdio::from(output.try_clone().map_err(|e| e.to_string())?))
             .stderr(Stdio::from(errors.try_clone().map_err(|e| e.to_string())?))
@@ -83,5 +88,56 @@ impl Spot {
             (Some(1), "0") => Ok(Status::Unsat),
             _ => Err(format!("Spot failed ({exit}): {count}\n{diagnostic}")),
         }
+    }
+}
+
+/// Results describe the counterexample language: Unsat means valid.
+pub trait TemporalChecker {
+    fn check_sat(&self, formula: &Ltl) -> Result<Status, String>;
+    fn check_implication(
+        &self,
+        histories: &[History],
+        premise: &Ltl,
+        goal: &Ltl,
+    ) -> Result<Status, String> {
+        let diff = Ltl::binary(Binary::And, premise.clone(), goal.clone().negated());
+        self.check_sat(&Ltl::binary(
+            Binary::And,
+            history_extension(histories, &diff)?,
+            diff,
+        ))
+    }
+}
+
+impl TemporalChecker for Spot {
+    fn check_sat(&self, formula: &Ltl) -> Result<Status, String> {
+        self.check(formula)
+    }
+}
+
+pub enum TemporalBackend {
+    Spot(Spot),
+    NuXmv(NuXmv),
+}
+
+impl TemporalBackend {
+    fn checker(&self) -> &dyn TemporalChecker {
+        match self {
+            Self::Spot(s) => s,
+            Self::NuXmv(n) => n,
+        }
+    }
+}
+impl TemporalChecker for TemporalBackend {
+    fn check_sat(&self, formula: &Ltl) -> Result<Status, String> {
+        self.checker().check_sat(formula)
+    }
+    fn check_implication(
+        &self,
+        histories: &[History],
+        premise: &Ltl,
+        goal: &Ltl,
+    ) -> Result<Status, String> {
+        self.checker().check_implication(histories, premise, goal)
     }
 }

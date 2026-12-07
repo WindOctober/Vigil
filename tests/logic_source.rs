@@ -166,6 +166,7 @@ impl Lasso<'_> {
 
     fn formula(&self, f: &Ltl, atoms: &std::collections::BTreeMap<String, ExprId>) -> Vec<bool> {
         match f {
+            Ltl::Sequence(_) => panic!("PSL sequences are checked separately with Spot"),
             Ltl::Constant(x) => vec![*x; self.states.len()],
             Ltl::Atom(name) => self
                 .states
@@ -276,7 +277,6 @@ fn unsupported_envelopes_and_sequence_endpoints_are_not_erased() {
         "disable iff (q) not (s_eventually p)",
         "s_eventually strong(p ##[0:$] q)",
         "s_eventually strong(p[->2])",
-        "(p ##1 q) |-> s_eventually p",
         "always s_eventually strong(p ##[0:3] q[*2:4])",
     ] {
         let design = load(&[body]);
@@ -285,4 +285,154 @@ fn unsupported_envelopes_and_sequence_endpoints_are_not_erased() {
             "{body}"
         );
     }
+}
+
+#[test]
+fn spot_export_preserves_strength_match_endpoints_and_abort_time() {
+    use vigil::logic::spot::Spot;
+    use vigil::solver::Status;
+    let spot = Spot {
+        executable: std::env::var_os("VIGIL_SPOT_BIN").unwrap().into(),
+        timeout: std::time::Duration::from_secs(10),
+    };
+    for (body, reference) in [
+        ("strong(##[0:$] p)", "G F ap0"),
+        ("weak(##[0:$] p)", "True"),
+        ("weak(p[*1:$] ##1 q)", "G (ap0 & X ((ap0 U ap1) | G ap0))"),
+        ("strong(p ##0 q)", "G (ap0 & ap1)"),
+        (
+            "p ##[1:2] q |=> p",
+            "G ((ap0 -> X (ap1 -> X ap0)) & (ap0 -> X X (ap1 -> X ap0)))",
+        ),
+        (
+            "disable iff(q) strong(p ##1 p)",
+            "G (cancel0_now | (ap0 & X (cancel0_since | ap0)))",
+        ),
+        (
+            "disable iff(q) p[*2] |=> q",
+            "G (cancel0_now | (ap0 -> X (cancel0_since | (ap0 -> X (cancel0_since | ap1)))))",
+        ),
+    ] {
+        let design = load(&[body]);
+        let s = SourceContract::read(&design, design.properties()[0].id).unwrap();
+        let diff = s
+            .contract
+            .target
+            .clone()
+            .equivalent(reference.parse().unwrap())
+            .negated();
+        assert_eq!(
+            spot.check(&diff).unwrap(),
+            Status::Unsat,
+            "{body}: {}",
+            s.contract.target
+        );
+    }
+}
+
+#[test]
+fn property_local_variables_lower_only_in_sound_universal_capture_once_positions() {
+    let load_sv = |body: &str| {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("dut.sv");
+        std::fs::write(&file, body).unwrap();
+        frontend::lower(&request(&file)).unwrap().design
+    };
+
+    // Valid capture-once property-local variable in target assertion.
+    let valid = load_sv(
+        r#"module dut(input bit clk, req, input logic [3:0] addr, out_addr);
+        property p;
+            logic [3:0] saved;
+            req ##0 (1'b1, saved = addr) |-> s_eventually (out_addr == saved);
+        endproperty
+        Goal: assert property (@(posedge clk) p);
+        endmodule"#,
+    );
+    let source = SourceContract::read(&valid, valid.properties()[0].id).unwrap();
+    assert_eq!(source.rigid_locals.len(), 1);
+    assert_eq!(source.local_guards.len(), 1);
+
+    // Every unsound local-variable pattern must be rejected.
+    let rejected = [
+        // Local variable inside assume property.
+        r#"module dut(input bit clk, req, input logic [3:0] addr, out_addr);
+        property p;
+            logic [3:0] saved;
+            req ##0 (1'b1, saved = addr) |-> s_eventually (out_addr == saved);
+        endproperty
+        Premise: assume property (@(posedge clk) p);
+        Goal: assert property (@(posedge clk) s_eventually req);
+        endmodule"#,
+        // Reassignment of the same local variable.
+        r#"module dut(input bit clk, req, input logic [3:0] addr, out_addr);
+        property p;
+            logic [3:0] saved;
+            (req, saved = addr) ##1 (1'b1, saved = out_addr) |-> (out_addr == saved);
+        endproperty
+        Goal: assert property (@(posedge clk) p);
+        endmodule"#,
+        // Assignment inside consequent (existential polarity).
+        r#"module dut(input bit clk, req, input logic [3:0] addr, out_addr);
+        property p;
+            logic [3:0] saved;
+            req |-> strong((1'b1, saved = addr) ##1 (out_addr == saved));
+        endproperty
+        Goal: assert property (@(posedge clk) p);
+        endmodule"#,
+        // Assignment under repetition.
+        r#"module dut(input bit clk, req, input logic [3:0] addr, out_addr);
+        property p;
+            logic [3:0] saved;
+            (req, saved = addr)[*1:2] |-> (out_addr == saved);
+        endproperty
+        Goal: assert property (@(posedge clk) p);
+        endmodule"#,
+        // Local scope under existential temporal operator.
+        r#"module dut(input bit clk, req, input logic [3:0] addr, out_addr);
+        property p;
+            logic [3:0] saved;
+            req ##0 (1'b1, saved = addr) |-> (out_addr == saved);
+        endproperty
+        Goal: assert property (@(posedge clk) s_eventually p);
+        endmodule"#,
+        // Local variable with declaration initializer.
+        r#"module dut(input bit clk, req, input logic [3:0] addr, out_addr);
+        property p;
+            logic [3:0] saved = addr;
+            req |-> s_eventually (out_addr == saved);
+        endproperty
+        Goal: assert property (@(posedge clk) p);
+        endmodule"#,
+    ];
+    for (idx, sv) in rejected.iter().enumerate() {
+        let design = load_sv(sv);
+        let target = design
+            .properties()
+            .iter()
+            .find(|p| p.name == "Goal")
+            .unwrap()
+            .id;
+        assert!(
+            SourceContract::read(&design, target).is_err(),
+            "rejected case {idx} unexpectedly succeeded"
+        );
+    }
+}
+
+#[test]
+fn generated_properties_share_sample_tests_and_upgraded_disable_monitors() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("dut.sv");
+    std::fs::write(&path,"module dut(input bit clk,rst,a,b); Goal: assert property (@(posedge clk) disable iff(rst) (!a || b)); for(genvar i=0;i<32;i++) begin: gen_env Env: assume property (@(posedge clk) disable iff(rst) s_eventually (!a || b)); end endmodule").unwrap();
+    let design = frontend::lower(&request(&path)).unwrap().design;
+    let goal = design
+        .properties()
+        .iter()
+        .find(|p| p.name == "Goal")
+        .unwrap();
+    let source = SourceContract::read(&design, goal.id).unwrap();
+    assert_eq!(source.atoms.len(), 1);
+    assert_eq!(source.cancellations.len(), 1);
+    assert!(source.cancellations[0].interrupted.is_some());
 }

@@ -54,6 +54,30 @@ fn spot() -> Spot {
     }
 }
 
+#[test]
+fn goto_gap_is_sv_negation_not_complement_of_a_failed_test() {
+    let (_, source) = load("P: assert property (@(posedge clk) strong(p[->1] ##1 q));");
+    let mut f = Formula::default();
+    let t = f.boolean(true);
+    for (input, pos, gap) in [
+        (f.logic_known(1, 0, false), false, true),
+        (f.logic_known(1, 1, false), true, false),
+        (f.logic_x(1, false), false, false),
+        (f.logic_z(1, false), false, false),
+    ] {
+        let values = source
+            .atoms
+            .values()
+            .map(|id| (*id, input.clone()))
+            .collect();
+        let word = source
+            .observe(&mut f, t.clone(), &values, &BTreeMap::new())
+            .unwrap();
+        assert_eq!(word.atoms["ap0"], f.boolean(pos));
+        assert_eq!(word.atoms["ap1"], f.boolean(gap));
+    }
+}
+
 fn solver() -> Portfolio {
     Portfolio::new(Config::new(env!("CARGO_BIN_EXE_vigil"))).unwrap()
 }
@@ -102,6 +126,7 @@ fn eval(f: &Ltl, states: &[u8]) -> Vec<bool> {
         }
     };
     match f {
+        Ltl::Sequence(_) => panic!("PSL sequences are checked separately with Spot"),
         Ltl::Constant(v) => vec![*v; n],
         Ltl::Atom(name) => {
             let bit = match name.as_str() {
@@ -327,7 +352,10 @@ fn cancellable_response_and_premises_have_checked_history_reductions() {
     let values = source
         .atoms
         .values()
-        .map(|id| (*id, f.bool_input(format!("expr_{}", id.0))))
+        .map(|id| {
+            let bit = f.bool_input(format!("expr_{}", id.0));
+            (*id, f.logic_from_bool(bit))
+        })
         .collect();
     let events = source
         .cancellations
@@ -406,7 +434,7 @@ fn host_observations_accumulate_pulses_and_clear_only_after_sampling() {
     let values = source
         .atoms
         .values()
-        .map(|id| (*id, f.boolean(false)))
+        .map(|id| (*id, f.logic_known(1, 0, false)))
         .collect();
     let observation = source
         .observe(&mut f, sample.clone(), &values, &events)
@@ -484,7 +512,7 @@ fn cancellation_histories_share_only_the_same_step_event_in_one_sampling_domain(
     let values = source
         .atoms
         .values()
-        .map(|id| (*id, f.boolean(false)))
+        .map(|id| (*id, f.logic_known(1, 0, false)))
         .collect();
     let solver = solver();
     // Both conditions have the same instantaneous value. A different pulse

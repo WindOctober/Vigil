@@ -21,11 +21,28 @@ pub struct Cancellation {
 /// a pulse that has ended before the current sample. `disabled` is the unsampled
 /// value at assertion evaluation, not a preponed or prospective sampled value.
 /// Both terms denote definite truth: X/Z alone do not activate cancellation.
-/// TODO: Support internally driven disable conditions once the execution
-/// adapter can account for their transitions between samples.
 pub struct CancellationEvent {
     pub disabled: BoolTerm,
     pub occurred: BoolTerm,
+}
+
+impl CancellationEvent {
+    /// An older attempt also sees a pulse that ended at NBA commit. A new
+    /// attempt reads only the final unsampled level in Observed.
+    pub(crate) fn at_step(
+        sys: &mut crate::symbolic::transition::TransitionSystem,
+        condition: ExprId,
+    ) -> Self {
+        let before_commit = sys.formula.is_true(sys.expressions[&condition].clone());
+        let disabled = sys
+            .formula
+            .is_true(sys.post_expressions[&condition].clone());
+        let mut occurred = sys.formula.or(before_commit, disabled.clone());
+        if let Some(pulse) = sys.commit_pulses.get(&condition) {
+            occurred = sys.formula.or(occurred, pulse.clone());
+        }
+        Self { occurred, disabled }
+    }
 }
 
 pub struct Observations {
@@ -69,9 +86,8 @@ pub(super) fn observe(
         let (cell, interrupted) = by_event
             .entry(occurred.clone())
             .or_insert_with(|| {
-                let i = cells.len();
-                let before = symbols.bool_input(format!("cancel_{i}_pre"));
-                let after = symbols.bool_input(format!("cancel_{i}_post"));
+                let before = symbols.bool_input(format!("vigil_{name}_pre"));
+                let after = symbols.bool_input(format!("vigil_{name}_post"));
                 let interrupted = f.or(before.clone(), occurred);
                 let clear = f.boolean(false);
                 let update = f.ite(sample.clone(), clear.clone(), interrupted.clone());
@@ -129,6 +145,14 @@ fn active(body: &Ltl, cancel: &Ltl) -> Result<Ltl, String> {
         return Ok(body.clone());
     }
     Ok(match body {
+        Ltl::Sequence(s) => {
+            let mut s = s.clone();
+            s.interrupt = Some(cancel.clone());
+            if let super::sequence::Binding::Suffix(tail) = &mut s.binding {
+                *tail = active(tail, cancel)?;
+            }
+            Ltl::Sequence(s)
+        }
         Ltl::Unary(U::Next, x) => next(or(cancel.clone(), active(x, cancel)?)),
         Ltl::Unary(U::Eventually, x) => {
             let x = active(x, cancel)?;

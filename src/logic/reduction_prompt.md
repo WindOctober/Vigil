@@ -1,42 +1,19 @@
-Propose a logical reduction, not an RTL proof. Write a JSON certificate to
-candidate.txt and use the host checker to refine it. The original target,
-temporal premises, AP bindings and sampling clock are fixed by the host.
-Do not add environment assumptions or change RTL/configuration files.
+Propose a logical reduction in `candidate.txt` (JSON) and refine it via the host checker. The target, temporal premises, and propositional alphabet are fixed; do not add assumptions or edit RTL/config files.
 
-If the context lists cancellations, their APs are fixed host observations.
-`disabled_ap` suppresses a new attempt at this sample; `interrupted_ap` cancels
-older attempts and includes pulses between samples. A prior pulse must not
-cancel a new request. Preserve the supplied formulas; do not assume reset never
-occurs. Past histories still update as declared, without an implicit reset.
+Required fields: `target`, `assumptions`; `histories` defaults to `[]`.
+Each history has `name`, Boolean `initial`, and Boolean formula `update`.
+Updates read current APs and pre-update histories, update simultaneously at each sample, and hold between samples.
 
-Required fields: `histories`, `target`, `assumptions`.
-Each history has exactly `name`, Boolean `initial`, and a Boolean formula `update`.
-Updates read current APs and the history values before the update, never future values.
-All histories update simultaneously at each sample and hold between samples.
-Use an empty list if the reduction needs no memory.
+Target and assumptions must each be a Boolean combination of `G F predicate` and `F G predicate`, where predicates are Boolean over APs and histories. `True` and `False` are allowed. Each reduced formula must be equivalent to its original on infinite words with the declared histories. Negation complements definite satisfaction; it is not SystemVerilog `!` on X/Z.
 
-Target and assumptions must each be a Boolean combination of `G F predicate`
-and `F G predicate`, where predicates are Boolean over AP and histories.
-`True` and `False` are allowed. Both reductions must be EQUIVALENT to their
-fixed original formulas; strengthening premises is forbidden. Negation denotes
-Boolean complement of definite satisfaction, not SystemVerilog `!` on X/Z.
+For independent safety premises `G C_i`, use one history `env_ok`, initially true, with update `env_ok & (C_0 & ... & C_n)` and assumptions `F G env_ok`. Balance wide conjunctions. Keep separate histories when their individual values matter. Do not merge recurring events: `GF a & GF b` does not require simultaneous events.
 
-Use fully parenthesized formulas. Operators: `!`, `&`, `|`, `->`, `<->`,
-`X`, `F`, `G`, `U`, `R`.
-The checker constrains every history's initial value and simultaneous update,
-then uses Spot to check equivalence as pure-future LTL. Supply only the final
-reduced formulas; do not supply intermediate equivalence steps.
+Use fully parenthesized formulas. Operators: `!`, `&`, `|`, `->`, `<->`, `X`, `F`, `G`, `U`, `R`. Submit only the final reduction.
 
 Example for `G (p -> F q)` with premises `True`:
-
 ```json
-{
-  "histories": [{"name":"pending", "initial":false,
-    "update":"(p | pending) & !q"}],
-  "target":"G F (!pending | q)",
-  "assumptions":"True"
-}
+{"histories":[{"name":"pending","initial":false,"update":"(p | pending) & !q"}],
+ "target":"G F (!pending | q)","assumptions":"True"}
 ```
 
-SAT means a logical mismatch exists, not a concrete RTL counterexample. An accepted certificate means only that the reduction is valid;
-the extended design still needs abstraction coverage and progress proofs.
+SAT indicates a logical mismatch, not an RTL counterexample. Acceptance verifies only the reduction.

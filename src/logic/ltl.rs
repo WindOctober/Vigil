@@ -30,6 +30,8 @@ pub enum Ltl {
     Atom(String),
     Unary(Unary, Box<Self>),
     Binary(Binary, Box<Self>, Box<Self>),
+    /// Host-exported sequence; never accepted by the proposal parser.
+    Sequence(Box<super::sequence::Sequence>),
 }
 
 impl Ltl {
@@ -63,6 +65,7 @@ impl Ltl {
             Self::Atom(name) => BTreeSet::from([name.clone()]),
             Self::Unary(_, x) => x.atoms(),
             Self::Binary(_, a, b) => a.atoms().union(&b.atoms()).cloned().collect(),
+            Self::Sequence(s) => s.operands().flat_map(Self::atoms).collect(),
         }
     }
 
@@ -73,6 +76,7 @@ impl Ltl {
             Self::Constant(_) => self.clone(),
             Self::Unary(op, x) => Self::unary(*op, x.substitute(values)),
             Self::Binary(op, a, b) => Self::binary(*op, a.substitute(values), b.substitute(values)),
+            Self::Sequence(s) => Self::Sequence(Box::new(s.map(|x| x.substitute(values)))),
         }
     }
 
@@ -92,6 +96,7 @@ impl Ltl {
             | Self::Binary(Binary::Since, _, _) => false,
             Self::Unary(_, x) => x.is_future(),
             Self::Binary(_, a, b) => a.is_future() && b.is_future(),
+            Self::Sequence(s) => s.operands().all(Self::is_future),
         }
     }
 }
@@ -101,6 +106,7 @@ impl fmt::Display for Ltl {
         match self {
             Self::Constant(x) => f.write_str(if *x { "True" } else { "False" }),
             Self::Atom(x) => f.write_str(x),
+            Self::Sequence(s) => s.fmt(f),
             Self::Unary(op, x) => {
                 let op = match op {
                     Unary::Not => "!",

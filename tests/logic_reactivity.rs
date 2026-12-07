@@ -54,3 +54,61 @@ fn cnf_and_clause_negations_preserve_joint_run_semantics() {
         assert!(reactivity::plan(&text.parse().unwrap()).is_err(), "{text}");
     }
 }
+
+#[test]
+fn shared_streett_and_genuinely_distinct_pairs_remain_bounded() {
+    let pairs = |n, common| {
+        (0..n)
+            .map(|i| format!("(F G r{} | G F w{i})", if common { 0 } else { i }))
+            .collect::<Vec<_>>()
+            .join(" & ")
+            .parse::<Ltl>()
+            .unwrap()
+    };
+    let goal: Ltl = "G F t".parse().unwrap();
+    let common = pairs(32, true);
+    let clauses = reactivity::plan(&common.clone().implies(goal.clone())).unwrap();
+    assert_eq!(clauses.len(), 2);
+    let obligations = reactivity::plan_joint(&common, &goal).unwrap();
+    assert_eq!(obligations.len(), 1);
+    let o = &obligations[0];
+    assert_eq!(o.streett.len(), 1);
+    assert_eq!(o.streett[0].branches.len(), 2);
+    assert_eq!(o.streett[0].branches[1].gf.len(), 32);
+    assert_eq!(o.atoms().len(), 34);
+    assert!(o.describe().get("formula").is_none());
+    let distinct = pairs(20, false);
+    assert!(
+        reactivity::plan(&distinct.clone().implies(goal.clone()))
+            .unwrap_err()
+            .contains("4096")
+    );
+    assert_eq!(
+        reactivity::plan_joint(&distinct, &goal).unwrap()[0]
+            .streett
+            .len(),
+        20
+    );
+}
+
+#[test]
+fn boolean_simplifications_preserve_the_language_and_constant_clause() {
+    for (source, want) in [
+        ("F G p | G F !p", "True"),
+        ("(F G p | G F q) & F G p", "F G p"),
+        ("F G p | (F G p & G F q)", "F G p"),
+        ("(G F p | G F p) & False", "False"),
+        ("False | (G F q & True)", "G F q"),
+    ] {
+        let source: Ltl = source.parse().unwrap();
+        let clauses = reactivity::plan(&source).unwrap();
+        assert_eq!(clauses.len(), 1);
+        assert_eq!(clauses[0].formula, want.parse().unwrap());
+        assert!(equivalent(&source, &clauses[0].formula));
+    }
+    for (a, t) in [("False", "G F p"), ("True", "True")] {
+        assert!(
+            reactivity::plan_joint(&a.parse().unwrap(), &t.parse().unwrap()).unwrap()[0].vacuous
+        );
+    }
+}

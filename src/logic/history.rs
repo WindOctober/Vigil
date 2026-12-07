@@ -1,6 +1,6 @@
 //! Deterministic monitor state shared by logical reductions and RTL consumers.
 use super::ltl::Ltl;
-use super::reduction::{CheckedReduction, evaluate};
+use super::reduction::{CheckedDomain, evaluate};
 use crate::symbolic::auxiliary::Auxiliary;
 use crate::symbolic::formula::{BoolTerm, Formula, Term};
 use std::collections::{BTreeMap, HashMap};
@@ -13,7 +13,7 @@ pub struct Extension {
     pub updates: HashMap<Term, Term>,
 }
 
-impl CheckedReduction {
+impl CheckedDomain {
     /// Build a unique lift of a sample word. `sample` is supplied by the trusted
     /// clock adapter; AP values are evaluated BEFORE the sampling event's RTL
     /// updates. Histories hold on every non-sampling step. Their initial values
@@ -28,12 +28,17 @@ impl CheckedReduction {
         sample: BoolTerm,
         slots: &BTreeMap<String, (BoolTerm, BoolTerm)>,
     ) -> Result<Extension, String> {
+        let live: Vec<_> = self
+            .histories
+            .iter()
+            .chain(self.folded.iter().filter(|h| slots.contains_key(&h.name)))
+            .collect();
         if atoms
             .keys()
             .cloned()
             .collect::<std::collections::BTreeSet<_>>()
             != *self.atoms()
-            || slots.len() != self.histories.len()
+            || slots.len() != live.len()
         {
             return Err(
                 "history extension requires the complete checked AP and history binding".into(),
@@ -41,18 +46,16 @@ impl CheckedReduction {
         }
         let mut current = BTreeMap::new();
         let mut next = BTreeMap::new();
-        let mut values = atoms.clone();
-        for h in &self.histories {
+        for h in &live {
             let (before, after) = slots
                 .get(&h.name)
                 .ok_or_else(|| format!("unbound history {}", h.name))?;
             current.insert(h.name.clone(), before.clone());
             next.insert(h.name.clone(), after.clone());
-            values.insert(h.name.clone(), before.clone());
         }
         let mut auxiliary = Auxiliary::new(f);
-        for h in &self.histories {
-            let value = evaluate(&h.update, f, &values)?;
+        for h in live {
+            let value = evaluate(&h.update, f, &|n| current.get(n).or_else(|| atoms.get(n)))?;
             let value = f.ite(sample.clone(), value, current[&h.name].clone());
             let initial = f.boolean(h.initial);
             auxiliary.define(
@@ -80,8 +83,8 @@ impl CheckedReduction {
         atoms: &BTreeMap<String, BoolTerm>,
         extension: &Extension,
     ) -> Result<BoolTerm, String> {
-        let mut values = atoms.clone();
-        values.extend(extension.current.clone());
-        evaluate(predicate, f, &values)
+        evaluate(predicate, f, &|n| {
+            extension.current.get(n).or_else(|| atoms.get(n))
+        })
     }
 }
