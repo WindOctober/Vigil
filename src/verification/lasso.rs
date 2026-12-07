@@ -111,6 +111,10 @@ pub(super) fn check(
     // Different rounds need not choose the same branch. If pure GF branches
     // occur only finitely often, every later round must use the same FG-bearing
     // branch, so at most one branch may carry an FG obligation.
+    // TODO: Expand witness syntax so the agent can pin at most one FG-bearing
+    // branch per multi-FG Streett constraint on `vig_recurrent` routes (while
+    // keeping any pure-GF branches), broadening refutation options without
+    // checker-side branch enumeration or splitting proof-side obligations.
     if route.recurrent.is_some()
         && product
             .streett
