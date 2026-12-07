@@ -1,7 +1,7 @@
 //! Assertion-expression structure modeled after Slang's `AssertionExpr.h`.
 //! Operator variants preserve syntax distinctions, not an execution semantics.
 
-use super::{ExprId, SourceSpan, TemporalId, TimingId};
+use super::{ExprId, SourceSpan, TemporalId, TimingId, VariableId};
 use std::fmt;
 
 /// The semantic category established by the frontend, not inferred from spelling.
@@ -177,6 +177,11 @@ pub enum TemporalExprKind {
     DisableIff {
         condition: ExprId,
         expression: TemporalId,
+    },
+    /// Lexical declaration scope of property-local variables from an assertion instance.
+    LocalScope {
+        locals: Vec<VariableId>,
+        body: TemporalId,
     },
 }
 

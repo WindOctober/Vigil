@@ -7,7 +7,8 @@ pub struct AssignmentExpr {
     pub target: LValue,
     pub value: ExprId,
     pub kind: AssignmentKind,
-    pub op: Option<CompoundAssignmentOp>,
+    /// Bind `LValueReference` in the resolved RHS to this target's old value.
+    pub compound: bool,
     /// Procedural intra-assignment timing, not the delay of a continuous driver.
     pub timing: Option<TimingId>,
 }
@@ -17,23 +18,6 @@ pub enum AssignmentKind {
     /// The ordinary `=` form; execution still depends on its enclosing context.
     Blocking,
     Nonblocking,
-}
-
-/// Compound assignments retain one lvalue evaluation; they are not duplicated reads.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum CompoundAssignmentOp {
-    Add,
-    Subtract,
-    Multiply,
-    Divide,
-    Modulo,
-    BitAnd,
-    BitOr,
-    BitXor,
-    LogicalShiftLeft,
-    LogicalShiftRight,
-    ArithmeticShiftLeft,
-    ArithmeticShiftRight,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

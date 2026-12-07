@@ -5,7 +5,7 @@ project(vigil_slang_config LANGUAGES CXX)
 if(NOT CMAKE_BUILD_TYPE STREQUAL "Release")
     message(FATAL_ERROR "Vigil requires the Release Slang ABI")
 endif()
-find_package(slang 12.0.0 EXACT CONFIG REQUIRED
+find_package(slang 12.1...<12.2 CONFIG REQUIRED
     PATHS "${VIGIL_SLANG_ROOT}/lib/cmake/slang" NO_DEFAULT_PATH)
 get_target_property(configs slang::slang IMPORTED_CONFIGURATIONS)
 if(NOT "RELEASE" IN_LIST configs)

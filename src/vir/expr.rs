@@ -103,7 +103,7 @@ pub struct StreamingConcat<T> {
 pub enum LValue {
     Signal(SignalId),
     Variable(VariableId),
-    PackedMember {
+    Member {
         value: Box<LValue>,
         field: u32,
     },
@@ -125,7 +125,7 @@ impl LValue {
         match self {
             Self::Signal(signal) => output.push(*signal),
             Self::Variable(_) => {}
-            Self::PackedMember { value, .. }
+            Self::Member { value, .. }
             | Self::ElementSelect { value, .. }
             | Self::RangeSelect { value, .. } => {
                 value.collect_signals(output);
@@ -144,10 +144,25 @@ impl LValue {
     }
 }
 
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum InsideItem {
     Value(ExprId),
-    Range { lower: ExprId, upper: ExprId },
+    /// Inclusive bounds; a missing endpoint denotes `$`.
+    Range {
+        lower: Option<ExprId>,
+        upper: Option<ExprId>,
+    },
+}
+
+impl InsideItem {
+    pub(crate) fn operands(self) -> impl DoubleEndedIterator<Item = ExprId> {
+        match self {
+            Self::Value(id) => [Some(id), None],
+            Self::Range { lower, upper } => [lower, upper],
+        }
+        .into_iter()
+        .flatten()
+    }
 }
 
 /// Common single-argument integral system functions, not arbitrary subroutine calls.
@@ -167,6 +182,8 @@ pub enum DiagnosticBuiltin {
     Warning,
     Info,
     Fatal,
+    Display,
+    Strobe,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -184,12 +201,15 @@ pub enum ConversionKind {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum ExprKind {
     Assignment(AssignmentExpr),
+    /// Read the place already selected by the enclosing compound assignment.
+    LValueReference,
     /// Read-modify-write with a single evaluation of the lvalue selectors.
     Update {
         target: LValue,
         decrement: bool,
         postfix: bool,
     },
+    Urandom,
     Constant(BitVector),
     /// Fixed unpacked array constant elements in declaration (left-to-right) order.
     ArrayConstant(Vec<ExprId>),
@@ -197,7 +217,7 @@ pub enum ExprKind {
     StringConstant(Vec<u8>),
     Signal(SignalId),
     Variable(VariableId),
-    PackedMember {
+    Member {
         value: ExprId,
         field: u32,
     },
@@ -228,8 +248,8 @@ pub enum ExprKind {
         selection: RangeSelection,
     },
     Concat(Vec<ExprId>),
-    /// Positional or named/default assignment pattern in resolved field order.
-    PackedPattern(Vec<ExprId>),
+    /// Slang-resolved struct fields or fixed-size array elements in declaration order.
+    AssignmentPattern(Vec<ExprId>),
     StreamingConcat(StreamingConcat<ExprId>),
     Replication {
         count: ExprId,
@@ -250,8 +270,17 @@ pub enum ExprKind {
         function: IntegralBuiltin,
         argument: ExprId,
     },
+    /// Only receiver and count are operands; the table is elaborated type metadata.
+    EnumStep {
+        receiver: ExprId,
+        count: Option<ExprId>,
+        backwards: bool,
+        members: Vec<ExprId>,
+        default: ExprId,
+    },
     DiagnosticCall {
         kind: DiagnosticBuiltin,
+        /// Evaluated operands, with diagnostic-only formatting wrappers removed.
         arguments: Vec<ExprId>,
         scope: ScopeId,
     },

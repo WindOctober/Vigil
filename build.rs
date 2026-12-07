@@ -16,9 +16,9 @@ fn main() {
     let manifest = PathBuf::from(env::var_os("CARGO_MANIFEST_DIR").unwrap());
     let slang_root = env::var_os("SLANG_ROOT")
         .map(PathBuf::from)
-        .unwrap_or_else(|| manifest.join("tools/slang-v12.0"))
+        .unwrap_or_else(|| manifest.join("tools/slang-master"))
         .canonicalize()
-        .expect("set SLANG_ROOT to an installed Slang v12.0 Release package");
+        .expect("set SLANG_ROOT to the pinned Slang master Release installation");
     let config = PathBuf::from(env::var_os("OUT_DIR").unwrap()).join("slang-config");
     let package = slang_root.join("lib/cmake/slang");
     let output = Command::new("cmake")

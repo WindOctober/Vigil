@@ -1,0 +1,218 @@
+diff --git a/include/slang/driver/Driver.h b/include/slang/driver/Driver.h
+index 3b90b7e..16e754b 100644
+--- a/include/slang/driver/Driver.h
++++ b/include/slang/driver/Driver.h
+@@ -476,6 +476,10 @@ public:
+     /// @note The compilation will be frozen after this call.
+     std::unique_ptr<analysis::AnalysisManager> runAnalysis(ast::Compilation& compilation);
+ 
++    /// Run the same analysis pipeline with a compilation-local diagnostic sink.
++    std::unique_ptr<analysis::AnalysisManager> runAnalysis(ast::Compilation& compilation,
++                                                           DiagnosticEngine& diagnostics);
++
+     /// @brief Reports all diagnostics to output.
+     ///
+     /// If @a quiet is set to true, non-essential output will be suppressed.
+diff --git a/include/slang/text/SourceManager.h b/include/slang/text/SourceManager.h
+index 4488014..8f3b59d 100644
+--- a/include/slang/text/SourceManager.h
++++ b/include/slang/text/SourceManager.h
+@@ -10,6 +10,8 @@
+ #include <atomic>
+ #include <expected.hpp>
+ #include <filesystem>
++#include <functional>
++#include <map>
+ #include <memory>
+ #include <mutex>
+ #include <set>
+@@ -296,6 +298,12 @@ public:
+     /// source manager.
+     std::vector<BufferID> getAllBuffers() const;
+ 
++    /// Begin an exclusively leased interval of append-only source loading. Invoke
++    /// the returned rollback exactly once, after destroying all consumers of new
++    /// buffers and joining parser / analysis workers. Existing buffers, their
++    /// directives, and include search options must not be modified by the caller.
++    std::function<void()> checkpointBuffers();
++
+     /// Returns the total bytes consumed by all loaded source files:
+     /// raw file content plus any cached line-offset tables.
+     size_t getMemoryUsage() const;
+@@ -383,7 +391,19 @@ private:
+     std::vector<std::variant<FileInfo, ExpansionInfo>> bufferEntries;
+ 
+     // cache for file lookups; this holds on to the actual file data
+-    flat_hash_map<std::string, std::pair<std::unique_ptr<FileData>, std::error_code>> lookupCache;
++    using FileResult = std::pair<std::shared_ptr<FileData>, std::error_code>;
++    flat_hash_map<std::string, FileResult> lookupCache;
++
++    // Only physical reads are shared across buffer checkpoints. In particular
++    // assignText must see a pristine virtual file namespace on each invocation.
++    struct DiskSnapshot {
++        bool sealed = false;
++        std::mutex mutex;
++        std::map<std::filesystem::path, std::pair<std::filesystem::path, std::error_code>> paths;
++        flat_hash_map<std::string, FileResult> files;
++        std::set<std::filesystem::path> directories;
++    };
++    std::unique_ptr<DiskSnapshot> diskSnapshot;
+ 
+     // directories for system and user includes
+     std::vector<std::filesystem::path> systemDirectories;
+@@ -425,7 +445,7 @@ private:
+                              const SourceLibrary* library, uint64_t sortKey = UINT64_MAX);
+     SourceBuffer cacheBuffer(std::filesystem::path&& path, std::string&& pathStr,
+                              SourceLocation includedFrom, const SourceLibrary* library,
+-                             uint64_t sortKey, SmallVector<char>&& buffer);
++                             uint64_t sortKey, SmallVector<char>&& buffer, bool fromDisk = false);
+ 
+     template<IsLock TLock>
+     size_t getRawLineNumber(SourceLocation location, TLock& lock) const;
+diff --git a/source/driver/Driver.cpp b/source/driver/Driver.cpp
+index dbc2c28..a40b095 100644
+--- a/source/driver/Driver.cpp
++++ b/source/driver/Driver.cpp
+@@ -1328,6 +1328,11 @@ void Driver::reportCompilation(Compilation& compilation, bool quiet) {
+ }
+ 
+ std::unique_ptr<AnalysisManager> Driver::runAnalysis(ast::Compilation& compilation) {
++    return runAnalysis(compilation, diagEngine);
++}
++
++std::unique_ptr<AnalysisManager> Driver::runAnalysis(ast::Compilation& compilation,
++                                                     DiagnosticEngine& diagnostics) {
+     compilation.getAllDiagnostics();
+     compilation.freeze();
+ 
+@@ -1338,7 +1343,7 @@ std::unique_ptr<AnalysisManager> Driver::runAnalysis(ast::Compilation& compilati
+     // We'll just return an empty analysis manager in that case.
+     if (!options.lintMode()) {
+         analysisManager->analyze(compilation);
+-        diagEngine.issue(analysisManager->getDiagnostics());
++        diagnostics.issue(analysisManager->getDiagnostics());
+     }
+ 
+     compilation.unfreeze();
+diff --git a/source/text/SourceManager.cpp b/source/text/SourceManager.cpp
+index 771f505..a18eb79 100644
+--- a/source/text/SourceManager.cpp
++++ b/source/text/SourceManager.cpp
+@@ -618,6 +618,27 @@ std::vector<BufferID> SourceManager::getAllBuffers() const {
+     return result;
+ }
+ 
++std::function<void()> SourceManager::checkpointBuffers() {
++    if (!diskSnapshot)
++        diskSnapshot = std::make_unique<DiskSnapshot>();
++    flat_hash_set<std::string> paths;
++    for (auto& [path, entry] : lookupCache)
++        paths.insert(path);
++    return [this, count = bufferEntries.size(), unnamed = unnamedBufferCount.load(),
++            paths = std::move(paths), dirs = directories, names = lineDirectiveNames] {
++        diskSnapshot->sealed = true; // Never grow the host snapshot on subsequent candidates.
++        bufferEntries.resize(count);
++        unnamedBufferCount = unnamed;
++        boost::unordered::erase_if(diagDirectives, [&](auto& p) { return p.first.getId() >= count; });
++        boost::unordered::erase_if(lookupCache, [&](auto& p) { return !paths.contains(p.first); });
++        // Erase only new nodes: old buffer metadata points into these sets.
++        std::erase_if(directories, [&](auto& d) {
++            return !dirs.contains(d) && !diskSnapshot->directories.contains(d);
++        });
++        std::erase_if(lineDirectiveNames, [&](auto& n) { return !names.contains(n); });
++    };
++}
++
+ size_t SourceManager::getMemoryUsage() const {
+     std::shared_lock<std::shared_mutex> lock(mutex);
+     size_t total = 0;
+@@ -682,22 +703,38 @@ SourceManager::BufferOrError SourceManager::openCached(const fs::path& fullPath,
+                                                        SourceLocation includedFrom,
+                                                        const SourceLibrary* library,
+                                                        uint64_t sortKey) {
++    // Parameter overrides, for example, are preprocessed during elaboration,
++    // not in parseAllSources. Remember both successful and failed path probes
++    // (including symlink resolution), but not per-session SourceLocations.
++    std::unique_lock<std::mutex> snapshotLock;
+     fs::path absPath;
+-    if (!disableProximatePaths) {
+-        std::error_code ec;
+-        absPath = fs::weakly_canonical(fullPath, ec);
+-        if (ec)
+-            return nonstd::make_unexpected(ec);
+-    }
+-    else {
+-        absPath = fullPath;
++    std::error_code ec;
++    if (diskSnapshot) {
++        snapshotLock = std::unique_lock(diskSnapshot->mutex);
++        if (auto it = diskSnapshot->paths.find(fullPath); it != diskSnapshot->paths.end()) {
++            absPath = it->second.first;
++            ec = it->second.second;
++        }
++        else {
++            absPath = disableProximatePaths ? fullPath : fs::weakly_canonical(fullPath, ec);
++            if (!diskSnapshot->sealed)
++                diskSnapshot->paths.emplace(fullPath, std::pair{absPath, ec});
++        }
+     }
++    else
++        absPath = disableProximatePaths ? fullPath : fs::weakly_canonical(fullPath, ec);
++    if (ec)
++        return nonstd::make_unexpected(ec);
+ 
+     // first see if we have this file cached
+     std::string pathStr = getU8Str(absPath);
+     {
+         std::unique_lock<std::shared_mutex> lock(mutex);
+         auto it = lookupCache.find(pathStr);
++        if (it == lookupCache.end() && diskSnapshot) {
++            if (auto hit = diskSnapshot->files.find(pathStr); hit != diskSnapshot->files.end())
++                it = lookupCache.emplace(pathStr, hit->second).first;
++        }
+         if (it != lookupCache.end()) {
+             auto& [fd, ec] = it->second;
+             if (ec)
+@@ -712,17 +749,19 @@ SourceManager::BufferOrError SourceManager::openCached(const fs::path& fullPath,
+     SmallVector<char> buffer;
+     if (std::error_code ec = OS::readFile(absPath, buffer)) {
+         std::unique_lock<std::shared_mutex> lock(mutex);
+-        lookupCache.emplace(pathStr, std::pair{nullptr, ec});
++        lookupCache.emplace(pathStr, FileResult{nullptr, ec});
++        if (diskSnapshot && !diskSnapshot->sealed)
++            diskSnapshot->files.emplace(pathStr, FileResult{nullptr, ec});
+         return nonstd::make_unexpected(ec);
+     }
+ 
+     return cacheBuffer(std::move(absPath), std::move(pathStr), includedFrom, library, sortKey,
+-                       std::move(buffer));
++                       std::move(buffer), true);
+ }
+ 
+ SourceBuffer SourceManager::cacheBuffer(fs::path&& path, std::string&& pathStr,
+                                         SourceLocation includedFrom, const SourceLibrary* library,
+-                                        uint64_t sortKey, SmallVector<char>&& buffer) {
++                                        uint64_t sortKey, SmallVector<char>&& buffer, bool fromDisk) {
+     std::string name;
+     if (!disableProximatePaths) {
+         std::error_code ec;
+@@ -737,7 +776,7 @@ SourceBuffer SourceManager::cacheBuffer(fs::path&& path, std::string&& pathStr,
+     std::unique_lock<std::shared_mutex> lock(mutex);
+ 
+     auto directory = &*directories.insert(path.parent_path()).first;
+-    auto fd = std::make_unique<FileData>(directory, std::move(name), std::move(buffer),
++    auto fd = std::make_shared<FileData>(directory, std::move(name), std::move(buffer),
+                                          std::move(path));
+ 
+     // Note: it's possible that insertion here fails due to another thread
+@@ -748,6 +787,10 @@ SourceBuffer SourceManager::cacheBuffer(fs::path&& path, std::string&& pathStr,
+     // first place).
+     auto [it, inserted] = lookupCache.emplace(pathStr, std::pair{std::move(fd), std::error_code{}});
+ 
++    if (fromDisk && diskSnapshot && !diskSnapshot->sealed && inserted) {
++        diskSnapshot->files.emplace(pathStr, it->second);
++        diskSnapshot->directories.insert(*directory);
++    }
+     FileData* fdPtr = it->second.first.get();
+     return createBufferEntry(fdPtr, includedFrom, library, sortKey, lock);
+ }

@@ -18,8 +18,7 @@ mod timing;
 mod types;
 
 pub use assignment::{
-    AssignmentExpr, AssignmentKind, CompoundAssignmentOp, ContinuousAssign, DriveStrength,
-    DriveStrengthPair,
+    AssignmentExpr, AssignmentKind, ContinuousAssign, DriveStrength, DriveStrengthPair,
 };
 pub use case::{CaseCondition, UniquePriorityCheck};
 pub use design::Design;
@@ -53,4 +52,6 @@ pub use temporal::{
     TemporalExpr, TemporalExprKind, UnaryTemporalOp,
 };
 pub use timing::{BlockEvent, BlockEventKind, EdgeKind, TimingControl, TimingControlKind};
-pub use types::{BitVector, BitWidth, IndexRange, PackedField, VirType, WidthError};
+pub use types::{
+    BitVector, BitWidth, IndexRange, PackedAggregateKind, RecordField, VirType, WidthError,
+};

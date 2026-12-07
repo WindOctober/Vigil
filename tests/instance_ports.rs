@@ -258,7 +258,7 @@ fn bound_monitors_share_rtl_inputs_and_clocks_but_keep_their_own_state() {
 }
 
 #[test]
-fn hierarchy_does_not_silently_admit_bidirectional_open_or_derived_clock_connections() {
+fn hierarchy_rejects_open_or_bidirectional_ports_and_preserves_clock_inversion() {
     for source in [
         "module child(inout wire x); endmodule module dut(inout wire x); child u(x); endmodule",
         "module child(input logic x); endmodule module dut; child u(); endmodule",
@@ -268,7 +268,14 @@ fn hierarchy_does_not_silently_admit_bidirectional_open_or_derived_clock_connect
     let loaded = lower(
         "module child(input bit clk, output bit q); always @(posedge clk) q <= !q; endmodule module dut(input bit clk, output wire q); child u(!clk, q); endmodule",
     );
-    assert!(TransitionSystem::from_design(&loaded.design).is_err());
+    let mut s = TransitionSystem::from_design(&loaded.design).unwrap();
+    let clk = &s.inputs[0];
+    let high = s.formula.is_true(clk.before.clone());
+    let new_high = s.formula.is_true(clk.sampled.clone());
+    let low = s.formula.not(new_high);
+    let falling = s.formula.and(high, low);
+    let correct = s.formula.eq(falling, s.events[0].guard.clone());
+    prove(&mut s, vec![], correct);
 }
 
 #[test]

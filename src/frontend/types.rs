@@ -16,23 +16,36 @@ impl Lowerer {
                 signed: info.is_signed,
                 four_state: info.four_state,
             },
-            "PackedStructType" => VirType::PackedStruct {
-                width: BitWidth::new(info.width).map_err(|e| FrontendError(e.to_string()))?,
-                signed: info.is_signed,
-                four_state: info.four_state,
-                fields: info
+            "PackedStructType" | "PackedUnionType" | "UnpackedStructType" => {
+                let fields = info
                     .fields
                     .into_iter()
                     .map(|f| {
-                        Ok(PackedField {
+                        Ok(RecordField {
                             name: f.name,
                             offset: f.offset,
                             ty: self.ty(f.ty)?,
                         })
                     })
                     .collect::<Result<Vec<_>>>()?
-                    .into(),
-            },
+                    .into();
+                if info.kind == "UnpackedStructType" {
+                    VirType::UnpackedStruct { fields }
+                } else {
+                    VirType::PackedAggregate {
+                        kind: if info.kind == "PackedUnionType" {
+                            PackedAggregateKind::Union
+                        } else {
+                            PackedAggregateKind::Struct
+                        },
+                        width: BitWidth::new(info.width)
+                            .map_err(|e| FrontendError(e.to_string()))?,
+                        signed: info.is_signed,
+                        four_state: info.four_state,
+                        fields,
+                    }
+                }
+            }
             "PackedArrayType" => VirType::PackedArray {
                 element: Box::new(self.ty(info.element)?),
                 range: IndexRange {
@@ -69,6 +82,18 @@ impl Lowerer {
                 z_mask: value.z,
             }),
             "String" => ExprKind::StringConstant(value.bytes),
+            "Array" if let VirType::UnpackedStruct { fields } = &ty => {
+                if fields.len() != value.elements.len() {
+                    return Err(FrontendError("invalid Slang struct constant".into()));
+                }
+                ExprKind::AssignmentPattern(
+                    fields
+                        .iter()
+                        .zip(value.elements)
+                        .map(|(f, id)| self.constant(id, f.ty.clone(), source))
+                        .collect::<Result<_>>()?,
+                )
+            }
             "Array" => {
                 let VirType::FixedArray { element, .. } = &ty else {
                     return Err(FrontendError(

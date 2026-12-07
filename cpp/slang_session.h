@@ -17,18 +17,31 @@ struct AstStatement;
 struct AstTiming;
 struct AstTemporal;
 struct AstModel;
+struct AstTemporalLemma;
+
+// Trees retain references into their Driver (source buffers and libraries).
+// Sessions lease the entire parse, not just the vector of shared_ptrs.
+struct ParsedState;
+class ParsedRtl {
+public:
+  explicit ParsedRtl(const CompileRequest &);
+
+private:
+  friend class SlangSession;
+  std::shared_ptr<ParsedState> state;
+};
+std::unique_ptr<ParsedRtl> parse_rtl(const CompileRequest &);
 
 // Owns both Driver (including source buffers) and Compilation. No AST pointer
 // crosses CXX; handles are checked against per-category registries.
 class SlangSession {
 public:
   explicit SlangSession(const CompileRequest &);
-  SlangSession(const CompileRequest &, rust::Str source, rust::Str path);
-  SlangSession(const CompileRequest &, rust::Str source, rust::Str path,
-               rust::Str startup);
+  SlangSession(const ParsedRtl &, rust::Str source, rust::Str path,
+               rust::Str startup, rust::Str lemmasSource, rust::Str lemmasPath);
   ~SlangSession();
   FrontendResult status() const;
-  rust::Vec<uint32_t> roots();
+  rust::Vec<uint32_t> roots(bool project, rust::Slice<const rust::String> targets);
   AstSymbol symbol(uint32_t);
   AstType type_info(uint32_t);
   AstConstant constant(uint32_t);
@@ -38,17 +51,13 @@ public:
   AstTemporal temporal(uint32_t);
   AstModel model();
   AstModel startup();
+  rust::Vec<AstTemporalLemma> temporal_lemmas();
 
 private:
   struct Impl;
   std::unique_ptr<Impl> impl;
   AstModel model_info(bool startup);
 };
-std::unique_ptr<SlangSession> open_session(const CompileRequest &);
-std::unique_ptr<SlangSession> open_model_session(const CompileRequest &,
-                                               rust::Str source, rust::Str path);
-std::unique_ptr<SlangSession> open_startup_session(const CompileRequest &,
-                                                 rust::Str source,
-                                                 rust::Str path,
-                                                 rust::Str startup);
+std::unique_ptr<SlangSession> open_parsed_session(const ParsedRtl &, rust::Str source,
+    rust::Str path, rust::Str startup, rust::Str lemmasSource, rust::Str lemmasPath);
 } // namespace vigil::frontend

@@ -47,7 +47,7 @@ fn assign(d: &mut Design, target: LValue, value: ExprId) -> ExprId {
             target,
             value,
             kind: AssignmentKind::Blocking,
-            op: None,
+            compound: false,
             timing: None,
         }),
         d.expression(value).ty.clone(),
@@ -125,7 +125,7 @@ fn nested_selected_and_concatenated_lvalues_collect_storage_not_indices() {
             value: rhs,
             kind: AssignmentKind::Blocking,
             timing: None,
-            op: None,
+            compound: false,
         }),
         design.expression(rhs).ty.clone(),
     ));
@@ -332,12 +332,24 @@ fn direct_writes_collect_compound_signal_targets_but_exclude_function_storage() 
         false,
         true,
     ));
+    let xor_old = |design: &mut Design, right| {
+        let left = design.add_expr(Expr::new(ExprKind::LValueReference, word()));
+        design.add_expr(Expr::new(
+            ExprKind::Binary {
+                op: BinaryOp::BitXor,
+                left,
+                right,
+            },
+            word(),
+        ))
+    };
+    let value = xor_old(&mut design, value);
     let update_expr = design.add_expr(Expr::new(
         ExprKind::Assignment(AssignmentExpr {
             target: LValue::Variable(next),
             value,
             kind: AssignmentKind::Blocking,
-            op: Some(CompoundAssignmentOp::BitXor),
+            compound: true,
             timing: None,
         }),
         design.expression(value).ty.clone(),
@@ -359,12 +371,13 @@ fn direct_writes_collect_compound_signal_targets_but_exclude_function_storage() 
         },
         word(),
     ));
+    let call = xor_old(&mut design, call);
     let direct_expr = design.add_expr(Expr::new(
         ExprKind::Assignment(AssignmentExpr {
             target: LValue::Signal(q),
             value: call,
             kind: AssignmentKind::Blocking,
-            op: Some(CompoundAssignmentOp::BitXor),
+            compound: true,
             timing: None,
         }),
         design.expression(call).ty.clone(),
@@ -386,7 +399,7 @@ fn direct_writes_collect_compound_signal_targets_but_exclude_function_storage() 
             value,
             kind: AssignmentKind::Blocking,
             timing: None,
-            op: None,
+            compound: false,
         }),
         design.expression(value).ty.clone(),
     ));
@@ -427,7 +440,7 @@ fn write_collection_traverses_timed_statements_and_deduplicates_targets() {
                 value,
                 kind: AssignmentKind::Blocking,
                 timing: None,
-                op: None,
+                compound: false,
             }),
             design.expression(value).ty.clone(),
         ));
@@ -457,7 +470,7 @@ fn write_collection_traverses_waits_branches_and_parallel_blocks() {
             value: other,
             kind: AssignmentKind::Blocking,
             timing: None,
-            op: None,
+            compound: false,
         }),
         design.expression(other).ty.clone(),
     ));
@@ -468,7 +481,7 @@ fn write_collection_traverses_waits_branches_and_parallel_blocks() {
             value: condition,
             kind: AssignmentKind::Blocking,
             timing: None,
-            op: None,
+            compound: false,
         }),
         design.expression(condition).ty.clone(),
     ));
@@ -565,7 +578,7 @@ fn qualified_wildcard_cases_visit_every_branch_without_writing_read_selectors() 
         check: UniquePriorityCheck::Unique0,
         subject: selector,
         items: vec![CaseItem {
-            matches: vec![zero],
+            matches: vec![InsideItem::Value(zero)],
             body: assign_c,
         }],
         default: Some(assign_d),
@@ -577,11 +590,11 @@ fn qualified_wildcard_cases_visit_every_branch_without_writing_read_selectors() 
         subject: selector,
         items: vec![
             CaseItem {
-                matches: vec![zero],
+                matches: vec![InsideItem::Value(zero)],
                 body: conditional,
             },
             CaseItem {
-                matches: vec![index],
+                matches: vec![InsideItem::Value(index)],
                 body: inner_case,
             },
         ],
@@ -695,6 +708,8 @@ fn procedural_assertion_actions_exclude_static_properties_and_declaration_initia
     design.add_property(Property {
         id: PropertyId(0),
         name: "static_check".into(),
+        procedural: false,
+        auxiliary: false,
         scope,
         kind: PropertyKind::Assert,
         expression: property,
@@ -708,12 +723,19 @@ fn procedural_assertion_actions_exclude_static_properties_and_declaration_initia
         pass: Some(pass),
         fail: Some(fail),
     };
+    let directive = design.add_property(Property {
+        id: PropertyId(0),
+        scope,
+        name: "procedural".into(),
+        procedural: true,
+        auxiliary: false,
+        kind: PropertyKind::Assert,
+        source: None,
+        expression: property,
+        actions,
+    });
     for statement in [
-        Statement::ConcurrentAssertion {
-            kind: PropertyKind::Assert,
-            expression: property,
-            actions,
-        },
+        Statement::ConcurrentAssertion(directive),
         Statement::Expect {
             expression: property,
             actions,

@@ -39,7 +39,10 @@ pub enum TimingControlKind {
     /// Any listed event can resume the waiting statement; this is not a sequence.
     EventList(Vec<TimingId>),
     /// `@*`; not interchangeable with the `always_comb` process kind.
-    ImplicitEvent,
+    ImplicitEvent {
+        /// Elaborated whole-signal sensitivity. `None` is unresolved, not empty.
+        signals: Option<Vec<super::SignalId>>,
+    },
     RepeatedEvent {
         count: ExprId,
         event: TimingId,

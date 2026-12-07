@@ -27,6 +27,9 @@ pub(crate) mod bridge {
         end: u32,
     }
     struct AstModelEntry {
+        has_dependencies: bool,
+        dependencies: String,
+        implication: bool,
         region: String,
         on: String,
         name: String,
@@ -35,8 +38,13 @@ pub(crate) mod bridge {
         transitions: String,
         role: String,
         initial: bool,
+        precheck_seconds: u32,
         expr: u32,
         source: AstSource,
+    }
+    struct AstGhost {
+        step: String,
+        symbol: u32,
     }
     struct AstObservation {
         kind: String,
@@ -44,11 +52,18 @@ pub(crate) mod bridge {
         symbol: u32,
     }
     struct AstModel {
+        dependencies: String,
+        smt_seconds: u32,
+        inspect_smt: bool,
+        ghosts: Vec<AstGhost>,
         observations: Vec<AstObservation>,
         functions: Vec<u32>,
         name: String,
         target: String,
         clause: String,
+        prefix_trace: String,
+        has_prefix_trace: bool,
+        cycle_trace: String,
         prefix: String,
         cycle: String,
         recurrent: String,
@@ -63,9 +78,9 @@ pub(crate) mod bridge {
         element: u32,
         left: i32,
         right: i32,
-        fields: Vec<AstPackedField>,
+        fields: Vec<AstRecordField>,
     }
-    struct AstPackedField {
+    struct AstRecordField {
         name: String,
         offset: u32,
         ty: u32,
@@ -101,6 +116,12 @@ pub(crate) mod bridge {
         inactive: bool,
         assertion: bool,
         timing: u32,
+        assertion_defaults: AstAssertionDefaults,
+    }
+    #[derive(Clone, Copy, Default)]
+    struct AstAssertionDefaults {
+        clock: u32,
+        disable: u32,
     }
     struct AstPort {
         symbol: u32,
@@ -137,7 +158,10 @@ pub(crate) mod bridge {
     }
     struct AstStatement {
         leading_clock: u32,
-        default_disable: u32,
+        assertion_label: String,
+        requires_capture: bool,
+        omit_observer: bool,
+        readonly_observer: bool,
         kind: String,
         op: String,
         check: String,
@@ -149,6 +173,8 @@ pub(crate) mod bridge {
         timing: u32,
         temporal: u32,
         items: Vec<u32>,
+        loop_values: Vec<u32>,
+        steps: Vec<u32>,
         cases: Vec<AstCaseItem>,
         deferred: bool,
         final_deferred: bool,
@@ -156,6 +182,7 @@ pub(crate) mod bridge {
     struct AstTiming {
         kind: String,
         edge: String,
+        sensitivity_known: bool,
         a: u32,
         b: u32,
         items: Vec<u32>,
@@ -182,6 +209,14 @@ pub(crate) mod bridge {
         range: AstRange,
         repetition: String,
         elements: Vec<AstSequenceElement>,
+        local_vars: Vec<u32>,
+        match_items: Vec<u32>,
+    }
+    struct AstTemporalLemma {
+        name: String,
+        scope: u32,
+        temporal: u32,
+        source: AstSource,
     }
 
     unsafe extern "C++" {
@@ -189,23 +224,26 @@ pub(crate) mod bridge {
 
         fn compile(request: &CompileRequest) -> Result<FrontendResult>;
         include!("slang_session.h");
-        type SlangSession;
-        fn open_session(request: &CompileRequest) -> Result<UniquePtr<SlangSession>>;
-        fn open_model_session(
-            request: &CompileRequest,
-            source: &str,
-            path: &str,
-        ) -> Result<UniquePtr<SlangSession>>;
-        fn model(self: Pin<&mut SlangSession>) -> Result<AstModel>;
-        fn open_startup_session(
-            request: &CompileRequest,
+        type ParsedRtl;
+        fn parse_rtl(request: &CompileRequest) -> Result<UniquePtr<ParsedRtl>>;
+        fn open_parsed_session(
+            rtl: &ParsedRtl,
             source: &str,
             path: &str,
             startup: &str,
+            lemmas_source: &str,
+            lemmas_path: &str,
         ) -> Result<UniquePtr<SlangSession>>;
+        type SlangSession;
+        fn model(self: Pin<&mut SlangSession>) -> Result<AstModel>;
         fn startup(self: Pin<&mut SlangSession>) -> Result<AstModel>;
+        fn temporal_lemmas(self: Pin<&mut SlangSession>) -> Result<Vec<AstTemporalLemma>>;
         fn status(self: &SlangSession) -> FrontendResult;
-        fn roots(self: Pin<&mut SlangSession>) -> Result<Vec<u32>>;
+        fn roots(
+            self: Pin<&mut SlangSession>,
+            project: bool,
+            targets: &[String],
+        ) -> Result<Vec<u32>>;
         fn symbol(self: Pin<&mut SlangSession>, id: u32) -> Result<AstSymbol>;
         fn type_info(self: Pin<&mut SlangSession>, id: u32) -> Result<AstType>;
         fn constant(self: Pin<&mut SlangSession>, id: u32) -> Result<AstConstant>;
@@ -221,3 +259,9 @@ pub use bridge::{CompileRequest, FrontendResult};
 pub fn compile(request: &CompileRequest) -> Result<FrontendResult, cxx::Exception> {
     bridge::compile(request)
 }
+
+// ParsedRtl has no thread-affine data. Every access to its Driver (including
+// teardown of the session's Compilation and temporary buffers) is under the
+// native lease. SlangSession itself is deliberately neither Send nor Sync.
+unsafe impl Send for bridge::ParsedRtl {}
+unsafe impl Sync for bridge::ParsedRtl {}

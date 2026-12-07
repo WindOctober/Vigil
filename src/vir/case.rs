@@ -1,11 +1,12 @@
 //! Conditional matching and check qualifiers, following Slang's statement model.
 
-/// Comparison mode for ordinary expression-based case items.
-/// `case inside` and pattern matching require additional item representations.
+/// Comparison mode for expression-based case items (not `case matches`).
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum CaseCondition {
     /// Ordinary `case`: compare all four-state bits exactly.
     Normal,
+    /// Integral set membership: only definite matches select an arm.
+    Inside,
     /// `casex`: X and Z bits in either operand act as wildcards.
     WildcardXOrZ,
     /// `casez`: Z bits in either operand act as wildcards.

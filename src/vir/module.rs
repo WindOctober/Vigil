@@ -84,7 +84,7 @@ impl Design {
     }
 
     /// Follow value-preserving input-port wires. Arbitrary port expressions are
-    /// not clock aliases; they need an event scheduler rather than edge renaming.
+    /// not clock aliases; evaluate their values rather than renaming an edge.
     pub fn resolve_input_alias(&self, mut signal: SignalId) -> Option<SignalId> {
         for _ in 0..=self.signals().len() {
             let connection = self

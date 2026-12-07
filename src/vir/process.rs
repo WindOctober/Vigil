@@ -29,14 +29,7 @@ impl Process {
     /// Assertion actions are included syntactically, not assumed to execute immediately.
     /// This is not reachability or complete effect analysis.
     pub fn direct_writes(&self, design: &super::Design) -> Vec<SignalId> {
-        let mut collector = DirectWrites {
-            design,
-            signals: Vec::new(),
-            expressions: std::collections::HashSet::new(),
-            statements: std::collections::HashSet::new(),
-            timings: std::collections::HashSet::new(),
-            temporals: std::collections::HashSet::new(),
-        };
+        let mut collector = DirectWrites::new(design);
         collector.statement(self.body);
         collector.signals.sort_unstable();
         collector.signals.dedup();
@@ -53,12 +46,47 @@ struct DirectWrites<'a> {
     temporals: std::collections::HashSet<super::TemporalId>,
 }
 
-impl DirectWrites<'_> {
+impl super::Design {
+    /// All subexpressions, including selectors, call arguments and sampled clock
+    /// expressions. Callee bodies are not operands (proof helpers cannot capture).
+    pub(crate) fn expression_tree(
+        &self,
+        root: super::ExprId,
+    ) -> std::collections::HashSet<super::ExprId> {
+        let mut walk = DirectWrites::new(self);
+        walk.expression(root);
+        walk.expressions
+    }
+}
+
+impl<'a> DirectWrites<'a> {
+    fn new(design: &'a super::Design) -> Self {
+        Self {
+            design,
+            signals: Vec::new(),
+            expressions: std::collections::HashSet::new(),
+            statements: std::collections::HashSet::new(),
+            timings: std::collections::HashSet::new(),
+            temporals: std::collections::HashSet::new(),
+        }
+    }
+
     fn statement(&mut self, id: StatementId) {
         if !self.statements.insert(id) {
             return;
         }
         match self.design.statement(id) {
+            Statement::For {
+                initializers,
+                condition,
+                steps,
+                body,
+            } => {
+                for id in initializers.iter().chain(condition).chain(steps) {
+                    self.expression(*id);
+                }
+                self.statement(*body);
+            }
             Statement::Block { statements, .. } => {
                 for id in statements {
                     self.statement(*id);
@@ -71,12 +99,12 @@ impl DirectWrites<'_> {
                 self.expression(*condition);
                 self.actions(*actions);
             }
-            Statement::ConcurrentAssertion {
-                expression,
-                actions,
-                ..
+            Statement::ConcurrentAssertion(id) => {
+                let property = self.design.property(*id);
+                self.temporal(property.expression);
+                self.actions(property.actions);
             }
-            | Statement::Expect {
+            Statement::Expect {
                 expression,
                 actions,
             } => {
@@ -124,8 +152,8 @@ impl DirectWrites<'_> {
             } => {
                 self.expression(*subject);
                 for item in items {
-                    for value in &item.matches {
-                        self.expression(*value);
+                    for value in item.matches.iter().flat_map(|item| item.operands()) {
+                        self.expression(value);
                     }
                     self.statement(item.body);
                 }
@@ -147,7 +175,11 @@ impl DirectWrites<'_> {
                     self.timing(*timing);
                 }
             }
-            Statement::Empty | Statement::WaitFork | Statement::DisableFork => {}
+            Statement::Empty
+            | Statement::Break
+            | Statement::Continue
+            | Statement::WaitFork
+            | Statement::DisableFork => {}
         }
     }
 
@@ -194,6 +226,7 @@ impl DirectWrites<'_> {
                 self.temporal(*expression);
             }
             TemporalExprKind::StrongWeak { sequence, .. } => self.temporal(*sequence),
+            TemporalExprKind::LocalScope { body, .. } => self.temporal(*body),
             TemporalExprKind::Abort {
                 condition,
                 expression,
@@ -241,7 +274,7 @@ impl DirectWrites<'_> {
         use super::LValue;
         match target {
             LValue::Signal(_) | LValue::Variable(_) => {}
-            LValue::PackedMember { value, .. } => self.lvalue_selectors(value),
+            LValue::Member { value, .. } => self.lvalue_selectors(value),
             LValue::ElementSelect { value, index } => {
                 self.lvalue_selectors(value);
                 self.expression(*index);
@@ -277,7 +310,7 @@ impl DirectWrites<'_> {
     }
 
     fn expression(&mut self, id: super::ExprId) {
-        use super::{CallArgument, ExprKind, InsideItem, SampledValueExpr, SamplingClock};
+        use super::{CallArgument, ExprKind, SampledValueExpr, SamplingClock};
         if !self.expressions.insert(id) {
             return;
         }
@@ -306,7 +339,7 @@ impl DirectWrites<'_> {
                     }
                 }
             }
-            ExprKind::Unary { operand, .. } | ExprKind::PackedMember { value: operand, .. } => {
+            ExprKind::Unary { operand, .. } | ExprKind::Member { value: operand, .. } => {
                 self.expression(*operand)
             }
             ExprKind::Binary { left, right, .. } => {
@@ -332,7 +365,7 @@ impl DirectWrites<'_> {
                 self.expression(selection.right);
             }
             ExprKind::Concat(values)
-            | ExprKind::PackedPattern(values)
+            | ExprKind::AssignmentPattern(values)
             | ExprKind::ArrayConstant(values) => {
                 for value in values {
                     self.expression(*value);
@@ -350,18 +383,20 @@ impl DirectWrites<'_> {
             }
             ExprKind::Inside { value, items } => {
                 self.expression(*value);
-                for item in items {
-                    match item {
-                        InsideItem::Value(value) => self.expression(*value),
-                        InsideItem::Range { lower, upper } => {
-                            self.expression(*lower);
-                            self.expression(*upper);
-                        }
-                    }
+                for id in items.iter().flat_map(|item| item.operands()) {
+                    self.expression(id);
                 }
             }
             ExprKind::Cast { value, .. } => self.expression(*value),
             ExprKind::IntegralCall { argument, .. } => self.expression(*argument),
+            ExprKind::EnumStep {
+                receiver, count, ..
+            } => {
+                self.expression(*receiver);
+                if let Some(id) = count {
+                    self.expression(*id);
+                }
+            }
             ExprKind::DiagnosticCall { arguments, .. } => {
                 for argument in arguments {
                     self.expression(*argument);
@@ -388,7 +423,9 @@ impl DirectWrites<'_> {
                     self.timing(*clock);
                 }
             },
-            ExprKind::Time { .. }
+            ExprKind::Urandom
+            | ExprKind::Time { .. }
+            | ExprKind::LValueReference
             | ExprKind::Constant(_)
             | ExprKind::StringConstant(_)
             | ExprKind::Signal(_)
@@ -442,7 +479,7 @@ impl DirectWrites<'_> {
                     self.expression(event.target);
                 }
             }
-            TimingControlKind::ImplicitEvent | TimingControlKind::OneStepDelay => {}
+            TimingControlKind::ImplicitEvent { .. } | TimingControlKind::OneStepDelay => {}
         }
     }
 }

@@ -1,6 +1,24 @@
 use super::*;
 
 impl Lowerer {
+    pub(super) fn inside_item(
+        &mut self,
+        raw: u32,
+        scope: ScopeId,
+        context: ExprContext,
+    ) -> Result<InsideItem> {
+        let n = self.session.pin_mut().expression(raw)?;
+        if n.kind == "ValueRange" {
+            Ok(InsideItem::Range {
+                lower: self.optional_expr(n.a, scope, context)?,
+                upper: self.optional_expr(n.b, scope, context)?,
+            })
+        } else {
+            self.lower_expression(n, scope, context)
+                .map(InsideItem::Value)
+        }
+    }
+
     pub(super) fn optional_expr(
         &mut self,
         raw: u32,
@@ -23,10 +41,27 @@ impl Lowerer {
         context: ExprContext,
     ) -> Result<ExprId> {
         let n = self.session.pin_mut().expression(raw)?;
+        self.lower_expression(n, scope, context)
+    }
+
+    pub(super) fn lower_expression(
+        &mut self,
+        n: bridge::AstExpr,
+        scope: ScopeId,
+        context: ExprContext,
+    ) -> Result<ExprId> {
+        if !self.loop_indices.is_empty() && n.kind == "Assignment" && n.timing != 0 {
+            return Err(self.unsupported("for body", "timed assignment", &n.source));
+        }
         let ty = self.ty(n.ty)?;
         let source = self.source(&n.source);
         if n.constant != 0 {
             return self.constant(n.constant, ty, source);
+        }
+        if n.kind == "NamedValue"
+            && let Some(&index) = self.loop_indices.get(&n.symbol)
+        {
+            return Ok(index);
         }
         let kind = match n.kind.as_str() {
             "EmptyArgument" => {
@@ -42,7 +77,7 @@ impl Lowerer {
                 }
                 ExprKind::Signal(signal)
             }
-            "NamedValue" => match self.binding(n.symbol)? {
+            "NamedValue" => match self.value_binding(n.symbol, scope)? {
                 Binding::Signal(id) => ExprKind::Signal(id),
                 Binding::Variable(id) => ExprKind::Variable(id),
                 Binding::Constant(id) => self.design.expression(id).kind.clone(),
@@ -69,12 +104,20 @@ impl Lowerer {
                 left: self.expression(n.a, scope, context)?,
                 right: self.expression(n.b, scope, context)?,
             },
+            "Inside" => ExprKind::Inside {
+                value: self.expression(n.a, scope, context)?,
+                items: n
+                    .args
+                    .into_iter()
+                    .map(|raw| self.inside_item(raw, scope, context))
+                    .collect::<Result<_>>()?,
+            },
             "ConditionalOp" => ExprKind::Ternary {
                 condition: self.expression(n.a, scope, context)?,
                 when_true: self.expression(n.b, scope, context)?,
                 when_false: self.expression(n.c, scope, context)?,
             },
-            "MemberAccess" => ExprKind::PackedMember {
+            "MemberAccess" => ExprKind::Member {
                 value: self.expression(n.a, scope, context)?,
                 field: n.field_index,
             },
@@ -96,7 +139,7 @@ impl Lowerer {
                     .map(|raw| self.expression(raw, scope, context))
                     .collect::<Result<_>>()?,
             ),
-            "PackedPattern" => ExprKind::PackedPattern(
+            "AssignmentPattern" => ExprKind::AssignmentPattern(
                 n.args
                     .into_iter()
                     .map(|raw| self.expression(raw, scope, context))
@@ -120,11 +163,26 @@ impl Lowerer {
                     streams,
                 })
             }
-            "Conversion" => ExprKind::Cast {
-                kind: conversion(&n.op)?,
-                is_const_cast: n.flag,
-                value: self.expression(n.a, scope, context)?,
-            },
+            "Conversion" => {
+                if n.flag
+                    && matches!(
+                        context,
+                        ExprContext::Clocked(_) | ExprContext::ExplicitClockOnly
+                    )
+                {
+                    return Err(self.unsupported(
+                        "concurrent assertion",
+                        "const' current-value capture",
+                        &n.source,
+                    ));
+                }
+                ExprKind::Cast {
+                    kind: conversion(&n.op)?,
+                    is_const_cast: n.flag,
+                    value: self.expression(n.a, scope, context)?,
+                }
+            }
+            "LValueReference" => ExprKind::LValueReference,
             "Assignment" => ExprKind::Assignment(AssignmentExpr {
                 target: self.lvalue(n.a, scope, context)?,
                 value: self.expression(n.b, scope, context)?,
@@ -133,11 +191,7 @@ impl Lowerer {
                 } else {
                     AssignmentKind::Blocking
                 },
-                op: if n.op.is_empty() {
-                    None
-                } else {
-                    Some(compound(&n.op)?)
-                },
+                compound: !n.op.is_empty(),
                 timing: if n.timing == 0 {
                     None
                 } else {
@@ -162,6 +216,17 @@ impl Lowerer {
                 }
             }
             "Call" => self.system_call(&n, scope, context)?,
+            "EnumStep" => ExprKind::EnumStep {
+                receiver: self.expression(n.a, scope, context)?,
+                count: self.optional_expr(n.b, scope, context)?,
+                backwards: n.op == "prev",
+                members: n
+                    .args
+                    .into_iter()
+                    .map(|id| self.constant(id, ty.clone(), source))
+                    .collect::<Result<_>>()?,
+                default: self.constant(n.c, ty.clone(), source)?,
+            },
             kind => return Err(self.unsupported("expression", kind, &n.source)),
         };
         Ok(self.design.add_expr(Expr { kind, ty, source }))
@@ -174,13 +239,16 @@ impl Lowerer {
         context: ExprContext,
     ) -> Result<LValue> {
         let n = self.session.pin_mut().expression(raw)?;
+        if n.kind == "NamedValue" && self.loop_indices.contains_key(&n.symbol) {
+            return Err(self.unsupported("for body", "write to induction variable", &n.source));
+        }
         Ok(match n.kind.as_str() {
-            "NamedValue" => match self.binding(n.symbol)? {
+            "NamedValue" => match self.value_binding(n.symbol, scope)? {
                 Binding::Signal(id) => LValue::Signal(id),
                 Binding::Variable(id) => LValue::Variable(id),
                 _ => return Err(self.unsupported("lvalue", "constant", &n.source)),
             },
-            "MemberAccess" => LValue::PackedMember {
+            "MemberAccess" => LValue::Member {
                 value: Box::new(self.lvalue(n.a, scope, context)?),
                 field: n.field_index,
             },
@@ -239,6 +307,26 @@ impl Lowerer {
         })
     }
 
+    /// Diagnostic text is not part of the hardware model. Keep the operands
+    /// of a formatter, not the string it would render.
+    fn diagnostic_operands(
+        &mut self,
+        args: &[u32],
+        scope: ScopeId,
+        context: ExprContext,
+        out: &mut Vec<ExprId>,
+    ) -> Result<()> {
+        for &raw in args {
+            let arg = self.session.pin_mut().expression(raw)?;
+            if arg.kind == "Call" && arg.flag && arg.op == "$sformatf" {
+                self.diagnostic_operands(&arg.args, scope, context, out)?;
+            } else {
+                out.push(self.expression(raw, scope, context)?);
+            }
+        }
+        Ok(())
+    }
+
     fn system_call(
         &mut self,
         n: &bridge::AstExpr,
@@ -251,17 +339,26 @@ impl Lowerer {
                 unit_exponent: n.time_unit,
             });
         }
-        if matches!(n.op.as_str(), "$error" | "$warning" | "$info" | "$fatal") {
-            let kind = match n.op.as_str() {
-                "$error" => DiagnosticBuiltin::Error,
-                "$warning" => DiagnosticBuiltin::Warning,
-                "$info" => DiagnosticBuiltin::Info,
-                _ => DiagnosticBuiltin::Fatal,
+        if n.op == "$urandom" {
+            return if args.is_empty() {
+                Ok(ExprKind::Urandom)
+            } else {
+                Err(self.unsupported("seeded system call", &n.op, &n.source))
             };
-            let arguments = args
-                .iter()
-                .map(|&raw| self.expression(raw, scope, context))
-                .collect::<Result<_>>()?;
+        }
+        let diagnostic = match n.op.as_str() {
+            "$error" => Some(DiagnosticBuiltin::Error),
+            "$warning" => Some(DiagnosticBuiltin::Warning),
+            "$info" => Some(DiagnosticBuiltin::Info),
+            "$fatal" => Some(DiagnosticBuiltin::Fatal),
+            "$display" | "$displayb" | "$displayh" | "$displayo" | "$write" | "$writeb"
+            | "$writeh" | "$writeo" => Some(DiagnosticBuiltin::Display),
+            "$strobe" | "$strobeb" | "$strobeh" | "$strobeo" => Some(DiagnosticBuiltin::Strobe),
+            _ => None,
+        };
+        if let Some(kind) = diagnostic {
+            let mut arguments = Vec::new();
+            self.diagnostic_operands(args, scope, context, &mut arguments)?;
             return Ok(ExprKind::DiagnosticCall {
                 kind,
                 arguments,
@@ -306,17 +403,24 @@ impl Lowerer {
             return Err(self.unsupported("system call", &n.op, &n.source));
         }
         let clock_arg = if n.op == "$past" { 3 } else { 1 };
+        let inherited = || {
+            context.inherited_clock().or_else(|| {
+                matches!(context, ExprContext::Procedural)
+                    .then(|| self.procedure_edge.map(|(_, timing)| timing))
+                    .flatten()
+            })
+        };
         let resolved = if let Some(&raw) = args.get(clock_arg) {
             let info = self.session.pin_mut().expression(raw)?;
             if info.kind == "EmptyArgument" {
-                context.inherited_clock()
+                inherited()
             } else if info.kind == "ClockingEvent" {
                 Some(self.timing(info.timing, scope)?)
             } else {
                 return Err(self.unsupported("sampling clock", &info.kind, &info.source));
             }
         } else {
-            context.inherited_clock()
+            inherited()
         };
         let resolved =
             resolved.ok_or_else(|| self.unsupported("sampling clock", "unresolved", &n.source))?;
@@ -370,10 +474,6 @@ mapped!(binary, BinaryOp, "Add"=>Add, "Subtract"=>Subtract, "Multiply"=>Multiply
     "LogicalAnd"=>LogicalAnd, "LogicalOr"=>LogicalOr, "LogicalImplication"=>LogicalImplication,
     "LogicalEquivalence"=>LogicalEquivalence, "LogicalShiftLeft"=>LogicalShiftLeft,
     "LogicalShiftRight"=>LogicalShiftRight, "ArithmeticShiftLeft"=>ArithmeticShiftLeft, "ArithmeticShiftRight"=>ArithmeticShiftRight);
-mapped!(compound, CompoundAssignmentOp, "Add"=>Add, "Subtract"=>Subtract, "Multiply"=>Multiply,
-    "Divide"=>Divide, "Mod"=>Modulo, "BinaryAnd"=>BitAnd, "BinaryOr"=>BitOr, "BinaryXor"=>BitXor,
-    "LogicalShiftLeft"=>LogicalShiftLeft, "LogicalShiftRight"=>LogicalShiftRight,
-    "ArithmeticShiftLeft"=>ArithmeticShiftLeft, "ArithmeticShiftRight"=>ArithmeticShiftRight);
 mapped!(selection, RangeSelectionKind, "Simple"=>Simple, "IndexedUp"=>IndexedUp, "IndexedDown"=>IndexedDown);
 mapped!(conversion, ConversionKind, "Implicit"=>Implicit, "Explicit"=>Explicit, "Propagated"=>Propagated,
     "StreamingConcat"=>StreamingConcat, "BitstreamCast"=>BitstreamCast);

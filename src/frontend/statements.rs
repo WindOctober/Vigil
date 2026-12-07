@@ -11,8 +11,62 @@ impl Lowerer {
         context: ExprContext,
     ) -> Result<StatementId> {
         let n = self.session.pin_mut().statement(raw)?;
+        if !self.loop_indices.is_empty()
+            && (matches!(n.kind.as_str(), "Timed" | "Return")
+                || (n.kind == "Block" && n.op != "Sequential"))
+        {
+            return Err(self.unsupported("for body control flow", &n.kind, &n.source));
+        }
         let statement = match n.kind.as_str() {
             "Empty" => Statement::Empty,
+            "ForLoop" => Statement::For {
+                initializers: n
+                    .items
+                    .into_iter()
+                    .map(|e| self.expression(e, scope, context))
+                    .collect::<Result<_>>()?,
+                condition: self.optional_expr(n.expr, scope, context)?,
+                steps: n
+                    .steps
+                    .into_iter()
+                    .map(|e| self.expression(e, scope, context))
+                    .collect::<Result<_>>()?,
+                body: {
+                    let outer = std::mem::replace(&mut self.in_foreach_body, false);
+                    let body = self.statement_in_context(n.body, scope, context)?;
+                    self.in_foreach_body = outer;
+                    body
+                },
+            },
+            "ForeachLoop" => {
+                let count = n.loop_values.len();
+                let outer = self.loop_multiplier;
+                self.loop_multiplier = outer
+                    .checked_mul(count.max(1))
+                    .filter(|&n| n <= 4096)
+                    .ok_or_else(|| self.unsupported("for", "nested expansion limit", &n.source))?;
+                // Specialize the index at the use site, including packed lvalues:
+                // q[i] is one concrete bit, not a dynamic write to every bit.
+                let var = self.session.pin_mut().symbol(n.symbol)?;
+                let ty = self.ty(var.ty)?;
+                let source = self.source(&var.source);
+                let mut statements = Vec::with_capacity(count);
+                // Foreach is expanded into a block; never bind its exits to an outer for.
+                let enclosing = std::mem::replace(&mut self.in_foreach_body, true);
+                for value in n.loop_values {
+                    let index = self.constant(value, ty.clone(), source)?;
+                    self.loop_indices.insert(n.symbol, index);
+                    statements.push(self.statement_in_context(n.body, scope, context)?);
+                }
+                self.in_foreach_body = enclosing;
+                self.loop_indices.remove(&n.symbol);
+                self.loop_multiplier = outer;
+                Statement::Block {
+                    kind: StatementBlockKind::Sequential,
+                    scope: None,
+                    statements,
+                }
+            }
             "List" => Statement::Block {
                 kind: StatementBlockKind::Sequential,
                 scope: None,
@@ -55,15 +109,59 @@ impl Lowerer {
                     return Err(self.unsupported("local declaration", "module signal", &n.source));
                 };
                 let info = self.session.pin_mut().symbol(n.symbol)?;
-                if info.initializer != 0 {
+                if info.initializer != 0
+                    && self.design.variable(variable).lifetime == VariableLifetime::Automatic
+                {
                     let initializer = self.expression(info.initializer, scope, context)?;
+                    // The declaration is shared across iterations; its initializer
+                    // may not be (e.g. `automatic int j = i`). Evaluate it here.
+                    if !self.loop_indices.is_empty() {
+                        let v = self.design.variable(variable);
+                        if v.is_const {
+                            return Err(self.unsupported(
+                                "for body",
+                                "const local initializer",
+                                &n.source,
+                            ));
+                        }
+                        let assignment = self.design.add_expr(Expr {
+                            kind: ExprKind::Assignment(AssignmentExpr {
+                                target: LValue::Variable(variable),
+                                value: initializer,
+                                kind: AssignmentKind::Blocking,
+                                compound: false,
+                                timing: None,
+                            }),
+                            ty: v.ty.clone(),
+                            source: v.source,
+                        });
+                        let decl = self.design.add_statement(Statement::VariableDecl(variable));
+                        let init = self.design.add_statement(Statement::Expression(assignment));
+                        return Ok(self.design.add_statement(Statement::Block {
+                            kind: StatementBlockKind::Sequential,
+                            scope: None,
+                            statements: vec![decl, init],
+                        }));
+                    }
                     self.design.bind_variable_initializer(variable, initializer);
                 }
                 Statement::VariableDecl(variable)
             }
             "ExpressionStatement" => {
-                Statement::Expression(self.expression(n.expr, scope, context)?)
+                let expr = self.session.pin_mut().expression(n.expr)?;
+                // Pausing the simulator has no effect on an RTL transition.
+                // Only erase the nullary task, never an argument's evaluation.
+                if expr.kind == "Call" && expr.flag && expr.op == "$stop" && expr.args.is_empty() {
+                    Statement::Empty
+                } else {
+                    Statement::Expression(self.lower_expression(expr, scope, context)?)
+                }
             }
+            "Break" | "Continue" if self.in_foreach_body => {
+                return Err(self.unsupported("foreach body control flow", &n.kind, &n.source));
+            }
+            "Break" => Statement::Break,
+            "Continue" => Statement::Continue,
             "Return" => Statement::Return(self.optional_expr(n.expr, scope, context)?),
             "Conditional" => Statement::If {
                 check: check(&n.check)?,
@@ -74,6 +172,7 @@ impl Lowerer {
             "Case" => {
                 let condition = match n.op.as_str() {
                     "Normal" => CaseCondition::Normal,
+                    "Inside" => CaseCondition::Inside,
                     "WildcardXOrZ" => CaseCondition::WildcardXOrZ,
                     "WildcardJustZ" => CaseCondition::WildcardJustZ,
                     other => return Err(self.unsupported("case", other, &n.source)),
@@ -84,7 +183,13 @@ impl Lowerer {
                         matches: item
                             .matches
                             .into_iter()
-                            .map(|id| self.expression(id, scope, context))
+                            .map(|id| {
+                                if condition == CaseCondition::Inside {
+                                    self.inside_item(id, scope, context)
+                                } else {
+                                    self.expression(id, scope, context).map(InsideItem::Value)
+                                }
+                            })
                             .collect::<Result<_>>()?,
                         body: self.statement_in_context(item.body, scope, context)?,
                     });
@@ -123,16 +228,44 @@ impl Lowerer {
                 }
             }
             "ConcurrentAssertion" if n.op == "Expect" => {
-                let expression = self.assertion_temporal(&n, scope, TemporalCategory::Property)?;
-                let action_context = self.assertion_action_context(n.leading_clock, scope)?;
+                let (expression, actions) =
+                    self.clocked_assertion(&n, scope, TemporalCategory::Property)?;
                 Statement::Expect {
                     expression,
-                    actions: self.actions(n.body, n.other, scope, action_context)?,
+                    actions,
                 }
             }
-            // Automatic captures and procedure-context clock inference need a separate adapter.
+            "ConcurrentAssertion" if n.omit_observer => Statement::Empty,
             "ConcurrentAssertion" => {
-                return Err(self.unsupported("procedural concurrent assertion", &n.op, &n.source));
+                if !n.readonly_observer {
+                    return Err(self.unsupported(
+                        "procedural concurrent assertion",
+                        "observer with potential side effects",
+                        &n.source,
+                    ));
+                }
+                let (owner, edge) = self.procedure_edge.ok_or_else(|| {
+                    self.unsupported(
+                        "procedural concurrent assertion",
+                        "requires an edge-triggered process",
+                        &n.source,
+                    )
+                })?;
+                if n.requires_capture || !self.loop_indices.is_empty() {
+                    return Err(self.unsupported(
+                        "procedural concurrent assertion",
+                        "per-attempt value capture",
+                        &n.source,
+                    ));
+                }
+                let id = self.register_directive(
+                    &n,
+                    scope,
+                    owner,
+                    n.assertion_label.clone(),
+                    Some(edge),
+                )?;
+                Statement::ConcurrentAssertion(id)
             }
             kind => return Err(self.unsupported("statement", kind, &n.source)),
         };
@@ -150,7 +283,7 @@ impl Lowerer {
             self.statement_in_context(raw, scope, context).map(Some)
         }
     }
-    fn actions(
+    pub(super) fn actions(
         &mut self,
         pass: u32,
         fail: u32,
@@ -194,6 +327,18 @@ impl Lowerer {
         if n.kind != "ConcurrentAssertion" || n.op == "Expect" {
             return Err(self.unsupported("static assertion", &n.kind, &n.source));
         }
+        self.register_directive(&n, scope, owner, name, None)?;
+        Ok(())
+    }
+
+    fn register_directive(
+        &mut self,
+        n: &bridge::AstStatement,
+        scope: ScopeId,
+        owner: ScopeId,
+        name: String,
+        procedure_edge: Option<TimingId>,
+    ) -> Result<PropertyId> {
         let kind = match n.op.as_str() {
             "Assert" => PropertyKind::Assert,
             "Assume" => PropertyKind::Assume,
@@ -207,25 +352,68 @@ impl Lowerer {
         } else {
             TemporalCategory::Property
         };
-        let expression = self.assertion_temporal(&n, scope, category)?;
-        let action_context = self.assertion_action_context(n.leading_clock, scope)?;
-        let actions = self.actions(n.body, n.other, scope, action_context)?;
+        let (expression, actions) = self.clocked_assertion(n, scope, category)?;
+        if let Some(edge) = procedure_edge {
+            let TemporalExprKind::Clocking { timing, .. } = self.design.temporal(expression).kind
+            else {
+                unreachable!()
+            };
+            let clock = |id| crate::environment::clock(&self.design, id).map_err(FrontendError);
+            if clock(edge)? != clock(timing)? {
+                return Err(self.unsupported(
+                    "procedural concurrent assertion",
+                    "cross-clock pending attempts",
+                    &n.source,
+                ));
+            }
+            if !actions.is_diagnostic_only(&self.design) {
+                return Err(self.unsupported(
+                    "procedural concurrent assertion",
+                    "action with side effects",
+                    &n.source,
+                ));
+            }
+        }
         let source = self.source(&n.source);
-        self.design.add_property(Property {
+        Ok(self.design.add_property(Property {
             id: PropertyId(0),
             name,
             scope: owner,
             kind,
+            procedural: procedure_edge.is_some(),
+            auxiliary: false,
             expression,
             actions,
             source,
-        });
-        Ok(())
+        }))
     }
     pub(super) fn timing(&mut self, raw: u32, scope: ScopeId) -> Result<TimingId> {
         let n = self.session.pin_mut().timing(raw)?;
         let kind = match n.kind.as_str() {
-            "ImplicitEvent" => TimingControlKind::ImplicitEvent,
+            "ImplicitEvent" => {
+                let signals = if n.sensitivity_known {
+                    let mut signals = Vec::new();
+                    for raw in n.items {
+                        match self.value_binding(raw, scope)? {
+                            Binding::Signal(id) => signals.push(id),
+                            Binding::Constant(_) => {}
+                            _ => {
+                                return Err(self.unsupported(
+                                    "implicit sensitivity",
+                                    "non-signal",
+                                    &n.source,
+                                ));
+                            }
+                        }
+                    }
+                    signals.sort_unstable();
+                    signals.dedup();
+                    Some(signals)
+                } else {
+                    None
+                };
+                TimingControlKind::ImplicitEvent { signals }
+            }
             "SignalEvent" => TimingControlKind::SignalEvent {
                 edge: match n.edge.as_str() {
                     "None" => EdgeKind::None,
@@ -247,15 +435,6 @@ impl Lowerer {
         };
         let source = self.source(&n.source);
         Ok(self.design.add_timing(TimingControl { kind, source }))
-    }
-
-    fn assertion_action_context(&mut self, raw: u32, scope: ScopeId) -> Result<ExprContext> {
-        if raw == 0 {
-            return Err(FrontendError(
-                "Slang analysis did not provide a unique assertion leading clock".into(),
-            ));
-        }
-        Ok(ExprContext::AssertionAction(self.timing(raw, scope)?))
     }
 }
 

@@ -10,6 +10,7 @@ use super::{
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Design {
     pub name: String,
+    pub(crate) source_files: Vec<String>,
     scopes: Vec<Scope>,
     modules: Vec<ModuleDefinition>,
     packages: Vec<Package>,
@@ -18,6 +19,9 @@ pub struct Design {
     model_functions: Vec<FunctionId>,
     observation_variables: Vec<VariableId>,
     variables: Vec<Variable>,
+    pub(crate) call_scratch: std::collections::BTreeSet<VariableId>,
+    /// Canonical transition storage for a static local declaration.
+    pub(crate) static_slots: std::collections::BTreeMap<VariableId, SignalId>,
     signals: Vec<Signal>,
     pub timings: Vec<TimingControl>,
     pub expressions: Vec<Expr>,
@@ -33,6 +37,7 @@ impl Design {
     pub fn new(name: impl Into<String>) -> Self {
         Self {
             name: name.into(),
+            source_files: Vec::new(),
             scopes: vec![Scope {
                 id: ScopeId::ROOT,
                 name: String::new(),
@@ -48,6 +53,8 @@ impl Design {
             model_functions: Vec::new(),
             observation_variables: Vec::new(),
             variables: Vec::new(),
+            call_scratch: Default::default(),
+            static_slots: Default::default(),
             signals: Vec::new(),
             timings: Vec::new(),
             expressions: Vec::new(),
@@ -114,7 +121,7 @@ impl Design {
             ExprKind::Assignment(assignment) => {
                 assert!(
                     assignment.kind == AssignmentKind::Blocking
-                        && assignment.op.is_none()
+                        && !assignment.compound
                         && assignment.timing.is_none(),
                     "continuous driver requires a plain untimed assignment expression"
                 );
@@ -362,6 +369,11 @@ impl Design {
 
     pub fn scope(&self, id: ScopeId) -> &Scope {
         &self.scopes[id.0 as usize]
+    }
+
+    pub(crate) fn enclosing_function(&self, scope: ScopeId) -> Option<ScopeId> {
+        std::iter::successors(Some(scope), |&s| self.scope(s).parent)
+            .find(|&s| self.scope(s).kind == ScopeKind::Function)
     }
     pub fn module(&self, id: ModuleId) -> &ModuleDefinition {
         &self.modules[id.0 as usize]

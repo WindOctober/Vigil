@@ -1,6 +1,6 @@
 use super::{
     AssertionActionBlock, CaseCondition, ExprId, ImmediateAssertionKind, ImmediateAssertionTiming,
-    PropertyKind, ScopeId, StatementId, TemporalId, TimingId, UniquePriorityCheck, VariableId,
+    ScopeId, StatementId, TemporalId, TimingId, UniquePriorityCheck, VariableId,
 };
 
 /// Mirrors Slang's sequential and parallel block categories.
@@ -22,8 +22,16 @@ pub enum Statement {
         statements: Vec<StatementId>,
     },
     VariableDecl(VariableId),
+    For {
+        initializers: Vec<ExprId>,
+        condition: Option<ExprId>,
+        steps: Vec<ExprId>,
+        body: StatementId,
+    },
     /// Executes an expression, including ordinary/compound assignments and calls.
     Expression(ExprId),
+    Break,
+    Continue,
     Return(Option<ExprId>),
     Timed {
         timing: TimingId,
@@ -64,14 +72,8 @@ pub enum Statement {
         condition: ExprId,
         actions: AssertionActionBlock,
     },
-    /// A procedural concurrent assertion at this control-flow position.
-    /// It must not be hoisted into the design's static property collection.
-    /// Attempt activation, value capture, and scheduling are not evaluated by VIR.
-    ConcurrentAssertion {
-        kind: PropertyKind,
-        expression: TemporalId,
-        actions: AssertionActionBlock,
-    },
+    /// Start an attempt of this directive at this control-flow position.
+    ConcurrentAssertion(super::PropertyId),
     /// Starts a property evaluation and blocks the enclosing process until completion.
     /// This is distinct from a static assertion item or an asynchronous attempt.
     Expect {
@@ -82,6 +84,6 @@ pub enum Statement {
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct CaseItem {
-    pub matches: Vec<ExprId>,
+    pub matches: Vec<super::InsideItem>,
     pub body: StatementId,
 }

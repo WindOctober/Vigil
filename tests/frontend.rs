@@ -41,6 +41,80 @@ fn fixture(top: &str) -> CompileRequest {
 }
 
 #[test]
+fn unnamed_generate_references_are_read_only_and_opt_in_for_temporal_lemmas() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("dut.sv");
+    let mut request = fixture("dut");
+    request.source_files = vec![path.display().to_string()];
+    let rtl = r#"module lane; bit q; endmodule
+        module dut(input bit clk);
+          for (genvar k=2; k>=0; k-=2) begin : gen_ports
+            if (1) begin lane u(); end
+          end"#;
+    std::fs::write(&path, format!("{rtl}\nendmodule")).unwrap();
+    let lemmas = r#"(* vig_scope="dut" *) module L;
+        (* vig_temporal_lemma *) property Ready;
+          @(posedge clk) s_eventually gen_ports[0].genblk1.u.q;
+        endproperty endmodule"#;
+    let bind = |source| {
+        vigil::frontend::Lowering::for_targets(&[])
+            .with_lemmas(source, "lemmas.sva")
+            .design(&request)
+    };
+    let design = bind(lemmas).unwrap().design;
+    assert!(design.properties().iter().any(|p| p.name == "Ready"));
+    let state = vigil::symbolic::State::arbitrary(&design).unwrap();
+    for k in [0, 2] {
+        state
+            .resolve_signal(&format!("dut.gen_ports[{k}].genblk1.u.q"))
+            .unwrap();
+    }
+    let write = lemmas.replace("gen_ports[0].genblk1.u.q;", "(gen_ports[0].genblk1.u.q++);");
+    assert!(bind(&write).is_err());
+
+    // The identical read is not a legal external name in a pure RTL session.
+    std::fs::write(
+        &path,
+        format!("{rtl}\nwire x = gen_ports[0].genblk1.u.q;\nendmodule"),
+    )
+    .unwrap();
+    let error = lower(&request).unwrap_err().to_string();
+    assert!(
+        error.contains("cannot reference unnamed generate block"),
+        "{error}"
+    );
+}
+
+#[test]
+fn procedural_for_refuses_to_truncate_or_discard_induction_effects() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("dut.sv");
+    let mut request = fixture("dut");
+    request.source_files = vec![path.to_string_lossy().into_owned()];
+    for (header, stmt, diagnostic) in [
+        ("int i=0; i<n; i++", "q <= i;", "symbolic for condition"),
+        ("bit [1:0] i=0; i<4; i++", "q <= i;", "4096 iterations"),
+        (
+            "int i=0; i<3; i++",
+            "if (n) i[0]=0;",
+            "symbolic for condition",
+        ),
+        (
+            "int i=0; i<3; i++",
+            "@(posedge clk) q<=i;",
+            "unsupported step statement",
+        ),
+    ] {
+        std::fs::write(&path, format!("module dut(input bit clk, input int n, output int q); always @(posedge clk) for ({header}) {stmt} endmodule")).unwrap();
+        let design = lower(&request).unwrap().design;
+        let err = vigil::symbolic::transition::TransitionSystem::with_expressions(&design, &[])
+            .unwrap_err()
+            .to_string();
+        assert!(err.contains(diagnostic), "{err}");
+    }
+}
+
+#[test]
 fn named_assertions_use_each_calls_bound_arguments_clock_and_repetition() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("dut.sv");
@@ -356,10 +430,7 @@ fn embedded_nul_is_rejected_in_every_request_field() {
 #[test]
 fn lowering_rejects_unsupported_active_nodes_without_returning_a_partial_design() {
     for (top, expected) in [
-        ("lowering_loop", "ForLoop"),
         ("lowering_random", "$random"),
-        ("lowering_promoted", "compound assignment"),
-        ("lowering_procedural", "procedural concurrent assertion"),
         ("lowering_task", "ordinary user functions"),
     ] {
         let mut request = fixture("lowering_boundaries");
@@ -489,7 +560,7 @@ fn lowering_retains_four_state_types_streaming_and_sampling_structure() {
         .expressions
         .iter()
         .find_map(|e| match &e.kind {
-            ExprKind::Assignment(a) if a.op == Some(CompoundAssignmentOp::BitXor) => Some(a),
+            ExprKind::Assignment(a) if a.compound => Some(a),
             _ => None,
         })
         .unwrap();
@@ -497,11 +568,13 @@ fn lowering_retains_four_state_types_streaming_and_sampling_structure() {
     while let ExprKind::Cast { value, .. } = d.expression(rhs).kind {
         rhs = value;
     }
-    assert!(
-        matches!(&d.expression(rhs).kind, ExprKind::Constant(bits)
-        if bits.value == [3]),
-        "compound RHS must not apply XOR twice"
-    );
+    assert!(matches!(
+        d.expression(rhs).kind,
+        ExprKind::Binary {
+            op: BinaryOp::BitXor,
+            ..
+        }
+    ));
     let active = d.signals().iter().find(|s| s.name == "active").unwrap();
     assert_eq!(active.storage, SignalStorage::Net(NetKind::Wire));
     assert!(d.continuous_assignments().iter().any(
@@ -589,10 +662,7 @@ fn lfsr_preserves_specialization_assertions_and_function_bodies() {
         assert!(function.body.is_some());
         assert!(design.expressions.iter().any(|e| matches!(
             &e.kind,
-            ExprKind::Assignment(AssignmentExpr {
-                op: Some(CompoundAssignmentOp::BitXor),
-                ..
-            })
+            ExprKind::Assignment(AssignmentExpr { compound: true, .. })
         )));
         assert!(
             design.expressions.iter().any(

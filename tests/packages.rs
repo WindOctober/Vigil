@@ -24,6 +24,126 @@ fn lower(source: &str) -> Result<frontend::LoweredDesign, frontend::FrontendErro
     frontend::lower(&request(&path))
 }
 
+#[test]
+fn tagged_and_soft_packed_unions_are_not_lowered_as_shared_equal_width_views() {
+    for qualifier in ["tagged packed", "soft"] {
+        let source = format!(
+            "package p; typedef union {qualifier} {{ logic [7:0] a; logic b; }} view_t; endpackage module top; p::view_t q; endmodule"
+        );
+        let error = lower(&source).unwrap_err().to_string();
+        assert!(
+            error.contains("tagged and soft packed unions are not supported"),
+            "{error}"
+        );
+    }
+}
+
+#[test]
+fn unused_functions_do_not_require_vir_but_assertion_callees_do() {
+    let source = r#"
+package logs;
+    function automatic string render(input int n);
+        return $sformatf("%0d", n);
+    endfunction
+endpackage
+module top(input bit clk, input int n);
+    import logs::*;
+    function automatic bit positive(input int v); return v > 0; endfunction
+    function automatic bit ready(input int v); return positive(v); endfunction
+    A: assert property (@(posedge clk) ready(n));
+endmodule"#;
+    let d = lower(source).unwrap().design;
+    for name in ["ready", "positive"] {
+        assert!(
+            d.functions()
+                .iter()
+                .any(|f| f.name == name && f.body.is_some())
+        );
+    }
+    assert!(!d.functions().iter().any(|f| f.name == "render"));
+
+    let used = source.replace("ready(n));", "render(n) == \"1\");");
+    assert!(
+        lower(&used)
+            .unwrap_err()
+            .to_string()
+            .contains("unsupported system call $sformatf")
+    );
+    // Filtering VIR must not hide a Slang error even in an uncalled function.
+    let invalid = source.replace("return $sformatf(\"%0d\", n);", "return missing_signal;");
+    assert!(
+        lower(&invalid)
+            .unwrap_err()
+            .to_string()
+            .contains("missing_signal")
+    );
+}
+
+#[test]
+fn function_selection_follows_the_selected_instances_ports_and_bound_monitors() {
+    let source = r#"
+function automatic bit unit_default(); return 1'b1; endfunction
+package p;
+    function automatic string debug_text(int x); return $sformatf("%0d", x); endfunction
+    function automatic bit leaf(bit x); return !x; endfunction
+    function automatic bit checked(bit x); return leaf(x); endfunction
+    function automatic bit masked(bit x); return !x; endfunction
+endpackage
+module other(input int x, output string y);
+    assign y = p::debug_text(x);
+endmodule
+module child(input bit clk, x);
+    function automatic string dead_caller(int i); return p::debug_text(i); endfunction
+    if (0) begin : inactive
+        string ignored;
+        assign ignored = p::debug_text(x);
+    end
+endmodule
+module monitor(input bit clk, x);
+    default disable iff (p::masked(x));
+    property enabled; @(posedge clk) p::checked(x); endproperty
+    A: assert property (enabled);
+endmodule
+bind child monitor m(.*);
+module top(input bit clk, x);
+    function automatic bit port_arg(bit v = unit_default()); return !v; endfunction
+    child c(clk, port_arg(x));
+endmodule"#;
+    let d = lower(source).unwrap().design;
+    let names: Vec<_> = d.functions().iter().map(|f| f.name.as_str()).collect();
+    for live in ["checked", "leaf", "masked", "port_arg", "unit_default"] {
+        assert!(names.contains(&live), "missing live function {live}");
+    }
+    assert!(!names.contains(&"debug_text") && !names.contains(&"dead_caller"));
+
+    // The same compiled files, with that other module now selected as a top.
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("design.sv");
+    std::fs::write(&path, source).unwrap();
+    let mut req = request(&path);
+    req.top_modules.push("other".into());
+    let err = frontend::lower(&req).unwrap_err().to_string();
+    assert!(err.contains("unsupported system call $sformatf"), "{err}");
+}
+
+#[test]
+fn uncalled_function_with_static_initialization_is_not_erased() {
+    let source = r#"
+module top;
+    int calls;
+    function automatic int bump(); return ++calls; endfunction
+    function automatic int uncalled();
+        begin : inner
+            static int seed = bump();
+            return seed;
+        end
+    endfunction
+endmodule"#;
+    let d = lower(source).unwrap().design;
+    assert!(d.functions().iter().any(|f| f.name == "uncalled"));
+    assert!(d.functions().iter().any(|f| f.name == "bump"));
+}
+
 fn constant(d: &Design, value: &ParameterValue) -> u64 {
     let ParameterValue::Value(id) = value else {
         panic!("value parameter")
@@ -213,9 +333,8 @@ endmodule
             .iter()
             .any(|p| p.direct_writes(d).contains(&shared.id))
     );
-    // The IR retains runtime function bodies, but the current executor still
-    // refuses unvalidated RTL calls instead of treating them as constants.
-    assert!(TransitionSystem::with_expressions(d, &[]).is_err());
+    // Slang binds the default read of package storage as a call-site argument.
+    TransitionSystem::with_expressions(d, &[]).unwrap();
 }
 
 #[test]
@@ -426,7 +545,7 @@ fn illegal_package_lookup_and_unsupported_members_fail_closed() {
     for source in [
         "package p; class C; int x; endclass endpackage module top; endmodule",
         "package p; task t; endtask endpackage module top; endmodule",
-        "package p; typedef struct { int x; } S; endpackage module top; endmodule",
+        "package p; typedef struct { int x = 13; } S; endpackage module top; endmodule",
     ] {
         assert!(
             lower(source).is_err(),

@@ -51,11 +51,15 @@ pub enum VirType {
         range: IndexRange,
         signed: bool,
     },
-    PackedStruct {
+    PackedAggregate {
+        kind: PackedAggregateKind,
         width: BitWidth,
         signed: bool,
         four_state: bool,
-        fields: std::sync::Arc<[PackedField]>,
+        fields: std::sync::Arc<[RecordField]>,
+    },
+    UnpackedStruct {
+        fields: std::sync::Arc<[RecordField]>,
     },
     FixedArray {
         element: Box<VirType>,
@@ -64,20 +68,33 @@ pub enum VirType {
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub struct PackedField {
+pub struct RecordField {
     pub name: String,
-    /// Offset from the least significant bit of the containing struct.
+    /// Offset in the storage encoding, not an SV bit index for an unpacked record.
     pub offset: u32,
     pub ty: VirType,
 }
 
 impl VirType {
-    pub fn packed_field(&self, index: u32) -> Option<&PackedField> {
+    pub fn is_unpacked_storage(&self) -> bool {
+        matches!(self, Self::FixedArray { .. } | Self::UnpackedStruct { .. })
+    }
+
+    pub fn record_field(&self, index: u32) -> Option<&RecordField> {
         match self {
-            Self::PackedStruct { fields, .. } => fields.get(index as usize),
+            Self::PackedAggregate { fields, .. } | Self::UnpackedStruct { fields } => {
+                fields.get(index as usize)
+            }
             _ => None,
         }
     }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum PackedAggregateKind {
+    Struct,
+    /// Equal-width, untagged views of one word.
+    Union,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]

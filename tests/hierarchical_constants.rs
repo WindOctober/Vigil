@@ -17,10 +17,9 @@ endmodule
 "#,
     )
     .unwrap();
-    let path = dir.path().join("case.json");
-    let mut config =
-        json!({"top":"dut", "files":["design.sv"], "targets":["Live"], "clocks":["clk"]});
-    std::fs::write(&path, config.to_string()).unwrap();
+    let path = dir.path().join("vigil.toml");
+    let mut config = json!({"version":1,"design":{"top":"dut","files":["design.sv"]},"verify":{"targets":["Live"]},"clock":[{"signal":"clk"}]});
+    std::fs::write(&path, toml::to_string(&config).unwrap()).unwrap();
     let strict = Case::read(&path).unwrap();
     let result = vigil::ffi::compile(&strict.request).unwrap();
     assert!(!result.ok);
@@ -33,8 +32,8 @@ endmodule
         result.diagnostics
     );
 
-    config["allow_hierarchical_const"] = json!(true);
-    std::fs::write(&path, config.to_string()).unwrap();
+    config["design"]["allow_hierarchical_const"] = json!(true);
+    std::fs::write(&path, toml::to_string(&config).unwrap()).unwrap();
     let compatible = Case::read(&path).unwrap();
     let result = vigil::ffi::compile(&compatible.request).unwrap();
     assert!(result.ok, "{:?}", result.diagnostics);
@@ -60,27 +59,12 @@ endmodule
         .collect();
     widths.sort();
     assert_eq!(widths, [1, 2, 3]);
-
-    // Imported catalog descriptors reach exactly the same native option.
-    let legacy = json!({"schema_version":1, "case_id":"compat", "top":"dut",
-        "configuration":{"kind":"source_files", "parameters":{}},
-        "inputs":{"files":["design.sv"]},
-        "frontend":{"profile":"plain", "options":["--allow-hierarchical-const"], "defines":[], "include_dirs":[]},
-        "targets":["Live"], "clocks":["clk"]});
-    std::fs::write(&path, legacy.to_string()).unwrap();
-    let imported = Case::read(&path).unwrap();
-    assert!(vigil::ffi::compile(&imported.request).unwrap().ok);
-    let mut legacy = legacy;
-    legacy["frontend"]["options"] =
-        json!(["--allow-hierarchical-const", "--ignore-unknown-modules"]);
-    std::fs::write(&path, legacy.to_string()).unwrap();
-    assert!(Case::read(&path).is_err());
 }
 
 #[test]
 fn original_fifo_inputs_pass_compilation_without_rewriting_hierarchical_constants() {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("benchmark/Liveness");
-    let case = Case::read(&root.join("cases/LIV-000351/case.json")).unwrap();
+    let case = Case::read(&root.join("cases/LIV-000351/vigil.toml")).unwrap();
     let result = vigil::ffi::compile(&case.request).unwrap();
     assert!(result.ok, "{:?}", result.diagnostics);
 }

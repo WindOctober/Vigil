@@ -22,8 +22,11 @@ impl Package {
         // Placeholder artifacts: these tests configure metadata, never link them.
         fs::write(root.join("lib/debug.a"), []).unwrap();
         fs::write(root.join("lib/release.a"), []).unwrap();
-        fs::write(package.join("slangConfigVersion.cmake"),
-            "set(PACKAGE_VERSION 12.0.0)\nset(PACKAGE_VERSION_COMPATIBLE TRUE)\nset(PACKAGE_VERSION_EXACT TRUE)\n").unwrap();
+        fs::write(
+            package.join("slangConfigVersion.cmake"),
+            "set(PACKAGE_VERSION 12.1.0)\nset(PACKAGE_VERSION_COMPATIBLE TRUE)\n",
+        )
+        .unwrap();
         let configs = if release { "DEBUG;RELEASE" } else { "DEBUG" };
         fs::write(
             package.join("slangConfig.cmake"),
