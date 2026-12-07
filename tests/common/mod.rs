@@ -16,7 +16,7 @@ pub fn rtl(text: &str) -> Rtl {
 pub fn lfsr_initial(design: &vigil::vir::Design) -> vigil::initialization::InitialState {
     let case = vigil::case::Case::read(std::path::Path::new(concat!(
         env!("CARGO_MANIFEST_DIR"),
-        "/benchmark/Liveness/cases/LIV-000422/case.json"
+        "/benchmark/Liveness/cases/LIV-000422/vigil.toml"
     )))
     .unwrap();
     case.initialization.resolve(design).unwrap()

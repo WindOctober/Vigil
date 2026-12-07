@@ -14,7 +14,8 @@ fn run(
     let dir = tempfile::tempdir().unwrap();
     let workspace = dir.path().join("proof");
     fs::create_dir(&workspace).unwrap();
-    let script = dir.path().join("codex");
+    std::fs::create_dir(dir.path().join("tools")).unwrap();
+    let script = dir.path().join("tools/codex");
     fs::write(&script, format!("#!/bin/sh\nset -eu\n{body}\n")).unwrap();
     fs::set_permissions(&script, fs::Permissions::from_mode(0o700)).unwrap();
     let config = Config::default()

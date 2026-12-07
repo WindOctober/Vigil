@@ -2,6 +2,7 @@
 /tools/slang-src/
 /tools/slang-build/
 /tools/slang-v*/
+/tools/slang-master*/
 
 # Rust/build outputs for future local tooling
 /target/

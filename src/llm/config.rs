@@ -8,7 +8,9 @@ use super::{Error, ErrorKind, Result};
 pub struct Config {
     pub(crate) executable: PathBuf,
     pub(crate) model: Option<String>,
+    pub(crate) fallback_model: Option<String>,
     pub(crate) profile: Option<String>,
+    pub(crate) config_overrides: Vec<String>,
     pub(crate) effort: String,
     pub(crate) timeout: Duration,
     pub(crate) max_request_bytes: usize,
@@ -20,7 +22,9 @@ impl Default for Config {
         Self {
             executable: "codex".into(),
             model: Some("gpt-6.2-sol".into()),
+            fallback_model: Some("gpt-6.1-sol".into()),
             profile: None,
+            config_overrides: Vec::new(),
             effort: "medium".into(),
             timeout: Duration::from_secs(900),
             max_request_bytes: 1024 * 1024,
@@ -53,13 +57,38 @@ impl Config {
 
     pub fn with_model(mut self, model: String) -> Result<Self> {
         validate_name(&model)?;
+        if model != "gpt-6.2-sol" {
+            self.fallback_model = None;
+        }
         self.model = Some(model);
+        Ok(self)
+    }
+
+    pub fn with_fallback_model(mut self, model: Option<String>) -> Result<Self> {
+        if let Some(m) = &model {
+            validate_name(m)?;
+        }
+        self.fallback_model = model;
         Ok(self)
     }
 
     pub fn with_profile(mut self, profile: String) -> Result<Self> {
         validate_name(&profile)?;
         self.profile = Some(profile);
+        Ok(self)
+    }
+
+    pub fn with_config_override(mut self, entry: String) -> Result<Self> {
+        if entry.trim().is_empty()
+            || entry.len() > 4096
+            || entry.chars().any(|c| c == '\0' || c == '\n' || c == '\r')
+        {
+            return Err(Error::new(
+                ErrorKind::Configuration,
+                "invalid Codex config override",
+            ));
+        }
+        self.config_overrides.push(entry);
         Ok(self)
     }
 
@@ -119,8 +148,16 @@ impl Config {
         if let Some(model) = get("VIGIL_CODEX_MODEL")? {
             config = config.with_model(model)?;
         }
+        if let Some(fallback) = get("VIGIL_CODEX_FALLBACK_MODEL")? {
+            config = config.with_fallback_model((!fallback.is_empty()).then_some(fallback))?;
+        }
         if let Some(profile) = get("VIGIL_CODEX_PROFILE")? {
             config = config.with_profile(profile)?;
+        }
+        if let Some(overrides) = get("VIGIL_CODEX_CONFIG")? {
+            for entry in overrides.lines().map(str::trim).filter(|s| !s.is_empty()) {
+                config = config.with_config_override(entry.to_owned())?;
+            }
         }
         if let Some(effort) = get("VIGIL_CODEX_EFFORT")? {
             config = config.with_effort(effort)?;

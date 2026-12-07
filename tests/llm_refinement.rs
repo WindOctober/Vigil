@@ -135,7 +135,7 @@ fn native_candidates_cannot_change_target_environment_or_hardware() {
 }
 
 #[test]
-fn fixed_rtl_is_rechecked_before_each_candidate() {
+fn fixed_rtl_stays_pinned_until_a_new_task_is_created() {
     let (_source, req) = request();
     let p = Task::new(
         req.clone(),
@@ -145,6 +145,8 @@ fn fixed_rtl_is_rechecked_before_each_candidate() {
         Default::default(),
     )
     .unwrap();
+    let cert = candidate("distance(3'(q))");
+    let before = p.lower(&cert).unwrap();
     let source = &req.source_files[0];
     let original = std::fs::read_to_string(source).unwrap();
     std::fs::write(
@@ -152,10 +154,18 @@ fn fixed_rtl_is_rechecked_before_each_candidate() {
         original.replace("assume (rst_n)", "assume (!rst_n)"),
     )
     .unwrap();
-    assert!(
-        p.lower(&candidate("distance(3'(q))"))
-            .unwrap_err()
-            .contains("fixed elaborated RTL")
+    assert_eq!(p.lower(&cert).unwrap(), before);
+    let fresh = Task::new(
+        req,
+        "Goal_A".into(),
+        InitialState::Declarations,
+        vec!["clk".into()],
+        Default::default(),
+    )
+    .unwrap();
+    assert_ne!(
+        fresh.lower(&cert).unwrap().design.design,
+        before.design.design
     );
 }
 
@@ -202,45 +212,41 @@ sh -c "$check" > passed.json
 }
 
 #[test]
-fn a_diagnostic_pass_cannot_authorize_modified_final_bytes_or_forged_reports() {
+fn acceptance_saves_only_submitted_bytes_not_workspace_edits_or_agent_reports() {
     let good = candidate("distance(3'(q))");
     let bad = good.replace("vig_transitions=\"T0\"", "vig_transitions=\"none\"");
     let body = format!(
         r#"
-cat > candidate.txt <<'CERT'
+cat > submitted.sva <<'CERT'
 {good}
 CERT
-check=$(sed -n '/^Checker command:$/{{n;p;}}' prompt.txt)
-sh -c "$check" > passed.json
 cat > candidate.txt <<'CERT'
 {bad}
 CERT
-echo '{{"verdict":"Proven"}}' > report.json
+echo '{{"verdict":"CoverageFailed"}}' > report.json
+check=$(sed -n '/^Checker command:$/{{n;s/candidate.txt$/submitted.sva/p;}}' prompt.txt)
+sh -c "$check"
 "#
     );
     let (_mock, config) = mock(&body);
     let dir = tempfile::tempdir().unwrap();
     let report = serde_json::to_value(
-        session::run(
+        session::run_turn(
             "Propose a graph; only abstraction coverage is checked.",
             &config,
             &mut |source| check(&problem().1, source, &solver()),
             Path::new(env!("CARGO_BIN_EXE_vigil")),
             &dir.path().join("run"),
             2,
+            vigil::llm::codex::Turn::Start,
         )
         .unwrap(),
     )
     .unwrap();
     assert_eq!(checks(&report)[0]["accepted"], true);
-    assert_eq!(report["accepted"], false);
-    assert!(report["certificate"].is_null());
+    assert_eq!(report["accepted"], true);
     assert_eq!(
-        report["final_check"]["feedback"]["verdict"],
-        "CoverageFailed"
-    );
-    assert_eq!(
-        std::fs::read_to_string(dir.path().join("run/check-000.txt")).unwrap(),
+        std::fs::read_to_string(report["certificate"].as_str().unwrap()).unwrap(),
         format!("{good}\n")
     );
 }
@@ -273,4 +279,59 @@ fn symlink_candidates_are_rejected() {
     let dir = tempfile::tempdir().unwrap();
     std::os::unix::fs::symlink("/dev/null", dir.path().join("candidate.txt")).unwrap();
     assert!(vigil::workspace::read_candidate(&dir.path().join("candidate.txt")).is_err());
+}
+
+#[test]
+fn cyber_flag_fallback_uses_clean_isolated_workspace_and_mailbox() {
+    let good = candidate("distance(3'(q))");
+    let bad = good.replace("vig_transitions=\"T0\"", "vig_transitions=\"none\"");
+    // First attempt (default gpt-6.2-sol) writes scratch + submits a bad candidate, then gets cyber-flagged.
+    // Fallback attempt (gpt-6.1-sol) verifies clean workspace, empty .checks mailbox, same relative depth, and succeeds.
+    let body = format!(
+        r#"
+model=""
+while [ "$#" -gt 0 ]; do
+    if [ "$1" = "--model" ]; then model="$2"; shift 2; continue; fi
+    shift
+done
+check=$(sed -n '/^Checker command:$/{{n;p;}}' prompt.txt)
+if [ "$model" = "gpt-6.2-sol" ]; then
+    echo "stale draft" > scratch.txt
+    cat > candidate.txt <<'CERT'
+{bad}
+CERT
+    sh -c "$check" > failed.json && exit 70
+    echo "This content was flagged for possible cybersecurity risk." >&2
+    exit 1
+fi
+test "$model" = "gpt-6.1-sol"
+test ! -e scratch.txt
+test ! -e candidate.txt
+test "$(basename "$PWD")" = "proof-fallback"
+test "$(ls -A .checks | wc -l)" -eq 0
+cat > candidate.txt <<'CERT'
+{good}
+CERT
+sh -c "$check" > passed.json
+"#
+    );
+    let (_mock, config) = mock(&body);
+    let dir = tempfile::tempdir().unwrap();
+    let report = serde_json::to_value(
+        session::run(
+            "Propose a graph; only abstraction coverage is checked.",
+            &config,
+            &mut |source| check(&problem().1, source, &solver()),
+            Path::new(env!("CARGO_BIN_EXE_vigil")),
+            &dir.path().join("run"),
+            2,
+        )
+        .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(report["accepted"], true, "{report}");
+    assert_eq!(report["fallback_from"], "gpt-6.2-sol", "{report}");
+    assert_eq!(report["model"], "gpt-6.1-sol", "{report}");
+    assert!(dir.path().join("run/proof/scratch.txt").exists());
+    assert!(!dir.path().join("run/proof-fallback/scratch.txt").exists());
 }

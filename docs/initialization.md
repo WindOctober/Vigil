@@ -1,107 +1,103 @@
 # Initial States
 
-`frontend::lower_with_startup` binds a `Sequence` alongside RTL and the proof
-in one Slang session. Each boundary's `assume` is a side-effect-free, one-bit
-SV expression, resolved in its configured instance scope. `hold` resolves
-top-level input names to signal IDs; it is invalid at the first boundary.
-The returned `ResolvedSequence` retains these predicates, hold bindings, and
-the unspecified-storage policy. The caller supplies them to initialization;
-binding alone neither executes the protocol nor adds RTL assumptions.
+`frontend::lower_with_startup` binds a startup `Sequence` alongside the RTL and proof
+in one Slang session. Each boundary's `assume` is a side-effect-free 1-bit SV expression
+resolved in its configured instance scope; `hold` resolves top-level input names to
+signal IDs (invalid on boundary 0).
 
-`TransitionSystem::initial_state` combines source effects, an explicitly supplied
-low-level protocol, and the unspecified-storage policy into one predicate `I`.
-The default policy uses source initialization with language defaults. A case can
-instead select arbitrary known initial values for unspecified storage:
+`TransitionSystem::initial_state` combines source initialization, an optional startup
+protocol, and the unspecified-storage policy into one initial predicate `I`. Source
+effects include constant declaration initializers, race-free zero-time blocking `initial`
+assignments, and immediate initial assumptions at their execution positions.
 
-```json
-"initialization": { "kind": "symbolic" }
+## Unspecified-Storage Policy
+
+By default (`language_default`), unspecified four-state storage starts at `X` and
+two-state storage at `0`. A case can instead assign arbitrary known 0/1 bits to
+unspecified storage:
+
+```toml
+[initialization]
+kind = "symbolic"
 ```
 
-This preserves declaration initializers, supported `initial` assignments, and
-source initial assumptions. Only otherwise unspecified storage receives fresh
-symbolic 0/1 bits; it is neither fixed to zero nor assigned X/Z. This policy does
-not change expression evaluation to two-state semantics or restrict external
-inputs. `verification::task::Task` owns this configuration together with the target,
-clocks, and environment. Direct certificate checks and LLM sessions use the same
-task; the LLM transport neither selects nor implements initialization.
+This preserves declaration initializers, supported `initial` assignments, and source
+initial assumptions; only otherwise unspecified storage receives fresh symbolic bits.
+It does not change expression evaluation to two-state semantics or restrict external
+inputs.
 
-Protocol types and policies live in `initialization`. The frontend only binds
-protocol expressions to VIR; the task selects their initialization policy.
-Filesystem handoff is handled by `workspace`, and `reporting` serializes typed
-checker outcomes without participating in acceptance decisions.
+## Asynchronous Reset Startup
 
-An asynchronous reset startup is selected separately:
+An asynchronous reset pulse can be configured with:
 
-```json
-"initialization": { "kind": "reset", "signal": "rst_ni", "active_level": 0 }
+```toml
+[initialization]
+kind = "reset"
+signal = "rst_ni"
+active_level = 0
 ```
 
-This executes inactive-to-active-to-inactive input boundaries through the RTL
-transition relation, with other inputs stable. The proof begins after release.
-The input must be scalar and its event edge must agree with the configured level;
-synchronous reset requires an explicit sequence instead. No register
-values are assigned by configuration. Without this field (or with `kind: source`),
-the presence of reset logic does not imply reset execution.
+This runs inactive -> active -> inactive boundaries through the RTL transition relation
+with other inputs held stable, and starts verification after release. The signal must
+be a scalar input whose edge agrees with `active_level`; synchronous reset requires an
+explicit input sequence instead. Without this section (or with `kind = "source"`),
+reset logic in the RTL is not automatically exercised.
 
-Running-phase RTL premises apply at the released proof boundary and subsequent
-verification steps, not throughout the startup pulse. Source `initial` assumptions
-still apply at their original execution positions. The reset prefix is an explicit
-environment premise under the settled-input model, not a full time-zero scheduler.
-The running clock schedule starts at the released boundary, not during the prefix;
-the scheduler binds its initial phases to the resulting clock levels. Explicit
-`initial_phase` values apply here; otherwise the clock contract specifies the
-allowed phases compatible with the resulting level. Name-only and object clock
-configurations use the same rule. Global-step liveness checking starts at this
-boundary, observing properties only when their target edges occur. No finite
-first-sample projection or hidden initial-phase restriction is added.
+Running-phase RTL premises apply from the released proof boundary onward, while source
+`initial` assumptions still apply at their source positions. The running clock schedule
+starts at the released boundary, binding initial phases to the resulting clock levels
+(respecting `initial_phase` if set). Interval counters start at `initial_gap` (or any
+value in `[0, max_edges]`) and do not count startup edges.
 
-Source effects include constant declaration initializers, race-free zero-time
-blocking `initial` assignments, and immediate initial assumptions at their execution
-positions. Unspecified four-state storage defaults to X and two-state storage to
-zero. `kind: symbolic` selects the low-level `SymbolicBits` policy; neither
-policy discards explicit initialization.
+## Input Sequences
 
-## Input sequences
+A case can specify 2..257 consecutive settled input boundaries using SV predicates:
 
-A case can specify consecutive settled input boundaries using SV predicates:
+```toml
+[initialization]
+kind = "sequence"
+uninitialized = "symbolic_bits"
 
-```json
-"initialization": {
-  "kind": "sequence",
-  "uninitialized": "symbolic_bits",
-  "steps": [
-    {"assume": "clk == 0 && rst_n == 1 && seed <= 10"},
-    {"assume": "clk == 0 && rst_n == 0", "hold": ["seed"]},
-    {"assume": "clk == 1 && rst_n == 0", "hold": ["seed"]},
-    {"assume": "clk == 0 && rst_n == 0", "hold": ["seed"]},
-    {"assume": "clk == 0 && rst_n == 1", "hold": ["seed"]}
-  ]
-}
+[[initialization.steps]]
+assume = "clk == 0 && rst_n == 1 && seed <= 10"
+
+[[initialization.steps]]
+assume = "clk == 0 && rst_n == 0"
+hold = ["seed"]
+
+[[initialization.steps]]
+assume = "clk == 1 && rst_n == 0"
+hold = ["seed"]
+
+[[initialization.steps]]
+assume = "clk == 0 && rst_n == 0"
+hold = ["seed"]
+
+[[initialization.steps]]
+assume = "clk == 0 && rst_n == 1"
+hold = ["seed"]
 ```
 
-Slang resolves expressions in the unique top instance, or an explicit `scope`.
-Predicates constrain inputs, not stored state or temporal history. `hold` names
-top-level inputs that remain equal to the preceding boundary; boundary zero
-cannot use it. Unmentioned inputs remain symbolic within the configured input
-domain. Data inputs are held stable whenever event inputs change, matching the
-existing race-free execution model. Use a separate preparation boundary to change
-data before an event. Each step is a boundary, not an implicit clock cycle.
+Slang resolves expressions in the unique top instance or an explicit `scope`. Predicates
+filter startup paths by settled inputs, registers, or derived signals at that boundary.
+To express a posedge-sampled condition, place it on the boundary **before** the rising
+edge; the next boundary already reflects that edge's register updates. `hold` keeps
+named top-level inputs equal to the previous boundary (disallowed at boundary 0);
+unmentioned inputs stay symbolic within the input domain. Data inputs stay stable
+whenever event inputs toggle, matching the race-free step model, so use a separate
+preparation boundary to change data before an event.
 
-The ordinary RTL relation determines synchronous and asynchronous responses.
-Source initialization executes first; `uninitialized` defaults to
-`language_default`. No internal register is assigned by the protocol. The final
-predicate retains all symbolic correlations and prefix constraints, but input
-restrictions do not persist into subsequent execution. Running RTL premises apply
-at the proof boundary as before. An infeasible prefix cannot establish a proof.
+Source initialization runs first (`uninitialized` defaults to `language_default`), and
+the ordinary RTL relation computes synchronous and asynchronous responses. Prefix
+correlations persist into the released state, while startup input predicates do not
+persist into running steps. An infeasible startup sequence fails initial feasibility.
 
-Sequences contain 2..257 boundaries. Multiple reset inputs can be ordered in one
-sequence; this does not enable a multi-clock running scheduler. The trusted case
-protocol is rebound alongside every certificate and exported as `startup.json`
-in the read-only agent context. It is not an agent-editable proof premise.
-
-Sequence history consists of fresh existential witnesses. Check initial
-coverage with `I AND NOT coverage`; negating raw `I` is not a projected-set complement.
+Multiple reset inputs can be ordered in one sequence; multi-clock running schedules
+are configured separately under `[[clock]]`. The host exports the startup sequence as
+read-only `startup.json` in the agent context. Because sequence history introduces
+existential witnesses, initial coverage is checked via `I AND NOT coverage` rather than
+negating raw `I`.
 
 Multiple writers, cross-block races, delayed/nonblocking initialization, waits,
-time-zero combinational dependencies, and mutable memories remain unsupported.
-Unsupported RTL initialization is rejected, not replaced by guessed reset values.
+time-zero combinational dependencies, and non-constant or dynamic-array initializers
+are rejected.

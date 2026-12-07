@@ -1,46 +1,30 @@
 # Proof Components
 
-The framework separates concrete modeling, local checking, and logical planning.
-It does not infer a property proof from the shape of an RTL assertion.
+Vigil separates concrete RTL modeling, local proof-obligation checking, and temporal planning:
 
-- `symbolic` builds RTL, clock, initialization, and sampled-history relations.
-- `verification::coverage` checks graph coverage relative to trusted setup.
-- `verification::rank` constructs known-value, unsigned order obligations.
-- `verification::region` constructs establishment and closure obligations.
-- `verification::scc` identifies structural components, not concrete bad executions.
-- `logic` retains temporal formulas, normalization, and GF/FG acceptance planning.
-- `verification::liveness` checks the [reduced liveness contract](logical-reduction.md) against the RTL.
-
-A rank comparison, graph coverage result, or logical plan alone is not an RTL
-property proof. A proof rule must connect these components and justify every
-auxiliary update, premise, and acceptance condition.
+- `symbolic`: RTL transitions, clock schedules, initialization, and sampled histories.
+- `verification::coverage`: initial and successor coverage of an abstract graph.
+- `verification::rank`: known-value unsigned ranking obligations.
+- `verification::region`: recurrent-region establishment and closure obligations.
+- `verification::scc`: strongly connected component decomposition of the abstract graph.
+- `logic`: temporal formula retention, normalization, and GF/FG acceptance planning.
+- `verification::liveness`: replays a [reduced liveness contract](logical-reduction.md) against the RTL.
+- `verification::composition`: replays DAG-ordered temporal lemma bundles and checks joint consequence.
 
 ## Fixed Inputs and Coverage
 
-`Task` fixes the RTL, target identity, clock settings, and initialization. Its
-`check_coverage()` method checks only the candidate graph. It does not classify
-the target or dispatch a temporal proof rule.
+`Task` fixes the RTL, target assertion, clock schedule, and initialization. `Task::check_coverage()` checks only graph coverage without dispatching temporal progress rules.
 
 ```sh
-cargo run --locked -- --case /path/to/case.json --output-dir /path/to/context
-cargo run --locked -- --case /path/to/case.json \
+cargo run --locked -- --case /path/to/vigil.toml --output-dir /path/to/context
+cargo run --locked -- --case /path/to/vigil.toml \
   --verify-abstraction --certificate /path/to/graph.sva
 ```
 
-Temporal source premises retain their full VIR representation for the logical
-layer. Local coverage applies only supported boundary and single-sample premises;
-remaining premises are explicitly reported as deferred. Its transition domain is
-therefore an overapproximation, not a claimed encoding of the entire contract.
+Local coverage applies supported boundary and single-sample premises; multi-step temporal premises are retained in VIR for the logical layer and reported as deferred.
 
-The first command exports context without launching an agent. The second reports
-`abstraction_coverage` with `property_proved: false`, including when coverage succeeds.
+The first command exports read-only context without launching an agent. The second reports `abstraction_coverage` with `property_proved: false` even when coverage succeeds.
 
 ## Agent Transport
 
-`llm::session::run` accepts instructions and a host-owned checking callback.
-Candidates are opaque UTF-8 text in `proof/candidate.txt`; their syntax belongs
-to the selected checker. Requests use atomic mailbox files. After the agent
-stops, the host checks the final bytes again before saving `accepted.txt`.
-
-`accepted` means only that the host-selected component check passed. The transport
-does not interpret targets, add assumptions, or claim that an RTL property holds.
+`llm::session::run` pairs agent instructions with a host-owned checker callback. Candidates are UTF-8 text in `proof/candidate.txt`, exchanged over atomic mailbox files. When a mailbox check accepts a candidate, the host saves those verified bytes to `accepted.txt`; otherwise it checks the final workspace file afresh after the agent exits.

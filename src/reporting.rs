@@ -44,6 +44,7 @@ pub fn coverage(report: &crate::verification::Report) -> Value {
                 "source": format!("{:?}", init.source),
                 "uninitialized": format!("{:?}", init.uninitialized),
                 "source_initial_processes": init.initial_processes,
+                "symbolic_random_initial_draws": init.symbolic_random_initial_draws,
                 "source_assumptions": init.source_assumptions,
                 "boundary_assumptions": init.boundary_assumptions,
                 "protocol_steps": init.protocol_steps,

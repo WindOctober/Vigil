@@ -145,10 +145,10 @@ fn analysis_errors_produce_a_failing_cli_exit_status() {
 }
 
 #[test]
-fn cli_applies_top_parameters_before_lowering_and_rejects_unsupported_active_code() {
+fn cli_defers_symbolic_loops_until_transition_construction_and_respects_elaboration() {
     let inputs = Inputs::new(
-        "module selected #(parameter bit ENABLE = 1);\n\
-         if (ENABLE) initial for (int i = 0; i < 2; i++) begin end\n\
+        "module selected #(parameter bit ENABLE = 1)(input bit clk, input int bound, output int q);\n\
+         if (ENABLE) always @(posedge clk) for (int i=0; i<bound; i++) q <= i;\n\
          endmodule\n",
     );
     let output = inputs
@@ -157,13 +157,24 @@ fn cli_applies_top_parameters_before_lowering_and_rejects_unsupported_active_cod
         .arg("selected")
         .output()
         .unwrap();
+    assert!(output.status.success(), "{}", stderr(&output));
+    let output = inputs
+        .command()
+        .args(["--top", "selected", "--check-transition"])
+        .output()
+        .unwrap();
     assert!(!output.status.success());
-    assert!(stderr(&output).contains("ForLoop"), "{}", stderr(&output));
+    assert!(
+        stderr(&output).contains("symbolic for condition"),
+        "{}",
+        stderr(&output)
+    );
     let output = inputs
         .command()
         .arg("--top")
         .arg("selected")
         .arg("-GENABLE=0")
+        .arg("--check-transition")
         .output()
         .unwrap();
     assert!(output.status.success(), "{}", stderr(&output));
