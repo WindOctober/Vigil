@@ -101,6 +101,29 @@ fn statuses_for(
 }
 
 #[test]
+fn two_rising_edges_can_choose_opposite_active_orders_at_startup() {
+    let mut req = request("startup_active_cut");
+    req.source_files = vec![
+        concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/tests/fixtures/startup_active_cut.sv"
+        )
+        .into(),
+    ];
+    // q goes 0→1→0. Seeing 0 twice requires old at the first edge
+    // and new at the second. Sharing a schedule key would make this UNSAT.
+    let seq: Sequence = serde_json::from_value(json!({"steps":[
+        {"assume":"!clk && !q"}, {"assume":"clk && !capture"},
+        {"assume":"!clk"}, {"assume":"clk && !capture"}
+    ]}))
+    .unwrap();
+    assert_eq!(
+        statuses_for(&req, &seq, Default::default(), "!q && !capture").unwrap(),
+        (Status::Sat, Status::Unsat)
+    );
+}
+
+#[test]
 fn startup_preserves_symbolic_relations_without_leaking_input_constraints() {
     let mut sequence = sequence();
     assert_eq!(
@@ -133,6 +156,32 @@ fn startup_preserves_symbolic_relations_without_leaking_input_constraints() {
 }
 
 #[test]
+fn first_startup_edge_samples_a_settled_four_state_decoder() {
+    let sequence = serde_json::from_value(json!({
+        "uninitialized": "symbolic_bits",
+        "steps": [
+            {"assume": "clk === 0 && data === 2'bxz"},
+            {"assume": "clk === 1", "hold": ["data"]}
+        ]
+    }))
+    .unwrap();
+    let options = TransitionOptions {
+        input_domain: vigil::symbolic::transition::InputDomain::FourState,
+        ..Default::default()
+    };
+    assert_eq!(
+        statuses_for(
+            &request("startup_decoder"),
+            &sequence,
+            options,
+            "sampled === 2'bxz"
+        )
+        .unwrap(),
+        (Status::Sat, Status::Unsat)
+    );
+}
+
+#[test]
 fn only_the_rtl_event_updates_synchronous_storage() {
     let mut sequence = sequence();
     sequence.steps.truncate(2);
@@ -150,9 +199,31 @@ fn only_the_rtl_event_updates_synchronous_storage() {
 }
 
 #[test]
-fn startup_rejects_storage_constraints_bad_names_and_temporal_expressions() {
+fn startup_filters_on_internal_values_at_the_requested_boundary() {
+    let mut seq: Sequence = serde_json::from_value(json!({
+        "uninitialized":"symbolic_bits",
+        "steps":[{"assume":"!clk && ready"}, {"assume":"clk"}]
+    }))
+    .unwrap();
+    let check = |seq: &Sequence| {
+        statuses_for(
+            &request("startup_internal"),
+            seq,
+            Default::default(),
+            "captured && !ready",
+        )
+        .unwrap()
+    };
+    assert_eq!(check(&seq), (Status::Sat, Status::Unsat));
+    seq.steps[0].assume = "!clk".into();
+    assert_eq!(check(&seq), (Status::Sat, Status::Sat));
+    seq.steps[1].assume = "clk && ready".into();
+    assert_eq!(check(&seq).0, Status::Unsat);
+}
+
+#[test]
+fn startup_rejects_bad_names_temporal_expressions_and_storage_holds() {
     for bad in [
-        "q == 0",
         "missing == 0",
         "s_eventually (seed == 0)",
         "$past(seed) == 0",
@@ -174,6 +245,31 @@ const PROOF: &str = r#"(* vig_target="Live" *) module Proof;
 endmodule"#;
 
 #[test]
+fn bedrock_credit_fifo_startup_with_internal_ram_premise_reaches_an_empty_fifo() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+    for number in [288, 289, 304, 305] {
+        let case = Case::read(&root.join(format!(
+            "benchmark/Liveness/cases/LIV-{number:06}/vigil.toml"
+        )))
+        .unwrap();
+        let Initialization::Sequence(sequence) = &case.initialization else {
+            panic!("LIV-{number:06} requires a clocked reset");
+        };
+        assert_eq!(
+            statuses_for(
+                &case.request,
+                sequence,
+                case.transition_options(),
+                "!rst && empty && items == 0"
+            )
+            .unwrap(),
+            (Status::Sat, Status::Unsat),
+            "LIV-{number:06}"
+        );
+    }
+}
+
+#[test]
 fn upstream_autosva_fifo_and_bound_monitor_receive_the_clocked_reset() {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
     for id in ["LIV-000351", "LIV-000352"] {
@@ -181,7 +277,7 @@ fn upstream_autosva_fifo_and_bound_monitor_receive_the_clocked_reset() {
             &root
                 .join("benchmark/Liveness/cases")
                 .join(id)
-                .join("case.json"),
+                .join("vigil.toml"),
         )
         .unwrap();
         let Initialization::Sequence(sequence) = &case.initialization else {
@@ -197,12 +293,20 @@ fn upstream_autosva_fifo_and_bound_monitor_receive_the_clocked_reset() {
 fn fixed_startup_is_shared_by_direct_cli_and_agent_checks() {
     use std::os::unix::fs::PermissionsExt;
     let directory = tempfile::tempdir().unwrap();
-    let mut initialization = serde_json::to_value(sequence()).unwrap();
-    initialization["kind"] = json!("sequence");
-    let config = json!({"top":"startup_proof", "files":request("startup_proof").source_files,
-        "clocks":["clk"], "targets":["Live"], "initialization":initialization});
-    let path = directory.path().join("case.json");
-    std::fs::write(&path, config.to_string()).unwrap();
+    let mut initialization = toml::Value::try_from(sequence()).unwrap();
+    initialization
+        .as_table_mut()
+        .unwrap()
+        .insert("kind".into(), "sequence".into());
+    std::fs::copy(
+        &request("startup_proof").source_files[0],
+        directory.path().join("design.sv"),
+    )
+    .unwrap();
+    let config = json!({"version":1, "design":{"top":"startup_proof", "files":["design.sv"]},
+        "clock":[{"signal":"clk"}], "verify":{"targets":["Live"]}, "initialization":initialization});
+    let path = directory.path().join("vigil.toml");
+    std::fs::write(&path, toml::to_string(&config).unwrap()).unwrap();
     let case = Case::read(&path).unwrap();
     let problem = case.task("Live".into()).unwrap();
     for backend in Backend::ALL {
@@ -236,8 +340,9 @@ fn fixed_startup_is_shared_by_direct_cli_and_agent_checks() {
     // even if the original case configuration is changed before the session.
     let mut impossible = config;
     impossible["initialization"]["steps"][0]["assume"] = json!("1'b0");
-    std::fs::write(&path, impossible.to_string()).unwrap();
-    let executable = directory.path().join("mock-codex");
+    std::fs::write(&path, toml::to_string(&impossible).unwrap()).unwrap();
+    std::fs::create_dir(directory.path().join("tools")).unwrap();
+    let executable = directory.path().join("tools/mock-codex");
     std::fs::write(
         &executable,
         format!(

@@ -54,7 +54,10 @@ impl<'design> State<'design> {
             state.allocate(snapshot, StorageId::Signal(signal.id), &signal.ty)?;
         }
         for variable in design.variables() {
-            if variable.lifetime == VariableLifetime::Static {
+            if variable.lifetime == VariableLifetime::Static
+                && !design.static_slots.contains_key(&variable.id)
+                && !design.call_scratch.contains(&variable.id)
+            {
                 state.allocate(snapshot, StorageId::Variable(variable.id), &variable.ty)?;
             }
         }
@@ -76,6 +79,16 @@ impl<'design> State<'design> {
     }
 
     pub fn get(&self, storage: StorageId) -> Result<&Value> {
+        let storage = match storage {
+            StorageId::Variable(id) => self
+                .design
+                .static_slots
+                .get(&id)
+                .copied()
+                .map(StorageId::Signal)
+                .unwrap_or(storage),
+            _ => storage,
+        };
         self.values.get(&storage).ok_or_else(|| {
             SymbolicError(format!(
                 "no persistent storage for {storage:?}; automatic locals require an activation"

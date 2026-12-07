@@ -7,6 +7,7 @@ use vigil::symbolic::transition::{
 
 #[derive(Default)]
 struct Setup<'a> {
+    parameters: &'a [&'a str],
     policy: Uninitialized,
     reset: Option<&'a str>,
     frames: &'a [&'a str],
@@ -52,8 +53,10 @@ fn prepare(
         ));
     }
     model.push_str("\nendmodule\n");
+    let mut request = request(top);
+    request.parameters = setup.parameters.iter().map(|p| (*p).to_owned()).collect();
     let loaded = common::lower(
-        &request(top),
+        &request,
         &model,
         "initialization.sva",
         Some(&common::rtl(rtl)),
@@ -316,18 +319,35 @@ fn malformed_or_inconsistent_prefixes_are_not_guessed_away() {
         check("protocol_counter", "1'b1", &setup, "").0,
         Status::Unsat
     );
-    for frames in [&["1'b1"][..], &["q == 5", "q == 5"][..]] {
-        let setup = Setup {
-            frames,
-            ..Default::default()
-        };
-        let (loaded, mut system, options) = prepare("protocol_counter", "1'b1", &setup, "");
-        assert!(
-            system
-                .initial_state(&loaded.design.design, &options)
-                .is_err()
-        );
-    }
+    let setup = Setup {
+        frames: &["1'b1"],
+        ..Default::default()
+    };
+    let (loaded, mut system, options) = prepare("protocol_counter", "1'b1", &setup, "");
+    assert!(
+        system
+            .initial_state(&loaded.design.design, &options)
+            .is_err()
+    );
+    // Boundary zero observes q: the two-state RTL default is 0, whereas
+    // symbolic unspecified storage admits 5. Neither predicate assigns q.
+    let setup = Setup {
+        frames: &["!clk && q == 5", "!clk"],
+        ..Default::default()
+    };
+    assert_eq!(
+        check("protocol_counter", "1'b1", &setup, "").0,
+        Status::Unsat
+    );
+    proves(
+        "protocol_counter",
+        "q == 5",
+        &Setup {
+            policy: Uninitialized::SymbolicBits,
+            ..setup
+        },
+        "",
+    );
     let setup = Setup {
         frames: COUNTER_SEQUENCE,
         reset: Some("rst"),
@@ -470,6 +490,98 @@ fn original_sby_fibonacci_initialization_is_preserved_on_all_backends() {
                     "{backend:?}"
                 );
             }
+        }
+    }
+}
+
+#[test]
+fn random_initial_memory_uses_independent_known_words_only_in_selected_arms() {
+    for (mode, predicate, draws, escape) in [
+        (
+            "none",
+            "mem[0] === 32'bx && mem[1] === 32'bx",
+            0,
+            Status::Unsat,
+        ),
+        ("random", "mem[0] == 32'd0", 2, Status::Sat),
+        ("random", "mem[0] == mem[1]", 2, Status::Sat),
+        ("random", "!$isunknown({mem[0], mem[1]})", 2, Status::Unsat),
+        ("replicated", "mem[0] == 32'd0", 1, Status::Sat),
+        ("replicated", "!$isunknown(mem[0])", 1, Status::Unsat),
+    ] {
+        let setup = Setup {
+            parameters: &[&format!(r#"SimInit="{mode}""#)],
+            ..Default::default()
+        };
+        let (nonempty, actual, init) = check("random_sram", predicate, &setup, "");
+        assert_eq!(
+            (nonempty, actual),
+            (Status::Sat, escape),
+            "{mode}: {predicate}"
+        );
+        assert_eq!(init.symbolic_random_initial_draws, draws);
+        assert_eq!(
+            init.warnings
+                .iter()
+                .any(|w| w.contains(&format!("{draws} source-initial $urandom()"))),
+            draws > 0
+        );
+    }
+}
+
+#[test]
+fn random_draw_count_tracks_the_selected_initial_policy_not_the_probe() {
+    let (model, mut system, mut options) = prepare(
+        "random_sram",
+        "1'b1",
+        &Setup::default(),
+        "logic gate; int word;
+         initial begin
+             word = $isunknown(gate) ? 0 : $urandom();
+             if (!$isunknown(gate) && $urandom()) word++;
+         end",
+    );
+    for (policy, draws) in [
+        (Uninitialized::LanguageDefault, 0),
+        (Uninitialized::SymbolicBits, 2),
+    ] {
+        options.uninitialized = policy;
+        let initial = system
+            .initial_state(&model.design.design, &options)
+            .unwrap();
+        assert_eq!(initial.information.symbolic_random_initial_draws, draws);
+    }
+}
+
+#[test]
+fn initial_parameter_assertion_requires_static_truth() {
+    for (condition, valid) in [
+        ("8 == (1 << 3)", true),
+        ("8 == 4", false),
+        ("sig == 0", false),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("dut.sv");
+        std::fs::write(
+            &path,
+            format!(
+                r#"module dut(input bit sig);
+            initial assert ({condition}) else $fatal(1, "bad"); endmodule"#
+            ),
+        )
+        .unwrap();
+        let mut req = request("dut");
+        req.source_files = vec![path.display().to_string()];
+        let d = vigil::frontend::lower(&req).unwrap().design;
+        let result = TransitionSystem::from_design(&d);
+        if valid {
+            result.unwrap();
+        } else {
+            let err = result.unwrap_err().to_string();
+            assert!(
+                err.contains("unsupported initial assertion actions or kind"),
+                "{condition}: {err}"
+            );
         }
     }
 }

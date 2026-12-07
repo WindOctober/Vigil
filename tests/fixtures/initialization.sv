@@ -134,3 +134,15 @@ module protocol_counter(input bit clk, rst, input bit [3:0] data);
         if (rst) q <= data;
         else q <= q + 1;
 endmodule
+
+module random_sram #(parameter SimInit = "none");
+    logic [31:0] mem[2];
+    initial case (SimInit)
+        "random": begin
+            mem[0] = $urandom();
+            mem[1] = $urandom;
+        end
+        "replicated": mem[0] = {32{$urandom()}};
+        default: ;
+    endcase
+endmodule

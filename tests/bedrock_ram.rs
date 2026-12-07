@@ -1,19 +1,86 @@
 //! Preserve the sampled RAM-release premise and the tiled coloring expression.
 use vigil::case::Case;
-use vigil::ffi::{self, CompileRequest};
+use vigil::ffi::CompileRequest;
 use vigil::solver::{Backend, Config, Portfolio, Query, Status};
 use vigil::symbolic::transition::{TransitionOptions, TransitionSystem};
 
 #[test]
-fn all_seven_imported_flop_fifo_configurations_compile_with_ram_contracts() {
+fn bedrock_ram_reads_back_a_write_at_any_symbolic_address_after_the_edge() {
+    let root = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/benchmark/Liveness/bedrock-rtl/upstream"
+    );
+    let request = CompileRequest {
+        source_files: [
+            "pkg/br_math_pkg.sv",
+            "misc/rtl/br_misc_unused.sv",
+            "ram/rtl/br_ram_flops_tile.sv",
+        ]
+        .map(|p| format!("{root}/{p}"))
+        .into(),
+        include_dirs: vec![format!("{root}/macros")],
+        top_modules: vec!["br_ram_flops_tile".into()],
+        parameters: vec!["Depth=4".into(), "Width=8".into()],
+        defines: vec![],
+        allow_hierarchical_const: false,
+    };
+    let mut d = vigil::frontend::lower(&request).unwrap().design;
+    let rd = d.signals().iter().find(|s| s.name == "rd_data").unwrap();
+    let read = d.add_expr(vigil::vir::Expr::new(
+        vigil::vir::ExprKind::Signal(rd.id),
+        rd.ty.clone(),
+    ));
+    let mut s = TransitionSystem::with_expressions(&d, &[read]).unwrap();
+    let input = |name: &str| {
+        s.inputs
+            .iter()
+            .find(|i| d.signal(i.signal).name == name)
+            .unwrap()
+    };
+    let mut premises = vec![s.relation.clone()];
+    for (v, b) in [
+        (input("wr_clk").before.clone(), false),
+        (input("wr_clk").sampled.clone(), true),
+        (input("wr_valid").sampled.clone(), true),
+    ] {
+        let level = s.formula.logic_known(1, u64::from(b), false);
+        premises.push(s.formula.same_value(v, level));
+    }
+    premises.push(s.formula.same_value(
+        input("rd_addr").sampled.clone(),
+        input("wr_addr").sampled.clone(),
+    ));
+    let equal = s.formula.same_value(
+        s.post_expressions[&read].clone(),
+        input("wr_data").sampled.clone(),
+    );
+    let mut wrong = premises.clone();
+    wrong.push(s.formula.not(equal));
+    for backend in Backend::ALL {
+        let mut config = Config::new(env!("CARGO_BIN_EXE_vigil"));
+        config.backends = vec![backend];
+        let solver = Portfolio::new(config).unwrap();
+        for (q, status) in [(&premises, Status::Sat), (&wrong, Status::Unsat)] {
+            assert_eq!(
+                solver.check(&Query::new(q, &[]).unwrap()).unwrap().status,
+                status,
+                "{backend:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn all_seven_imported_flop_fifo_configurations_build_transitions_with_ram_contracts() {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
     for number in [288, 289, 304, 305, 306, 307, 308] {
         let case = Case::read(&root.join(format!(
-            "benchmark/Liveness/cases/LIV-{number:06}/case.json"
+            "benchmark/Liveness/cases/LIV-{number:06}/vigil.toml"
         )))
         .unwrap();
-        let result = ffi::compile(&case.request).unwrap();
-        assert!(result.ok, "LIV-{number:06}: {:?}", result.diagnostics);
+        let design = vigil::frontend::lower(&case.request).unwrap().design;
+        TransitionSystem::with_options(&design, &[], case.transition_options())
+            .unwrap_or_else(|err| panic!("LIV-{number:06}: {err}"));
     }
 }
 

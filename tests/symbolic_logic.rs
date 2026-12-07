@@ -3,6 +3,65 @@ use vigil::symbolic::formula::{BoolTerm, Formula};
 use vigil::vir::*;
 
 #[test]
+fn integral_power_folds_at_base_width_with_self_determined_exponent() {
+    let mut f = Formula::default();
+    for (base, exponent, width, exp_signed, expected) in [
+        (2, 0, 32, false, 1),
+        (2, 1, 32, false, 2),
+        (3, 6, 8, false, 217), // 729 modulo 256
+        (0, 0, 8, true, 1),
+        (0xfe, 3, 8, false, 248),
+        (0xff, 5, 8, true, 255), // 3'sb101 is -3; (-1)**(-3) is -1
+        (0xff, 6, 8, true, 1),
+        (2, 7, 8, true, 0),
+        (1, 7, 8, true, 1),
+    ] {
+        let a = f.logic_known(width, base, true);
+        let b = f.logic_known(3, exponent, exp_signed);
+        assert_eq!(
+            f.binary_logic(BinaryOp::Power, a, b).unwrap(),
+            f.logic_known(width, expected, true)
+        );
+    }
+    let minus_one = f.logic_known(8, 255, true);
+    for a in [f.logic_known(4, 0, false), f.logic_z(4, false)] {
+        assert_eq!(
+            f.binary_logic(BinaryOp::Power, a, minus_one.clone())
+                .unwrap(),
+            f.logic_x(4, false)
+        );
+    }
+    let wide = f
+        .logic_constant(
+            &BitVector {
+                width: BitWidth(72),
+                value: vec![0, 64],
+                x_mask: vec![0; 2],
+                z_mask: vec![0; 2],
+            },
+            &VirType::Integral {
+                width: BitWidth(72),
+                signed: false,
+                four_state: true,
+            },
+        )
+        .unwrap();
+    let two = f.logic_known(72, 2, false);
+    let seventy = f.logic_known(8, 70, false);
+    assert_eq!(
+        f.binary_logic(BinaryOp::Power, two.clone(), seventy)
+            .unwrap(),
+        wide
+    );
+    assert_eq!(
+        f.binary_logic(BinaryOp::Power, two.clone(), wide).unwrap(),
+        f.logic_known(72, 0, false)
+    );
+    let dynamic = f.logic_input("exponent", 8, false, false);
+    assert!(f.binary_logic(BinaryOp::Power, two, dynamic).is_err());
+}
+
+#[test]
 fn four_state_conversions_selections_and_equality_remain_distinct() {
     let mut f = Formula::default();
     let ty = VirType::Integral {

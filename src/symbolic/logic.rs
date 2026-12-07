@@ -1,9 +1,9 @@
-//! Four-state packed values encoded as two equally sized bit-vectors.
+//! Four-state packed values and unpacked arrays of packed leaves.
 //! (special, payload): 00 = 0, 01 = 1, 10 = X, 11 = Z.
 
-use super::formula::{BoolTerm, Formula, Sort, Term};
+use super::formula::{BoolTerm, Formula, Node, Term};
 use super::{Result, SymbolicError};
-use crate::vir::{BinaryOp, BitVector, UnaryOp, VirType};
+use crate::vir::{BinaryOp, BitVector, CaseCondition, UnaryOp, VirType};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Logic {
@@ -35,7 +35,7 @@ pub(crate) fn shape(ty: &VirType) -> Result<(u32, bool, bool)> {
             signed,
             four_state,
         }
-        | VirType::PackedStruct {
+        | VirType::PackedAggregate {
             width,
             signed,
             four_state,
@@ -171,7 +171,7 @@ impl Formula {
         }
     }
 
-    fn truth(&mut self, a: Logic) -> Logic {
+    pub(super) fn truth(&mut self, a: Logic) -> Logic {
         let yes = self.is_true(a.clone());
         let unknown = self.nonzero(a.special, a.width);
         let no_yes = self.not(yes.clone());
@@ -190,6 +190,34 @@ impl Formula {
         let p = self.eq(a.payload, b.payload);
         let s = self.eq(a.special, b.special);
         self.and(p, s)
+    }
+
+    pub(crate) fn case_label_matches(
+        &mut self,
+        condition: CaseCondition,
+        a: Logic,
+        b: Logic,
+    ) -> Result<BoolTerm> {
+        match condition {
+            CaseCondition::Normal => Ok(self.same_value(a, b)),
+            CaseCondition::WildcardJustZ => {
+                // IEEE 1800 §12.5.1: ignore Z on either side; compare both
+                // encoding planes everywhere else, so X matches X but not 0/1.
+                let az = self.bv("bvand", a.special.clone(), a.payload.clone());
+                let bz = self.bv("bvand", b.special.clone(), b.payload.clone());
+                let ignored = self.bv("bvor", az, bz);
+                let p = self.bv("bvxor", a.payload, b.payload);
+                let s = self.bv("bvxor", a.special, b.special);
+                let different = self.bv("bvor", p, s);
+                let compared = self.bv_not(ignored);
+                let mismatch = self.bv("bvand", different, compared);
+                let zero = self.bits(a.width, 0);
+                Ok(self.eq(mismatch, zero))
+            }
+            _ => Err(SymbolicError(
+                "expected an ordinary case or casez label".into(),
+            )),
+        }
     }
 
     pub fn logic_ite(&mut self, guard: BoolTerm, a: Logic, b: Logic) -> Logic {
@@ -223,6 +251,10 @@ impl Formula {
     }
 
     pub fn cast_logic(&mut self, a: Logic, ty: &VirType) -> Result<Logic> {
+        if !matches!(a.payload.sort(), super::formula::Sort::Bits(_)) {
+            return Err(SymbolicError("integral operand required".into()));
+        }
+
         let (width, signed, four) = shape(ty)?;
         let mut payload = self.resize(a.payload, width, a.signed);
         let special = self.resize(a.special, width, a.signed);
@@ -300,6 +332,10 @@ impl Formula {
     }
 
     pub fn unary_logic(&mut self, op: UnaryOp, a: Logic) -> Result<Logic> {
+        if !matches!(a.payload.sort(), super::formula::Sort::Bits(_)) {
+            return Err(SymbolicError("integral operand required".into()));
+        }
+
         use UnaryOp::*;
         Ok(match op {
             Plus => a,
@@ -317,7 +353,8 @@ impl Formula {
             }
             Negate => {
                 let known = self.is_known(a.clone());
-                let payload = self.app(Sort::Bits(a.width), "bvneg", vec![a.payload]);
+                let zero = self.bits(a.width, 0);
+                let payload = self.bv("bvsub", zero, a.payload);
                 let value = Logic {
                     payload,
                     special: self.bits(a.width, 0),
@@ -369,8 +406,65 @@ impl Formula {
         })
     }
 
+    /// IEEE 1800-2023 §11.4.3: the exponent is self-determined; only
+    /// the resolved base type determines the result width and signedness.
+    fn integral_power(&mut self, base: Logic, exponent: Logic) -> Result<Logic> {
+        use num_bigint::BigUint;
+        let (width, signed) = (base.width, base.signed);
+        if [&base, &exponent]
+            .iter()
+            .any(|v| matches!(v.special.node(), Node::Bits(mask) if mask.contains('1')))
+        {
+            return Ok(self.logic_x(width, signed));
+        }
+        let (Node::Bits(a), Node::Bits(b), Node::Bits(_), Node::Bits(_)) = (
+            base.payload.node(),
+            exponent.payload.node(),
+            base.special.node(),
+            exponent.special.node(),
+        ) else {
+            return Err(SymbolicError(
+                "symbolic operands of integral power are not supported".into(),
+            ));
+        };
+        if exponent.signed && b.starts_with('1') {
+            // Integer reciprocals truncate to zero except for ±1; 0**(-n) is X.
+            if !a.contains('1') {
+                return Ok(self.logic_x(width, signed));
+            }
+            if signed && !a.contains('0') {
+                return Ok(if b.ends_with('1') {
+                    base
+                } else {
+                    self.logic_known(width, 1, signed)
+                });
+            }
+            return Ok(self.logic_known(
+                width,
+                u64::from(a.trim_start_matches('0') == "1"),
+                signed,
+            ));
+        }
+        let a = BigUint::parse_bytes(a.as_bytes(), 2).unwrap();
+        let b = BigUint::parse_bytes(b.as_bytes(), 2).unwrap();
+        let value = a.modpow(&b, &(BigUint::from(1u8) << width));
+        Ok(Logic {
+            payload: self.binary_literal(format!("{value:0w$b}", w = width as usize)),
+            ..base
+        })
+    }
+
     pub fn binary_logic(&mut self, op: BinaryOp, a: Logic, b: Logic) -> Result<Logic> {
+        if !matches!(a.payload.sort(), super::formula::Sort::Bits(_))
+            || !matches!(b.payload.sort(), super::formula::Sort::Bits(_))
+        {
+            return Err(SymbolicError("integral operand required".into()));
+        }
+
         use BinaryOp::*;
+        if op == Power {
+            return self.integral_power(a, b);
+        }
         if matches!(
             op,
             LogicalAnd | LogicalOr | LogicalImplication | LogicalEquivalence

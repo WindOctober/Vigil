@@ -313,7 +313,7 @@ fn feedback_and_clocked_latch_races_are_not_silently_ordered() {
         ),
         (
             "module dut(input logic clk, en, d, output logic q, r, l); always_comb if(en) l = q; always @(posedge clk) begin q = d; r <= l; end endmodule",
-            "blocking write",
+            "blocking race",
         ),
     ] {
         let d = load(source);

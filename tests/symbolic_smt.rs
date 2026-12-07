@@ -105,6 +105,85 @@ fn input(system: &TransitionSystem, id: SignalId) -> (Logic, Logic) {
 }
 
 #[test]
+fn inside_and_casez_match_their_four_state_truth_tables() {
+    use vigil::symbolic::transition::{InputDomain, TransitionOptions};
+    let d = lower(&request("symbolic_inside")).unwrap().design;
+    let mut s = TransitionSystem::with_options(
+        &d,
+        &[],
+        TransitionOptions {
+            input_domain: InputDomain::FourState,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let (_, v) = input(&s, signal(&d, "v"));
+    let f = &mut s.formula;
+    let mut correct = f.boolean(true);
+    // Enumerate all 64 three-bit four-state inputs. Expected values come from
+    // the truth table, not from the symbolic wildcard or comparison operators.
+    for row in 0u64..64 {
+        let digits = [(row >> 4) & 3, (row >> 2) & 3, row & 3];
+        let mut value = BitVector::zero(BitWidth::new(3).unwrap());
+        for (index, digit) in digits.into_iter().rev().enumerate() {
+            match digit {
+                1 => value.value[0] |= 1 << index,
+                2 => value.x_mask[0] |= 1 << index,
+                3 => value.z_mask[0] |= 1 << index,
+                _ => (),
+            }
+        }
+        let arg = f
+            .logic_constant(&value, &d.signal(signal(&d, "v")).ty)
+            .unwrap();
+        let row_guard = f.same_value(v.clone(), arg);
+        let member = if digits[0] == 0 || digits[2] == 0 {
+            Some(0)
+        } else if digits[0] == 1 && digits[2] == 1 {
+            Some(1)
+        } else {
+            None
+        };
+        let known = digits.iter().all(|&digit| digit < 2);
+        let n = value.value[0];
+        let branch = if member == Some(1) {
+            1
+        } else if known && n >= 4 {
+            2
+        } else {
+            0
+        };
+        // 1?0 precedes x?0. A Z in the high bit matches both labels.
+        let z_branch = match (digits[0], digits[2]) {
+            (1 | 3, 0 | 3) => 1,
+            (2, 0 | 3) => 2,
+            _ => 0,
+        };
+        for (name, expected) in [
+            ("member", member),
+            ("in_range", known.then_some(u64::from(n >= 5))),
+            ("at_most", known.then_some(u64::from(n >= 4))),
+            ("at_least", known.then_some(u64::from((1..=3).contains(&n)))),
+            ("branch", Some(branch)),
+            ("from_function", Some(branch)),
+            ("z_branch", Some(z_branch)),
+            ("z_function", Some(z_branch)),
+        ] {
+            let result = s.combinational[&signal(&d, name)].clone();
+            let expected = match expected {
+                Some(n) => f.logic_known(result.width(), n, false),
+                None => f.logic_x(result.width(), false),
+            };
+            let same = f.same_value(result, expected);
+            let other_row = f.not(row_guard.clone());
+            let ok = f.or(other_row, same);
+            correct = f.and(correct, ok);
+        }
+    }
+    prove(f, &[s.relation], correct);
+}
+
+#[test]
 fn nba_reads_old_values_last_write_wins_and_reset_and_stutter_are_preserved() {
     let design = lower(&request("symbolic_step")).unwrap().design;
     let mut s = TransitionSystem::from_design(&design).unwrap();
@@ -230,13 +309,73 @@ fn real_lfsr_next_state_matches_independent_eight_bit_recurrence() {
 }
 
 #[test]
+fn input_expression_edges_use_settled_values_before_clocked_writes() {
+    use vigil::symbolic::transition::{InputDomain, TransitionOptions};
+    let design = lower(&request("input_event")).unwrap().design;
+    let mut s = TransitionSystem::with_options(
+        &design,
+        &[],
+        TransitionOptions {
+            input_domain: InputDomain::FourState,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let (clk0, clk1) = input(&s, signal(&design, "clk"));
+    let (rst0, rst1) = input(&s, signal(&design, "reset_n"));
+    let (z0, z1) = input(&s, signal(&design, "zeroize"));
+    let (_, d) = input(&s, signal(&design, "d"));
+    let f = &mut s.formula;
+    assert_eq!(s.updates.len(), 2);
+    // clk, reset_n and zeroize traces, data, old register, expected new register.
+    // 2 denotes X; 1 -> X triggers negedge, while if (!X) takes the else arm.
+    for (clk, rst, z, data, previous, expected) in [
+        ([0, 0], [1, 1], [0, 1], 1, 1, 0), // zeroize alone asserts reset
+        ([0, 0], [0, 1], [0, 1], 0, 1, 1), // both operands change; reset stays low
+        ([0, 0], [1, 1], [1, 0], 0, 1, 1), // deassertion is not a negedge
+        ([0, 1], [1, 1], [0, 0], 1, 0, 1), // ordinary clock capture
+        ([0, 0], [1, 1], [0, 2], 0, 1, 0), // four-state derived edge
+    ] {
+        let mut premises = vec![s.relation.clone()];
+        for (v, n) in [
+            (&clk0, clk[0]),
+            (&clk1, clk[1]),
+            (&rst0, rst[0]),
+            (&rst1, rst[1]),
+            (&z0, z[0]),
+            (&z1, z[1]),
+            (&d, data),
+        ] {
+            let val = if n == 2 {
+                f.logic_x(1, false)
+            } else {
+                f.logic_known(1, n, false)
+            };
+            premises.push(f.same_value(v.clone(), val));
+        }
+        let mut correct = f.boolean(true);
+        for u in &s.updates {
+            premises.push(known_eq(f, u.before.clone(), previous));
+            let ok = known_eq(f, u.after.clone(), expected);
+            correct = f.and(correct, ok);
+        }
+        prove(f, &premises, correct);
+    }
+}
+
+#[test]
+fn divided_clock_has_a_finite_delta_relation() {
+    let mut r = request("symbolic_rejections");
+    r.top_modules = vec!["step_derived_clock".into()];
+    TransitionSystem::from_design(&lower(&r).unwrap().design).unwrap();
+}
+
+#[test]
 fn unsupported_execution_never_publishes_a_transition_system() {
     for (top, reason) in [
         ("step_latch_feedback", "incomplete combinational read"),
         ("step_initial", "initial process nonblocking"),
-        ("step_derived_clock", "derived clocks"),
         ("step_multiwriter", "multiple procedural writers"),
-        ("step_array", "packed integral type"),
     ] {
         let mut r = request("symbolic_rejections");
         r.top_modules = vec![top.into()];

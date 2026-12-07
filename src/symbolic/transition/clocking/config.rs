@@ -9,33 +9,61 @@ pub enum ClockSpec {
     Config(ClockConfig),
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ClockEdges {
+    Posedge,
+    #[default]
+    BothEdges,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ClockInterval {
+    pub reference: String,
+    pub min_edges: u32,
+    pub max_edges: u32,
+    #[serde(default)]
+    pub reference_edges: ClockEdges,
+    #[serde(default)]
+    pub child_edges: ClockEdges,
+    #[serde(default)]
+    pub initial_gap: Option<u32>,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ClockConfig {
     pub signal: String,
-    /// Clocks with the same group share a symbolic advance; otherwise it is private.
-    #[serde(default)]
-    pub advance_group: Option<String>,
-    #[serde(default = "default_period")]
-    pub period: u32,
-    #[serde(default = "default_low")]
-    pub low_ticks: u32,
     #[serde(default)]
     pub initial_phase: Option<u32>,
+    /// Optional non-toggle phase at which owned data may change on advance.
+    #[serde(default)]
+    pub change_phase: Option<u32>,
     /// Explicit environment justice: this clock advances infinitely often.
     /// It constrains infinite executions, not the local transition relation.
     #[serde(default)]
     pub progress: bool,
+    #[serde(default)]
+    pub interval: Option<ClockInterval>,
     /// Data held at this clock's edges. Unassigned data belongs to every clock.
     #[serde(default)]
     pub inputs: Vec<String>,
+    /// External flip-flop outputs: read before the edge, updated at commit.
+    #[serde(default)]
+    pub rate_inputs: Vec<String>,
+    #[serde(default = "default_rate_edges")]
+    pub rate_edges: ClockEdges,
 }
 
-fn default_period() -> u32 {
-    4
+fn default_rate_edges() -> ClockEdges {
+    ClockEdges::Posedge
 }
-fn default_low() -> u32 {
-    2
+
+impl ClockInterval {
+    pub fn gap_width(&self) -> u32 {
+        u32::BITS - self.max_edges.leading_zeros()
+    }
 }
 
 impl ClockSpec {
@@ -50,28 +78,36 @@ impl ClockSpec {
         let config = match self {
             Self::Signal(signal) => ClockConfig {
                 signal: signal.clone(),
-                advance_group: None,
-                period: 4,
-                low_ticks: 2,
+                interval: None,
                 initial_phase: None,
+                change_phase: None,
                 progress: false,
                 inputs: Vec::new(),
+                rate_inputs: Vec::new(),
+                rate_edges: default_rate_edges(),
             },
             Self::Config(config) => config.clone(),
         };
         if config.signal.trim().is_empty()
+            || config.initial_phase.is_some_and(|p| p >= PHASE_PERIOD)
             || config
-                .advance_group
-                .as_ref()
-                .is_some_and(|group| group.trim().is_empty())
-            || config.period < 2
-            || config.low_ticks == 0
-            || config.low_ticks >= config.period
-            || config.initial_phase.is_some_and(|p| p >= config.period)
+                .change_phase
+                .is_some_and(|p| p != 0 && p != PHASE_LOW)
         {
-            return Err(unsupported(
-                "invalid clock signal, advance_group, period, low_ticks, or initial_phase",
-            ));
+            return Err(unsupported("invalid clock signal or phase"));
+        }
+        if let Some(iv) = &config.interval
+            && (iv.reference.trim().is_empty()
+                || iv.reference == config.signal
+                || iv.min_edges == 0
+                || iv.min_edges > iv.max_edges
+                || iv.max_edges == u32::MAX
+                || iv.initial_gap.is_some_and(|g| g > iv.max_edges))
+        {
+            return Err(unsupported(format!(
+                "invalid interval for clock {}",
+                config.signal
+            )));
         }
         Ok(config)
     }

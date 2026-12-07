@@ -1,4 +1,4 @@
-//! Hash-consed, quantifier-free Bool / bit-vector formulas. No SMT dependency.
+//! Hash-consed, quantifier-free Boolean, bit-vector, and array formulas.
 
 use internment::ArcIntern;
 use serde::{Deserialize, Serialize};
@@ -11,6 +11,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 pub enum Sort {
     Bool,
     Bits(u32),
+    Array { index: u32, element: u32 },
 }
 
 /// An owned, immutable expression. Cloning shares the node and its descendants.
@@ -45,6 +46,33 @@ pub struct Term(ArcIntern<Expression>);
 /// ```
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub struct BoolTerm(Term);
+
+impl BoolTerm {
+    pub(crate) fn is_false(&self) -> bool {
+        matches!(self.node(), Node::Bool(false))
+    }
+
+    /// Match only a solver Boolean negation, never SystemVerilog four-state `!`.
+    fn negated_operand(&self) -> Option<&Term> {
+        match self.node() {
+            Node::App(op, args) if op == "not" => args.first(),
+            _ => None,
+        }
+    }
+
+    /// A conjunction of assertion roots, without traversing any operand DAG.
+    pub(crate) fn contradictory(terms: &[Self]) -> bool {
+        if terms.iter().any(Self::is_false) {
+            return true;
+        }
+        let mut negations = terms.iter().filter_map(Self::negated_operand).peekable();
+        if negations.peek().is_none() {
+            return false;
+        }
+        let roots: HashSet<&Term> = terms.iter().map(AsRef::as_ref).collect();
+        negations.any(|term| roots.contains(term))
+    }
+}
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct ExpectedBool(pub Sort);
@@ -172,6 +200,7 @@ pub(crate) enum Node {
     Input(String),
     Bool(bool),
     Bits(String),
+    ConstArray(String),
     App(String, Vec<Term>),
 }
 
@@ -210,6 +239,38 @@ pub(crate) fn reachable(roots: &[Term]) -> Vec<&Term> {
 }
 
 impl Formula {
+    /// Alpha-rename a whole frame together in one postorder pass, including its hidden local choices.
+    pub(crate) fn fresh_frame(roots: &[Term]) -> Vec<Term> {
+        let mut f = Self::default();
+        let ordered = reachable(roots);
+        let mut mapped: HashMap<&Term, Term> = HashMap::with_capacity(ordered.len());
+        let mut next_input = 0usize;
+        for term in ordered {
+            let value = match term.node() {
+                Node::Input(_) => {
+                    let name = format!("v{next_input}");
+                    next_input += 1;
+                    match term.sort() {
+                        Sort::Bool => f.bool_input(name).into(),
+                        Sort::Bits(w) => f.input(name, w),
+                        Sort::Array { index, element } => f.array_input(name, index, element),
+                    }
+                }
+                Node::App(op, args) => {
+                    let children: Vec<Term> = args.iter().map(|a| mapped[a].clone()).collect();
+                    if children.iter().zip(args).all(|(new, old)| new == old) {
+                        term.clone()
+                    } else {
+                        f.app(term.sort(), op, children)
+                    }
+                }
+                _ => term.clone(),
+            };
+            mapped.insert(term, value);
+        }
+        roots.iter().map(|r| mapped[r].clone()).collect()
+    }
+
     /// Simultaneous, sort-preserving substitution. Replacements are not recursively
     /// substituted; untouched inputs retain their original namespaces.
     pub(crate) fn substitute<T>(
@@ -255,6 +316,7 @@ impl Formula {
             let expression = match node {
                 Node::Input(name) => format!("input({name})"),
                 Node::Bool(value) => value.to_string(),
+                Node::ConstArray(value) => format!("const_array(0b{value})"),
                 Node::Bits(value) => format!("0b{value}"),
                 Node::App(op, args) => format!(
                     "{op}({})",
@@ -314,6 +376,119 @@ impl Formula {
         self.intern(Sort::Bits(width), Node::Input(name))
     }
 
+    pub fn array_input(&mut self, name: String, index: u32, element: u32) -> Term {
+        assert!(
+            index > 0
+                && element > 0
+                && !name.is_empty()
+                && name.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_')
+        );
+        self.intern(Sort::Array { index, element }, Node::Input(name))
+    }
+
+    pub fn const_array(&mut self, index: u32, value: Term) -> Term {
+        let (Sort::Bits(element), Node::Bits(digits)) = (value.sort(), value.node()) else {
+            panic!("constant array requires a bit-vector literal")
+        };
+        assert!(index > 0);
+        self.intern(
+            Sort::Array { index, element },
+            Node::ConstArray(digits.clone()),
+        )
+    }
+
+    pub fn select(&mut self, mut array: Term, key: Term) -> Term {
+        let Sort::Array { index, element } = array.sort() else {
+            panic!("expected array")
+        };
+        assert_eq!(key.sort(), Sort::Bits(index));
+        loop {
+            match array.node() {
+                Node::ConstArray(bits) => return self.binary_literal(bits.clone()),
+                Node::App(op, a) if op == "store" && a[1] == key => return a[2].clone(),
+                Node::App(op, a)
+                    if op == "store"
+                        && matches!((a[1].node(), key.node()), (Node::Bits(_), Node::Bits(_))) =>
+                {
+                    array = a[0].clone()
+                }
+                _ => return self.app(Sort::Bits(element), "select", vec![array, key]),
+            }
+        }
+    }
+
+    pub fn store(&mut self, mut array: Term, key: Term, value: Term) -> Term {
+        let Sort::Array { index, element } = array.sort() else {
+            panic!("expected array")
+        };
+        assert_eq!(key.sort(), Sort::Bits(index));
+        assert_eq!(value.sort(), Sort::Bits(element));
+        if let Node::App(op, a) = value.node()
+            && op == "select"
+            && a[0] == array
+            && a[1] == key
+        {
+            return array;
+        }
+        if let Node::App(op, a) = array.node()
+            && op == "store"
+            && a[1] == key
+        {
+            array = a[0].clone();
+        }
+        if let (Node::ConstArray(a), Node::Bits(v)) = (array.node(), value.node())
+            && a == v
+        {
+            return array;
+        }
+        if matches!(key.node(), Node::Bits(_))
+            && matches!(array.node(), Node::App(op, _) if op == "store")
+        {
+            // Scan newest first. Distinct literal keys commute, but never
+            // move a write across a symbolic key (which could alias it).
+            let mut keys = HashSet::from([&key]);
+            let mut writes = Vec::new();
+            let mut base = &array;
+            let mut shadowed = false;
+            for _ in 0..32 {
+                let Node::App(op, a) = base.node() else { break };
+                if op != "store" || !matches!(a[1].node(), Node::Bits(_)) {
+                    break;
+                }
+                if keys.insert(&a[1]) {
+                    writes.push((&a[1], &a[2]));
+                } else {
+                    shadowed = true;
+                }
+                base = &a[0];
+            }
+            let full = index <= 4 && keys.len() == 1usize << index;
+            if full
+                && matches!(value.node(), Node::Bits(_))
+                && writes.iter().all(|(_, v)| **v == value)
+            {
+                return self.const_array(index, value);
+            }
+            if shadowed || full || matches!(base.node(), Node::ConstArray(_)) {
+                let mut out = if full && !matches!(base.node(), Node::ConstArray(_)) {
+                    let zero = self.binary_literal("0".repeat(element as usize));
+                    self.const_array(index, zero)
+                } else {
+                    base.clone()
+                };
+                let default = out.clone();
+                for (k, v) in writes.into_iter().rev().chain([(&key, &value)]) {
+                    if !matches!((default.node(), v.node()), (Node::ConstArray(a), Node::Bits(b)) if a == b)
+                    {
+                        out = self.app(out.sort(), "store", vec![out, k.clone(), v.clone()]);
+                    }
+                }
+                return out;
+            }
+        }
+        self.app(array.sort(), "store", vec![array, key, value])
+    }
+
     pub fn bool_input(&mut self, name: String) -> BoolTerm {
         assert!(!name.is_empty() && name.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_'));
         BoolTerm(self.intern(Sort::Bool, Node::Input(name)))
@@ -322,6 +497,9 @@ impl Formula {
     pub fn not(&mut self, a: BoolTerm) -> BoolTerm {
         if let Node::Bool(value) = *a.node() {
             return self.boolean(!value);
+        }
+        if let Some(inner) = a.negated_operand() {
+            return BoolTerm(inner.clone());
         }
         self.bool_app("not", vec![a.into()])
     }
@@ -339,6 +517,9 @@ impl Formula {
             return a;
         }
         for (x, y) in [(&a, &b), (&b, &a)] {
+            if x.negated_operand() == Some(y.as_ref()) {
+                return self.boolean(op == "or");
+            }
             if let Node::Bool(value) = *x.node() {
                 return if value == (op == "and") {
                     y.clone()
@@ -393,6 +574,21 @@ impl Formula {
         ));
         assert!(matches!(a.sort(), Sort::Bits(_)));
         assert_eq!(a.sort(), b.sort());
+        if let (Node::Bits(x), Node::Bits(y)) = (a.node(), b.node()) {
+            // Lexicographic order is unsigned order for equal-width binary
+            // strings. Signed order differs only when the sign bits differ.
+            let mut order = x.cmp(y);
+            if op.starts_with("bvs") && x.as_bytes()[0] != y.as_bytes()[0] {
+                order = order.reverse();
+            }
+            return self.boolean(match &op[3..] {
+                "lt" => order.is_lt(),
+                "le" => order.is_le(),
+                "gt" => order.is_gt(),
+                "ge" => order.is_ge(),
+                _ => unreachable!(),
+            });
+        }
         self.bool_app(op, vec![a, b])
     }
 
@@ -425,6 +621,11 @@ impl Formula {
                 .collect();
             return self.binary_literal(digits);
         }
+        if let (Node::Bits(x), Node::Bits(y)) = (a.node(), b.node())
+            && let Some(bits) = literal_arithmetic(op, x, y)
+        {
+            return self.binary_literal(bits);
+        }
         self.app(a.sort(), op, vec![a, b])
     }
 
@@ -441,12 +642,36 @@ impl Formula {
     }
 
     pub fn extract(&mut self, a: Term, high: u32, low: u32) -> Term {
+        let (mut a, mut high, mut low) = (a, high, low);
+        // A constant record field can share a packed word with symbolic fields.
+        // Descend through concatenations without reading the unrelated lanes.
+        while let Node::App(op, args) = a.node() {
+            if op != "concat" {
+                break;
+            }
+            let Sort::Bits(right) = args[1].sort() else {
+                unreachable!()
+            };
+            if high < right {
+                a = args[1].clone();
+            } else if low >= right {
+                a = args[0].clone();
+                low -= right;
+                high -= right;
+            } else {
+                break;
+            }
+        }
         let Sort::Bits(width) = a.sort() else {
             panic!("expected bit-vector")
         };
         assert!(low <= high && high < width);
         if low == 0 && high + 1 == width {
             return a;
+        }
+        if let Node::Bits(x) = a.node() {
+            return self
+                .binary_literal(x[(width - high - 1) as usize..(width - low) as usize].into());
         }
         self.app(
             Sort::Bits(high - low + 1),
@@ -464,6 +689,9 @@ impl Formula {
             a
         } else if old > width {
             self.extract(a, width - 1, 0)
+        } else if let Node::Bits(x) = a.node() {
+            let pad = if signed { &x[..1] } else { "0" };
+            self.binary_literal(pad.repeat((width - old) as usize) + x)
         } else {
             self.app(
                 Sort::Bits(width),
@@ -481,6 +709,9 @@ impl Formula {
         let (Sort::Bits(a_width), Sort::Bits(b_width)) = (a.sort(), b.sort()) else {
             panic!("expected bit-vectors")
         };
+        if let (Node::Bits(x), Node::Bits(y)) = (a.node(), b.node()) {
+            return self.binary_literal(format!("{x}{y}"));
+        }
         self.app(
             Sort::Bits(a_width.checked_add(b_width).expect("bit width overflow")),
             "concat",
@@ -505,9 +736,128 @@ impl Formula {
     }
 }
 
+/// Fold closed bit-vector arithmetic at its declared width. Nonliteral operands
+/// still use exactly the same SMT operators; SV X/Z handling is above this layer.
+fn literal_arithmetic(op: &str, x: &str, y: &str) -> Option<String> {
+    use num_bigint::BigInt;
+    let width = x.len();
+    let modulus = BigInt::from(1) << width;
+    let decode = |bits: &str, signed: bool| {
+        let n = BigInt::parse_bytes(bits.as_bytes(), 2).unwrap();
+        if signed && bits.starts_with('1') {
+            n - &modulus
+        } else {
+            n
+        }
+    };
+    let signed = matches!(op, "bvsdiv" | "bvsrem" | "bvashr");
+    let a = decode(x, signed);
+    let b = decode(y, signed && op != "bvashr");
+    let value = match op {
+        "bvadd" => a + b,
+        "bvsub" => a - b,
+        "bvmul" => a * b,
+        "bvudiv" | "bvsdiv" if b != BigInt::from(0) => a / b,
+        "bvurem" | "bvsrem" if b != BigInt::from(0) => a % b,
+        "bvshl" | "bvlshr" | "bvashr" => {
+            let shift = usize::try_from(b).unwrap_or(width).min(width);
+            if op == "bvshl" {
+                a << shift
+            } else {
+                a >> shift
+            }
+        }
+        _ => return None,
+    };
+    let bits = (value & (modulus - BigInt::from(1))).to_str_radix(2);
+    Some(format!("{bits:0>width$}"))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn array_rewrites_preserve_symbolic_aliases() {
+        let mut f = Formula::default();
+        let a = f.array_input("a".into(), 2, 8);
+        let k = f.input("k".into(), 2);
+        let j = f.input("j".into(), 2);
+        let i = f.bits(2, 1);
+        let other = f.bits(2, 2);
+        let old = f.select(a.clone(), k.clone());
+        assert_eq!(f.store(a.clone(), k.clone(), old), a);
+        let one = f.bits(8, 1);
+        let two = f.bits(8, 2);
+        let c = f.const_array(2, one.clone());
+        assert_eq!(f.select(c, j.clone()), one);
+        let stored = f.store(a.clone(), k.clone(), one.clone());
+        assert_eq!(f.select(stored.clone(), k.clone()), one);
+        assert_ne!(f.select(stored.clone(), j.clone()), f.select(a.clone(), j));
+        assert_eq!(
+            f.store(stored, k.clone(), two.clone()),
+            f.store(a.clone(), k, two)
+        );
+        let stored = f.store(a.clone(), i, one);
+        assert_eq!(f.select(stored, other.clone()), f.select(a, other));
+    }
+
+    #[test]
+    fn shadowed_literal_write_drops_across_distinct_keys_without_covering_domain() {
+        let mut f = Formula::default();
+        let base = f.array_input("base".into(), 5, 8);
+        let k = f.bits(5, 1);
+        let j = f.bits(5, 2);
+        let old = f.input("old".into(), 8);
+        let v = f.input("v".into(), 8);
+        let w = f.input("w".into(), 8);
+        let first = f.store(base.clone(), k.clone(), old);
+        let both = f.store(first, j.clone(), w.clone());
+        let only_j = f.store(base, j, w);
+        assert_eq!(f.store(both, k.clone(), v.clone()), f.store(only_j, k, v));
+    }
+
+    #[test]
+    fn literal_writes_forget_only_shadowed_keys_and_fully_covered_bases() {
+        let mut f = Formula::default();
+        for width in [1, 2] {
+            let base = f.array_input("base".into(), width, 320);
+            let dead = f.input("overwritten".into(), 320);
+            let mut array = base.clone();
+            let mut values = Vec::new();
+            for i in 0..1 << width {
+                let k = f.bits(width, i);
+                let v = f.input(format!("lane_{i}"), 320);
+                values.push(v.clone());
+                array = f.store(array, k, if i == 0 { dead.clone() } else { v });
+                assert_eq!(
+                    reachable(std::slice::from_ref(&array)).contains(&&base),
+                    i + 1 != 1 << width
+                );
+            }
+            let k = f.bits(width, 0);
+            array = f.store(array, k, values[0].clone());
+            let nodes = reachable(std::slice::from_ref(&array));
+            assert!(!nodes.contains(&&dead));
+            assert!(
+                nodes
+                    .iter()
+                    .any(|t| matches!(t.node(), Node::ConstArray(_)))
+            );
+            for (i, v) in values.into_iter().enumerate() {
+                let k = f.bits(width, i as u64);
+                assert_eq!(f.select(array.clone(), k), v);
+            }
+            let ones = f.ones(320);
+            let zero = f.bits(320, 0);
+            let mut uniform = f.const_array(width, zero);
+            for i in 0..1 << width {
+                let k = f.bits(width, i);
+                uniform = f.store(uniform, k, ones.clone());
+            }
+            assert_eq!(uniform, f.const_array(width, ones));
+        }
+    }
 
     #[test]
     fn deep_shared_graphs_are_reclaimed_without_recursive_drop() {
@@ -528,7 +878,7 @@ mod tests {
         let baseline = ArcIntern::<Expression>::num_objects_interned();
         let mut f = Formula::default();
         let one = f.bits(32, 1);
-        let mut root = one.clone();
+        let mut root = f.input("leaf".into(), 32);
         for _ in 0..40_000 {
             root = f.bv("bvadd", root, one.clone());
         }

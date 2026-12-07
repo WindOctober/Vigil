@@ -37,29 +37,40 @@ impl Builder<'_> {
                 signal.name
             )));
         }
-        let (width, signed, _) = shape(&signal.ty)?;
+        let (width, signed, _) = storage_shape(&signal.ty)?;
         match mode {
             UndrivenNets::Ieee => {
-                self.net_constants
-                    .insert(signal.id, self.formula.logic_z(width, signed));
+                let z = if matches!(signal.ty, VirType::FixedArray { .. }) {
+                    ArrayLayout::new(&signal.ty)?.default(&mut self.formula, true)
+                } else {
+                    self.formula.logic_z(width, signed)
+                };
+                self.net_constants.insert(
+                    signal.id,
+                    if signal.ty.is_unpacked_storage() {
+                        arrays::cast_storage(&mut self.formula, z, &signal.ty)?
+                    } else {
+                        z
+                    },
+                );
             }
             UndrivenNets::Symbolic => {
                 self.inputs.insert(
                     signal.id,
                     Input {
                         signal: signal.id,
-                        before: self.formula.logic_input(
+                        before: storage_input(
+                            &mut self.formula,
                             &format!("net_{}_old", signal.id.0),
-                            width,
-                            signed,
+                            &signal.ty,
                             false,
-                        ),
-                        sampled: self.formula.logic_input(
+                        )?,
+                        sampled: storage_input(
+                            &mut self.formula,
                             &format!("net_{}_sampled", signal.id.0),
-                            width,
-                            signed,
+                            &signal.ty,
                             false,
-                        ),
+                        )?,
                     },
                 );
                 self.net_semantics

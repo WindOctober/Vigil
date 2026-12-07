@@ -18,6 +18,7 @@ pub enum ValueKind {
     String(Vec<u8>),
     /// Elements are in declaration order, not ascending numeric-index order.
     Array(Vec<Value>),
+    Record(Vec<Value>),
     /// Compact representation of an array whose elements have the same value.
     RepeatedArray {
         element: Box<Value>,
@@ -47,7 +48,7 @@ impl Value {
         validate_type(ty)?;
         let kind = match ty {
             VirType::Integral { .. }
-            | VirType::PackedStruct { .. }
+            | VirType::PackedAggregate { .. }
             | VirType::PackedArray { .. } => {
                 let (width, four_state) = integral_shape(ty)?;
                 let mut bits = BitVector::zero(
@@ -61,6 +62,12 @@ impl Value {
                 }
                 ValueKind::Bits(bits)
             }
+            VirType::UnpackedStruct { fields } => ValueKind::Record(
+                fields
+                    .iter()
+                    .map(|f| Self::default_variable(&f.ty))
+                    .collect::<Result<_>>()?,
+            ),
             VirType::FixedArray { element, range } => ValueKind::RepeatedArray {
                 element: Box::new(Self::default_variable(element)?),
                 length: range_length(*range),
@@ -169,7 +176,7 @@ pub(super) fn integral_shape(ty: &VirType) -> Result<(u32, bool)> {
         VirType::Integral {
             width, four_state, ..
         }
-        | VirType::PackedStruct {
+        | VirType::PackedAggregate {
             width, four_state, ..
         } if width.get() != 0 => Ok((width.get(), *four_state)),
         VirType::PackedArray { element, range, .. } => {
@@ -188,10 +195,13 @@ pub(super) fn integral_shape(ty: &VirType) -> Result<(u32, bool)> {
 
 fn validate_type(ty: &VirType) -> Result<()> {
     match ty {
-        VirType::Integral { .. } | VirType::PackedStruct { .. } | VirType::PackedArray { .. } => {
+        VirType::Integral { .. }
+        | VirType::PackedAggregate { .. }
+        | VirType::PackedArray { .. } => {
             integral_shape(ty)?;
             Ok(())
         }
+        VirType::UnpackedStruct { fields } => fields.iter().try_for_each(|f| validate_type(&f.ty)),
         VirType::FixedArray { element, .. } => validate_type(element),
         VirType::String => Ok(()),
         VirType::Void => Err(SymbolicError("void has no symbolic value".into())),

@@ -11,7 +11,9 @@ module step_initial(output logic q);
 endmodule
 
 module step_derived_clock(input logic clk, d, output logic q);
-    wire internal_clock = ~clk;
+    logic divided;
+    always_ff @(posedge clk) divided <= ~divided;
+    wire internal_clock = ~divided;
     always @(posedge internal_clock) q <= d;
 endmodule
 
@@ -22,9 +24,4 @@ endmodule
 module step_multiwriter(input logic a, b, d, output logic q);
     always @(posedge a) q <= d;
     always @(posedge b) q <= ~d;
-endmodule
-
-module step_array(input logic clk, d, output logic q);
-    logic mem [0:3];
-    always @(posedge clk) q <= mem[0] ^ d;
 endmodule

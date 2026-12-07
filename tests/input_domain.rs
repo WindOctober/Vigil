@@ -24,13 +24,12 @@ fn input_domain_controls_startup_and_steps_without_changing_internal_four_state_
     endmodule"#;
     std::fs::write(dir.path().join("proof.sva"), proof).unwrap();
     for (domain, expected) in [(None, Status::Unsat), (Some("four_state"), Status::Sat)] {
-        let mut config =
-            json!({"top":"dut", "files":["design.sv"], "targets":["Goal"], "clocks":["clk"]});
+        let mut config = json!({"version":1,"design":{"top":"dut","files":["design.sv"]},"verify":{"targets":["Goal"]},"clock":[{"signal":"clk"}]});
         if let Some(domain) = domain {
-            config["input_domain"] = json!(domain);
+            config["design"]["input_domain"] = json!(domain);
         }
-        let path = dir.path().join("case.json");
-        std::fs::write(&path, config.to_string()).unwrap();
+        let path = dir.path().join("vigil.toml");
+        std::fs::write(&path, toml::to_string(&config).unwrap()).unwrap();
         let case = Case::read(&path).unwrap();
         let loaded = vigil::frontend::lower_with_model(&case.request, proof, "proof.sva").unwrap();
         let d = &loaded.design.design;

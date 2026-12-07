@@ -2,8 +2,11 @@
 use super::*;
 
 impl<'a> Builder<'a> {
-    pub(super) fn new(design: &'a Design, options: TransitionOptions) -> Result<Self> {
-        let mode = options.undriven_nets;
+    pub(super) fn new(
+        design: &'a Design,
+        options: TransitionOptions,
+        clocks: &[ClockSpec],
+    ) -> Result<Self> {
         if design
             .instances()
             .iter()
@@ -15,63 +18,133 @@ impl<'a> Builder<'a> {
                 "transition construction requires one elaborated top instance",
             ));
         }
-        let mut b = Self {
+        let mut b = Self::empty(design, options);
+        b.rate_inputs = clocking::rate_owners(design, clocks)?.into_keys().collect();
+        // A rate driver is itself an external FF, even when no DUT process
+        // listens to its clock. Raw startup still separates edge and data steps.
+        for spec in clocks {
+            if let ClockSpec::Config(c) = spec
+                && !c.rate_inputs.is_empty()
+            {
+                b.event_inputs.extend(
+                    design
+                        .top_input_signals()
+                        .filter(|&id| design.signal(id).name == c.signal),
+                );
+            }
+        }
+        b.allocate_observations()?;
+        b.register_inputs()?;
+        b.register_continuous_drivers()?;
+        b.register_processes()?;
+        b.allocate_storage()?;
+        b.classify_combinational_storage()?;
+        b.validate_implicit_regions()?;
+        b.validate_nba_decoders()?;
+        b.validate_observers()?;
+        Ok(b)
+    }
+
+    pub(super) fn allocate_observations(&mut self) -> Result<()> {
+        let design = self.design;
+        for &id in design.observation_variables() {
+            let variable = design.variable(id);
+            let mut slot = |frame| {
+                storage_input(
+                    &mut self.formula,
+                    &format!("observe_{}_{frame}", variable.name),
+                    &variable.ty,
+                    true,
+                )
+            };
+            let before = slot("pre")?;
+            let after = slot("post")?;
+            self.observations.insert(id, (before, after));
+        }
+        Ok(())
+    }
+
+    pub(super) fn cancellation_cones(
+        &mut self,
+        conditions: impl IntoIterator<Item = ExprId>,
+    ) -> Result<BTreeMap<ExprId, BTreeSet<SignalId>>> {
+        let mut cones = BTreeMap::new();
+        for id in conditions.into_iter().collect::<BTreeSet<_>>() {
+            let cone = self.cancellation_registers(id)?;
+            self.observed_registers.extend(&cone);
+            cones.insert(id, cone);
+        }
+        Ok(cones)
+    }
+
+    pub(super) fn allocate_rigid_locals(&mut self, locals: &[VariableId]) -> Result<()> {
+        for &id in locals {
+            let variable = self.design.variable(id);
+            let (width, signed, four) = shape(&variable.ty)?;
+            let value = self.formula.logic_input(
+                &format!("local_{}_{}", variable.name, id.0),
+                width,
+                signed,
+                four,
+            );
+            self.rigid_locals.insert(id, value);
+        }
+        Ok(())
+    }
+
+    pub(super) fn empty(design: &'a Design, options: TransitionOptions) -> Self {
+        Self {
             design,
             formula: Formula::default(),
-            input_domain: options.input_domain,
             net_semantics: NetSemantics {
-                mode,
+                mode: options.undriven_nets,
                 symbolic_signals: Vec::new(),
             },
+            options,
             net_constants: BTreeMap::new(),
             inputs: BTreeMap::new(),
             before: BTreeMap::new(),
             after: BTreeMap::new(),
             drivers: BTreeMap::new(),
-            latches: BTreeSet::new(),
-            settling_latches: false,
+            settled_signals: BTreeSet::new(),
+            nba_decoders: BTreeSet::new(),
+            settling: false,
             driver_dependencies: BTreeMap::new(),
-            comb: BTreeMap::new(),
-            visiting: BTreeSet::new(),
+            comb: CombinationalFrame::default(),
+            visiting: BTreeMap::new(),
+            part_skip: BTreeSet::new(),
+            comb_output: None,
+            output_slices: BTreeMap::new(),
             process_writes: BTreeMap::new(),
             process_regions: BTreeMap::new(),
+            assertion_starts: BTreeMap::new(),
             clocked: Vec::new(),
+            implicit: Vec::new(),
+            implicit_reads: BTreeSet::new(),
+            active_region: false,
+            rate_inputs: BTreeSet::new(),
             event_inputs: BTreeSet::new(),
             function_stack: BTreeSet::new(),
+            checked_callees: Default::default(),
+            loop_budget: None,
+            scratch_probe: None,
+            lvalue_read: None,
+            next_urandom: 0,
             initials: Vec::new(),
             clocked_access: None,
+            racing_processes: Vec::new(),
+            schedule_choices: Vec::new(),
             histories: Vec::new(),
             observations: BTreeMap::new(),
+            rigid_locals: BTreeMap::new(),
             sampling_frame: None,
+            boundary_probes: BTreeSet::new(),
+            observed_registers: BTreeSet::new(),
             sampled_results: BTreeMap::new(),
             sample_defaults: BTreeMap::new(),
             sampling_defaults: false,
             sampling_operand: false,
-        };
-        for &id in design.observation_variables() {
-            let variable = design.variable(id);
-            let (width, signed, four) = shape(&variable.ty)?;
-            let before = b.formula.logic_input(
-                &format!("observe_{}_pre", variable.name),
-                width,
-                signed,
-                four,
-            );
-            let after = b.formula.logic_input(
-                &format!("observe_{}_post", variable.name),
-                width,
-                signed,
-                four,
-            );
-            b.observations.insert(id, (before, after));
         }
-        b.register_inputs()?;
-        b.register_continuous_drivers()?;
-        let owners = b.register_processes()?;
-        b.allocate_storage(&owners)?;
-        b.classify_combinational_storage()?;
-        b.validate_observers()?;
-        Ok(b)
     }
 
     /// Bind external inputs before registering drivers or allocating storage.
@@ -86,24 +159,24 @@ impl<'a> Builder<'a> {
                 match port.direction {
                     PortDirection::Input if top => {
                         let signal = design.signal(port.internal);
-                        let (w, s, f) = shape(&signal.ty)?;
-                        let f = f && self.input_domain == InputDomain::FourState;
+                        let (_, _, f) = storage_shape(&signal.ty)?;
+                        let f = f && self.options.input_domain == InputDomain::FourState;
                         self.inputs.insert(
                             signal.id,
                             Input {
                                 signal: signal.id,
-                                before: self.formula.logic_input(
+                                before: storage_input(
+                                    &mut self.formula,
                                     &format!("input_{}_old", signal.id.0),
-                                    w,
-                                    s,
+                                    &signal.ty,
                                     f,
-                                ),
-                                sampled: self.formula.logic_input(
+                                )?,
+                                sampled: storage_input(
+                                    &mut self.formula,
                                     &format!("input_{}_sampled", signal.id.0),
-                                    w,
-                                    s,
+                                    &signal.ty,
                                     f,
-                                ),
+                                )?,
                             },
                         );
                     }
@@ -125,127 +198,160 @@ impl<'a> Builder<'a> {
             let ExprKind::Assignment(a) = &design.expression(driver.assignment).kind else {
                 return Err(unsupported("invalid continuous assignment"));
             };
-            if a.timing.is_some() || a.op.is_some() {
+            if a.timing.is_some() || a.compound {
                 return Err(unsupported("non-simple continuous assignment"));
             }
-            let (id, low, ty) = self.continuous_destination(&a.target)?;
-            groups.entry(id).or_default().push(ContinuousPiece {
-                value: a.value,
-                ty: ty.clone(),
-                low,
-            });
+            for (id, piece) in self.continuous_destinations(driver.id, &a.target, a.value)? {
+                groups.entry(id).or_default().push(piece);
+            }
         }
         for (id, mut parts) in groups {
-            parts.sort_unstable_by_key(|p| p.low);
+            parts.sort_unstable_by_key(|p| p.dest.low);
             let mut end = 0u32;
             for p in &parts {
-                if p.low != end {
+                if p.dest.low < end {
                     return Err(unsupported(
-                        "overlapping or incomplete continuous field drivers",
+                        "overlapping continuous drivers require net resolution",
                     ));
                 }
-                end = end
-                    .checked_add(shape(&p.ty)?.0)
-                    .ok_or_else(|| unsupported("continuous field offset overflow"))?;
+                end = p.dest.low + p.dest.width;
             }
-            if end != shape(&design.signal(id).ty)?.0 {
-                return Err(unsupported("incomplete continuous field drivers"));
+            if self.inputs.contains_key(&id) {
+                return Err(unsupported(format!(
+                    "driver on input {}",
+                    design.signal(id).name
+                )));
             }
             parts.reverse();
-            self.add_driver(id, Driver::Continuous(parts.into()))?;
+            self.drivers.entry(id).or_default().continuous = parts.into();
         }
         Ok(())
     }
 
-    fn continuous_destination(&self, target: &LValue) -> Result<(SignalId, u32, &VirType)> {
-        match target {
-            LValue::Signal(id) => Ok((*id, 0, &self.design.signal(*id).ty)),
-            LValue::PackedMember { value, field } => {
-                let (id, base, ty) = self.continuous_destination(value)?;
-                let f = ty
-                    .packed_field(*field)
-                    .ok_or_else(|| unsupported("invalid continuous field"))?;
-                let low = base
-                    .checked_add(f.offset)
-                    .ok_or_else(|| unsupported("continuous field offset overflow"))?;
-                Ok((id, low, &f.ty))
-            }
-            _ => Err(unsupported(
-                "continuous writes require whole signals or static packed fields",
-            )),
-        }
-    }
-
     /// Track written bit ranges so disjoint writers remain legal, but overlaps fail.
-    fn register_processes(&mut self) -> Result<BTreeMap<SignalId, Vec<packed_writes::BitRange>>> {
+    fn register_processes(&mut self) -> Result<()> {
         let design = self.design;
-        let mut owners: BTreeMap<SignalId, Vec<packed_writes::BitRange>> = BTreeMap::new();
+        let mut owners: BTreeMap<SignalId, Vec<WriteRegion>> = BTreeMap::new();
         for process in design.processes() {
             if process.kind == ProcessKind::Initial {
                 self.initials.push((process.id, process.body));
                 continue;
             }
-            let mut writes = BTreeSet::new();
-            self.collect_writes(process.body, &mut writes)?;
-            self.process_writes.insert(process.id, writes.clone());
-            match process.kind {
-                ProcessKind::AlwaysComb | ProcessKind::AlwaysLatch => {
-                    for id in writes {
-                        self.add_driver(id, Driver::Combinational(process.id))?;
-                    }
-                    if self.process_writes[&process.id].is_empty() {
-                        crate::environment::combinational_assumptions(design, process)
-                            .map_err(unsupported)?;
-                    }
-                }
-                ProcessKind::AlwaysFF | ProcessKind::Always => {
-                    let (timing, body) = self.outer_timing(process.body)?;
-                    let mut regions = BTreeMap::new();
-                    self.collect_write_regions(body, &mut regions)?;
-                    for (&id, ranges) in &regions {
-                        let existing = owners.entry(id).or_default();
-                        if self.inputs.contains_key(&id)
-                            || existing
-                                .iter()
-                                .any(|a| ranges.iter().any(|c| a.overlaps(*c)))
+            let body =
+                match process.kind {
+                    ProcessKind::AlwaysFF | ProcessKind::Always => {
+                        let (timing, body) = self.outer_timing(process.body)?;
+                        if let TimingControlKind::ImplicitEvent { signals } =
+                            &design.timing(timing).kind
                         {
-                            return Err(unsupported("input write or multiple procedural writers"));
+                            let reads = signals.as_ref().ok_or_else(|| unsupported(
+                            "unresolved or dynamic @* sensitivity requires event scheduling"
+                        ))?;
+                            self.implicit.push(implicit::Region {
+                                process: process.id,
+                                timing,
+                                body,
+                                reads: reads.clone(),
+                                layer: 0,
+                            });
+                        } else {
+                            self.clocked.push((process.id, timing, body));
                         }
-                        existing.extend(ranges.iter().copied());
+                        body
                     }
-                    self.process_regions.insert(process.id, regions);
-                    self.clocked.push((process.id, timing, body));
-                }
-                _ => {
+                    ProcessKind::AlwaysComb | ProcessKind::AlwaysLatch => process.body,
+                    _ => {
+                        return Err(unsupported(format!(
+                            "process {:?} requires initialization or scheduling semantics",
+                            process.kind
+                        )));
+                    }
+                };
+            let mut regions = BTreeMap::new();
+            self.collect_write_regions(body, &mut regions)?;
+            for (&id, rs) in regions.iter_mut() {
+                rs.sort_unstable();
+                rs.dedup();
+                let prior = owners.entry(id).or_default();
+                if prior.iter().any(|r| rs.iter().any(|s| r.overlaps(s))) {
                     return Err(unsupported(format!(
-                        "process {:?} requires initialization or scheduling semantics",
-                        process.kind
+                        "multiple procedural writers for overlapping bits of {}",
+                        design.signal(id).name
                     )));
                 }
+                prior.extend(rs.iter().cloned());
             }
+            let mut regions = self.projection_regions(&regions)?;
+            for spans in regions.values_mut() {
+                spans.sort_unstable();
+                spans.dedup_by(|b, a| {
+                    if !a.overlaps(*b) {
+                        return false;
+                    }
+                    a.width = a.width.max(b.low + b.width - a.low);
+                    true
+                });
+            }
+            for (&id, ranges) in &regions {
+                let signal = design.signal(id);
+                if self.inputs.contains_key(&id) || matches!(signal.storage, SignalStorage::Net(_))
+                {
+                    return Err(unsupported(format!(
+                        "procedural drive on input or net {}",
+                        signal.name
+                    )));
+                }
+                if let Some(group) = self.drivers.get(&id) {
+                    for part in group.continuous.iter() {
+                        if ranges.iter().any(|r| r.overlaps(part.dest)) {
+                            return Err(unsupported(format!(
+                                "overlapping continuous and procedural drivers for {}",
+                                signal.name
+                            )));
+                        }
+                    }
+                }
+            }
+            self.process_writes
+                .insert(process.id, regions.keys().copied().collect());
+            if matches!(
+                process.kind,
+                ProcessKind::AlwaysComb | ProcessKind::AlwaysLatch
+            ) {
+                if process.kind == ProcessKind::AlwaysComb && regions.len() == 1 {
+                    self.register_nba_decoder(process, *regions.keys().next().unwrap())?;
+                }
+                if regions.len() > 1 {
+                    self.plan_comb_outputs(process.id, regions.keys().copied())?;
+                }
+                for &id in regions.keys() {
+                    self.drivers
+                        .entry(id)
+                        .or_default()
+                        .combinational
+                        .push(process.id);
+                }
+                if self.process_writes[&process.id].is_empty() {
+                    crate::environment::combinational_assumptions(design, process)
+                        .map_err(unsupported)?;
+                }
+            }
+            self.process_regions.insert(process.id, regions);
         }
-        Ok(owners)
+        Ok(())
     }
 
     /// Provisionally allocate procedural outputs; classification removes stateless ones.
-    fn allocate_storage(
-        &mut self,
-        owners: &BTreeMap<SignalId, Vec<packed_writes::BitRange>>,
-    ) -> Result<()> {
+    fn allocate_storage(&mut self) -> Result<()> {
         let design = self.design;
         let mode = self.net_semantics.mode;
         for signal in design.signals() {
-            let (w, s, f) = shape(&signal.ty)?;
+            let (w, _, f) = storage_shape(&signal.ty)?;
             if self.inputs.contains_key(&signal.id) {
                 continue;
             }
-            if self.drivers.contains_key(&signal.id) {
-                if owners.contains_key(&signal.id) {
-                    return Err(unsupported(
-                        "mixed continuous/combinational and clocked drivers",
-                    ));
-                }
-                if matches!(self.drivers[&signal.id], Driver::Continuous(_))
+            if let Some(group) = self.drivers.get(&signal.id) {
+                if !group.continuous.is_empty()
                     && let SignalStorage::Variable {
                         initializer: Some(_),
                         ..
@@ -260,26 +366,41 @@ impl<'a> Builder<'a> {
                 {
                     return Err(unsupported("resolved/pull net kind"));
                 }
-                if matches!(self.drivers[&signal.id], Driver::Continuous(_)) {
-                    continue;
+                if group.combinational.is_empty() {
+                    let driven: u32 = group.continuous.iter().map(|p| p.dest.width).sum();
+                    if driven == w {
+                        continue;
+                    }
+                    if matches!(signal.storage, SignalStorage::Net(_)) {
+                        if mode == UndrivenNets::Symbolic {
+                            return Err(unsupported("partially driven symbolic nets"));
+                        }
+                        continue;
+                    }
+                    self.settled_signals.insert(signal.id);
                 }
             }
             if matches!(signal.storage, SignalStorage::Net(_)) {
-                if owners.contains_key(&signal.id) {
-                    return Err(unsupported("procedural write to a net"));
-                }
                 self.undriven_net(signal, mode)?;
                 continue;
             }
             self.before.insert(
                 signal.id,
-                self.formula
-                    .logic_input(&format!("state_{}_pre", signal.id.0), w, s, f),
+                storage_input(
+                    &mut self.formula,
+                    &format!("state_{}_pre", signal.id.0),
+                    &signal.ty,
+                    f,
+                )?,
             );
             self.after.insert(
                 signal.id,
-                self.formula
-                    .logic_input(&format!("state_{}_post", signal.id.0), w, s, f),
+                storage_input(
+                    &mut self.formula,
+                    &format!("state_{}_post", signal.id.0),
+                    &signal.ty,
+                    f,
+                )?,
             );
         }
         Ok(())
@@ -289,19 +410,14 @@ impl<'a> Builder<'a> {
         let design = self.design;
         // Static properties remain observers, not transition assumptions. Refuse
         // action blocks that can mutate design state; diagnostic-only actions do
-        // not alter this hardware-state projection (simulation termination is not modeled).
+        // not alter this hardware-state projection.
         crate::environment::extract(design, None).map_err(unsupported)?;
         for property in design.properties() {
-            for action in property.actions.pass.iter().chain(&property.actions.fail) {
-                self.check_observer(*action)?;
+            if !property.actions.is_diagnostic_only(design) {
+                return Err(unsupported(
+                    "concurrent assertion action may have side effects or require scheduling",
+                ));
             }
-        }
-        Ok(())
-    }
-
-    fn add_driver(&mut self, id: SignalId, driver: Driver) -> Result<()> {
-        if self.inputs.contains_key(&id) || self.drivers.insert(id, driver).is_some() {
-            return Err(unsupported("multiple drivers or a driver on an input"));
         }
         Ok(())
     }

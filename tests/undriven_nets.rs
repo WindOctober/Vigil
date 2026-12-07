@@ -65,6 +65,7 @@ fn undriven_inputs_change_per_step_without_overriding_connections_or_startup_dom
             vigil::symbolic::transition::TransitionOptions {
                 input_domain: vigil::symbolic::transition::InputDomain::FourState,
                 undriven_nets: mode,
+                ..Default::default()
             },
         )
         .unwrap();
@@ -178,12 +179,15 @@ fn configured_net_semantics_reach_cli_coverage_and_are_reported() {
     )
     .unwrap();
     for (mode, proven) in [("ieee", true), ("symbolic", false)] {
-        let config = serde_json::json!({"top":"dut", "files":["design.sv"], "targets":["Goal"],
-            "clocks":["clk"], "undriven_nets":mode});
-        std::fs::write(dir.path().join("case.json"), config.to_string()).unwrap();
+        let config = serde_json::json!({"version":1,"design":{"top":"dut","files":["design.sv"],"undriven_nets":mode},"verify":{"targets":["Goal"]},"clock":[{"signal":"clk"}]});
+        std::fs::write(
+            dir.path().join("vigil.toml"),
+            toml::to_string(&config).unwrap(),
+        )
+        .unwrap();
         let output = std::process::Command::new(env!("CARGO_BIN_EXE_vigil"))
             .arg("--case")
-            .arg(dir.path().join("case.json"))
+            .arg(dir.path().join("vigil.toml"))
             .arg("--verify-abstraction")
             .arg("--certificate")
             .arg(dir.path().join("proof.sva"))
@@ -209,19 +213,21 @@ fn configured_net_semantics_reach_cli_coverage_and_are_reported() {
 
 #[test]
 fn symbolic_mode_does_not_hide_pull_nets_partial_drivers_or_combinational_cycles() {
-    for body in [
-        "tri0 w;",
-        "wire [3:0] w; assign w[1:0] = 0;",
-        "wire w; assign w = ~w;",
+    for (body, ieee_supported) in [
+        ("tri0 w;", false),
+        ("wire [3:0] w; assign w[1:0] = 0;", true),
+        ("wire w; assign w = ~w;", false),
+        ("wire [3:0] w; assign w[2:0] = 0; assign w[3:2] = 3;", false),
     ] {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("design.sv");
         std::fs::write(&path, format!("module dut; {body} endmodule")).unwrap();
         let d = vigil::frontend::lower(&request(&path)).unwrap().design;
         for mode in [UndrivenNets::Ieee, UndrivenNets::Symbolic] {
-            assert!(
-                TransitionSystem::with_net_mode(&d, &[], mode).is_err(),
-                "{body}"
+            assert_eq!(
+                TransitionSystem::with_net_mode(&d, &[], mode).is_ok(),
+                mode == UndrivenNets::Ieee && ieee_supported,
+                "{mode:?}: {body}"
             );
         }
     }
@@ -231,7 +237,7 @@ fn symbolic_mode_does_not_hide_pull_nets_partial_drivers_or_combinational_cycles
 fn original_fifo_reaches_sampled_history_without_dropping_its_stability_assumption() {
     let case = vigil::case::Case::read(std::path::Path::new(concat!(
         env!("CARGO_MANIFEST_DIR"),
-        "/benchmark/Liveness/cases/LIV-000351/case.json"
+        "/benchmark/Liveness/cases/LIV-000351/vigil.toml"
     )))
     .unwrap();
     let proof = r#"(* vig_scope="fifo.u_vigil_fifo_sva", vig_target="as__fifo_transid_eventual_response" *) module Proof;
@@ -267,9 +273,13 @@ fn original_fifo_reaches_sampled_history_without_dropping_its_stability_assumpti
         .find(|i| i.signal == h.clock)
         .unwrap()
         .clone();
-    let rise =
-        vigil::symbolic::transition::event_condition(&mut s.formula, &clock, EdgeKind::PosEdge)
-            .unwrap();
+    let rise = vigil::symbolic::transition::event_condition(
+        &mut s.formula,
+        &clock.before,
+        &clock.sampled,
+        EdgeKind::PosEdge,
+    )
+    .unwrap();
     let same = s.formula.same_value(h.before, h.sampled);
     let changed = s.formula.not(same);
     let reset = s

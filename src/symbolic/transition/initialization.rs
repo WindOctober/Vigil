@@ -21,7 +21,7 @@ pub struct InitialOptions {
     pub after_reset: Option<SignalId>,
     /// When supplied, must agree with the reset event polarity in the RTL.
     pub reset_active_level: Option<bool>,
-    /// Input predicates at consecutive settled boundaries, including boundary zero.
+    /// State predicates at consecutive settled boundaries, including boundary zero.
     pub sequence: Vec<ExprId>,
     /// Per-boundary input equalities to the preceding boundary (empty at boundary zero).
     pub sequence_holds: Vec<Vec<SignalId>>,
@@ -44,6 +44,7 @@ pub struct Initialization {
     pub uninitialized: Uninitialized,
     pub initial_processes: usize,
     pub source_assumptions: usize,
+    pub symbolic_random_initial_draws: usize,
     pub boundary_assumptions: usize,
     pub protocol_steps: usize,
     pub premise: Option<String>,
@@ -73,7 +74,11 @@ impl TransitionSystem {
     ) -> Result<InitialPredicate> {
         self.validate_initial_options(options)?;
         let mut fresh = Formula::default();
-        let source = self.fresh_source_predicate(options, &mut fresh);
+        let (source, draws) = match options.uninitialized {
+            Uninitialized::LanguageDefault => self.source_language.clone(),
+            Uninitialized::SymbolicBits => self.source_symbolic.clone(),
+        };
+        let source = self.fresh_source_predicate(source, &mut fresh);
         let mut information = Initialization {
             source: if self.initial_processes == 0 {
                 InitializationSource::Declarations
@@ -83,19 +88,23 @@ impl TransitionSystem {
             uninitialized: options.uninitialized,
             initial_processes: self.initial_processes,
             source_assumptions: self.source_assumptions,
+            symbolic_random_initial_draws: draws,
             boundary_assumptions: options.assumptions.len(),
             protocol_steps: 0,
             premise: None,
             warnings: Vec::new(),
             reset: options.after_reset,
         };
+        if draws > 0 {
+            information.warnings.push(format!("{draws} source-initial $urandom() draw(s) modeled as unconstrained 32-bit two-state symbolic initial values (sound over-approximation of PRNG initialization)."));
+        }
         let protocol = self.startup_protocol(design, options, &mut information)?;
         let predicate = if protocol.frames.is_empty() {
             information.warnings.push(format!("No initialization protocol was requested; using source initialization with {:?} for unspecified storage. No reset execution is assumed.", options.uninitialized));
             source
         } else {
             information.protocol_steps = protocol.frames.len() - 1;
-            self.execute_startup_protocol(design, options, &mut fresh, source, protocol)?
+            self.execute_startup_protocol(options, &mut fresh, source, protocol)
         };
         let predicate = self.initial_boundary(predicate, options)?;
         Ok(InitialPredicate {
@@ -133,17 +142,28 @@ impl TransitionSystem {
 
     /// Freshen hidden initialization witnesses without renaming the proof boundary.
     /// The same namespace supplies the subsequent protocol frames.
-    fn fresh_source_predicate(
-        &mut self,
-        options: &InitialOptions,
-        fresh: &mut Formula,
-    ) -> BoolTerm {
-        let source = match options.uninitialized {
-            Uninitialized::LanguageDefault => self.source_language.clone(),
-            Uninitialized::SymbolicBits => self.source_symbolic.clone(),
-        };
-        let boundary: std::collections::HashSet<_> = self
-            .updates
+    fn fresh_source_predicate(&mut self, source: BoolTerm, fresh: &mut Formula) -> BoolTerm {
+        let boundary = self.boundary_rails();
+        let mut witnesses = HashMap::new();
+        for (index, term) in reachable(std::slice::from_ref(&source))
+            .into_iter()
+            .enumerate()
+        {
+            if matches!(term.node(), Node::Input(_)) && !boundary.contains(term) {
+                let name = format!("initial_witness_{index}");
+                let replacement = match term.sort() {
+                    Sort::Bool => fresh.bool_input(name).into(),
+                    Sort::Bits(width) => fresh.input(name, width),
+                    Sort::Array { index, element } => fresh.array_input(name, index, element),
+                };
+                witnesses.insert(term.clone(), replacement);
+            }
+        }
+        self.formula.substitute(&[source], &witnesses).remove(0)
+    }
+
+    fn boundary_rails(&self) -> std::collections::HashSet<Term> {
+        self.updates
             .iter()
             .flat_map(|u| [u.before.payload(), u.before.special()])
             .chain(
@@ -156,25 +176,10 @@ impl TransitionSystem {
                     .iter()
                     .flat_map(|i| [i.before.payload(), i.before.special()]),
             )
-            .collect();
-        let mut witnesses = HashMap::new();
-        for (index, term) in reachable(std::slice::from_ref(&source))
-            .into_iter()
-            .enumerate()
-        {
-            if matches!(term.node(), Node::Input(_)) && !boundary.contains(term) {
-                let name = format!("initial_witness_{index}");
-                let replacement = match term.sort() {
-                    Sort::Bool => fresh.bool_input(name).into(),
-                    Sort::Bits(width) => fresh.input(name, width),
-                };
-                witnesses.insert(term.clone(), replacement);
-            }
-        }
-        self.formula.substitute(&[source], &witnesses).remove(0)
+            .collect()
     }
 
-    /// Resolve either an asynchronous pulse or explicit input-only boundary predicates.
+    /// Resolve either an asynchronous pulse or predicates on settled RTL values.
     fn startup_protocol(
         &mut self,
         design: &Design,
@@ -203,7 +208,7 @@ impl TransitionSystem {
             frames.resize_with(3, || self.formula.boolean(true));
         } else if !options.sequence.is_empty() {
             information.source = InitializationSource::Protocol;
-            information.premise = Some("Proof starts after the explicitly requested finite settled-input initialization sequence; intermediate inputs are existential witnesses, not additional invariants.".into());
+            information.premise = Some("Proof starts after the configured RTL steps. Each startup assumption filters the settled state at its own boundary; it is not a running invariant.".into());
             for &expr in &options.sequence {
                 let value = self
                     .pre_expressions
@@ -212,21 +217,19 @@ impl TransitionSystem {
                         unsupported("initialization sequence expression was not requested")
                     })?
                     .clone();
-                let term = self.formula.is_true(value);
-                let nodes: std::collections::HashSet<_> =
-                    reachable(std::slice::from_ref(&term)).into_iter().collect();
-                if self.updates.iter().any(|u| {
-                    nodes.contains(&u.before.payload)
-                        || (matches!(u.before.special.node(), Node::Input(_))
-                            && nodes.contains(&u.before.special))
-                }) || self.histories.iter().any(|h| {
-                    nodes.contains(&h.before.payload()) || nodes.contains(&h.before.special())
-                }) {
-                    return Err(unsupported(
-                        "initialization sequence predicates may constrain inputs only; use boundary assumptions for storage",
-                    ));
-                }
-                frames.push(term);
+                frames.push(self.formula.is_true(value));
+            }
+            // Every free symbol must be rebound to its own frame. Internal
+            // signals are observations of that frame, not new startup inputs.
+            let boundary = self.boundary_rails();
+            let roots: Vec<_> = frames.iter().cloned().map(Term::from).collect();
+            if reachable(&roots)
+                .into_iter()
+                .any(|term| matches!(term.node(), Node::Input(_)) && !boundary.contains(term))
+            {
+                return Err(unsupported(
+                    "startup predicate depends on a non-boundary symbol",
+                ));
             }
         }
         Ok(StartupProtocol { frames, pulse })
@@ -241,23 +244,22 @@ impl TransitionSystem {
     /// at the final startup boundary.
     fn execute_startup_protocol(
         &mut self,
-        design: &Design,
         options: &InitialOptions,
         fresh: &mut Formula,
         mut predicate: BoolTerm,
         protocol: StartupProtocol,
-    ) -> Result<BoolTerm> {
+    ) -> BoolTerm {
         let StartupProtocol { frames, pulse } = protocol;
-        let mut current_state = self.fresh_storage(design, fresh, 0)?;
-        let mut current_inputs = self.fresh_inputs(design, fresh, 0)?;
+        let mut current_state = self.fresh_storage(fresh, 0);
+        let mut current_inputs = self.fresh_inputs(fresh, 0);
         let mut current_history = self.fresh_history(fresh, 0);
         let original_inputs = current_inputs.clone();
         let mut source_map = self.boundary_map(&current_state, &current_inputs, &current_history);
         predicate = self.formula.substitute(&[predicate], &source_map).remove(0);
         for (index, condition) in frames.into_iter().enumerate() {
             if index != 0 {
-                let next_state = self.fresh_storage(design, fresh, index)?;
-                let next_inputs = self.fresh_inputs(design, fresh, index)?;
+                let next_state = self.fresh_storage(fresh, index);
+                let next_inputs = self.fresh_inputs(fresh, index);
                 if let Some(holds) = options.sequence_holds.get(index) {
                     for signal in holds {
                         let equal = self.formula.same_value(
@@ -277,6 +279,15 @@ impl TransitionSystem {
                 }
                 for (history, next) in self.histories.iter().zip(&next_history) {
                     bind(&mut source_map, &history.after, next);
+                }
+                for (i, key) in self.schedule_choices.iter().enumerate() {
+                    let Sort::Bits(width) = key.sort() else {
+                        unreachable!()
+                    };
+                    source_map.insert(
+                        key.clone(),
+                        fresh.input(format!("init_schedule_{index}_{i}"), width),
+                    );
                 }
                 let mut step = self.relation.clone();
                 if options.stable_event_inputs {
@@ -325,7 +336,7 @@ impl TransitionSystem {
             let eq = self.formula.same_value(history.before.clone(), current);
             predicate = self.formula.and(predicate, eq);
         }
-        Ok(predicate)
+        predicate
     }
 
     /// Apply trusted final-boundary premises and enter the running scheduler.
@@ -373,52 +384,40 @@ impl TransitionSystem {
         self.histories
             .iter()
             .enumerate()
-            .map(|(index, history)| {
-                fresh.logic_input(
-                    &format!("init_history_{step}_{index}"),
-                    history.before.width,
-                    history.before.signed,
-                    true,
+            .map(|(index, h)| {
+                fresh_boundary_value(fresh, &format!("init_history_{step}_{index}"), &h.before)
+            })
+            .collect()
+    }
+
+    fn fresh_storage(&self, fresh: &mut Formula, index: usize) -> BTreeMap<SignalId, Logic> {
+        self.updates
+            .iter()
+            .map(|u| {
+                (
+                    u.signal,
+                    fresh_boundary_value(
+                        fresh,
+                        &format!("init_state_{index}_{}", u.signal.0),
+                        &u.before,
+                    ),
                 )
             })
             .collect()
     }
 
-    fn fresh_storage(
-        &self,
-        design: &Design,
-        fresh: &mut Formula,
-        index: usize,
-    ) -> Result<BTreeMap<SignalId, Logic>> {
-        self.updates
-            .iter()
-            .map(|u| {
-                let (w, s, f) = shape(&design.signal(u.signal).ty)?;
-                Ok((
-                    u.signal,
-                    fresh.logic_input(&format!("init_state_{index}_{}", u.signal.0), w, s, f),
-                ))
-            })
-            .collect()
-    }
-
-    fn fresh_inputs(
-        &self,
-        design: &Design,
-        fresh: &mut Formula,
-        index: usize,
-    ) -> Result<BTreeMap<SignalId, Logic>> {
+    fn fresh_inputs(&self, fresh: &mut Formula, index: usize) -> BTreeMap<SignalId, Logic> {
         self.inputs
             .iter()
             .map(|i| {
-                let (w, s, _) = shape(&design.signal(i.signal).ty)?;
-                // Formal undriven inputs have known-bit rails even when the RTL
-                // net type is four-state. Preserve that domain through startup.
-                let f = matches!(i.before.special().node(), Node::Input(_));
-                Ok((
+                (
                     i.signal,
-                    fresh.logic_input(&format!("init_input_{index}_{}", i.signal.0), w, s, f),
-                ))
+                    fresh_boundary_value(
+                        fresh,
+                        &format!("init_input_{index}_{}", i.signal.0),
+                        &i.before,
+                    ),
+                )
             })
             .collect()
     }
@@ -466,6 +465,33 @@ impl TransitionSystem {
         }
         polarity.ok_or_else(|| unsupported("selected reset has no asynchronous edge; use an explicit initialization sequence for synchronous reset"))
     }
+}
+
+/// Mirror the transition's allocated rails, including native array storage
+/// and the known-bit domain of formal inputs. Only the frame identity changes.
+fn fresh_boundary_value(fresh: &mut Formula, name: &str, rail: &Logic) -> Logic {
+    if let Sort::Array { index, element } = rail.payload.sort() {
+        let payload = fresh.array_input(format!("{name}_p"), index, element);
+        let special = if let Node::Input(_) = rail.special.node() {
+            let Sort::Array { index, element } = rail.special.sort() else {
+                unreachable!()
+            };
+            fresh.array_input(format!("{name}_s"), index, element)
+        } else {
+            rail.special()
+        };
+        return Logic {
+            payload,
+            special,
+            ..rail.clone()
+        };
+    }
+    fresh.logic_input(
+        name,
+        rail.width,
+        rail.signed,
+        matches!(rail.special.node(), Node::Input(_)),
+    )
 }
 
 fn bind(map: &mut HashMap<Term, Term>, old: &Logic, new: &Logic) {

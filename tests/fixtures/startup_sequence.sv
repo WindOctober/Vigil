@@ -10,6 +10,22 @@ module startup_sequence(input logic clk, rst_n, input logic [3:0] seed);
         if (!rst_n) a <= seed;
 endmodule
 
+module startup_decoder(input logic clk, input logic [1:0] data);
+    logic [1:0] decoded, sampled;
+    always @* decoded = data;
+    always_ff @(posedge clk) sampled <= decoded;
+endmodule
+
+module startup_internal(input bit clk);
+    logic slots [2];
+    wire ready = !slots[0];
+    wire captured = slots[1];
+    always_ff @(posedge clk) begin
+        slots[1] <= ready;
+        slots[0] <= 1'b1;
+    end
+endmodule
+
 module startup_proof(input logic clk, rst_n, input logic [3:0] seed);
     logic [3:0] q;
     always_ff @(posedge clk)

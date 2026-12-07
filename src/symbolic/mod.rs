@@ -7,6 +7,7 @@
 //! implement SystemVerilog equality or discharge a solver equality constraint.
 
 pub(crate) mod auxiliary;
+pub(crate) mod eval;
 pub mod formula;
 mod initialization;
 pub mod logic;

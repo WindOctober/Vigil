@@ -1,11 +1,18 @@
 //! Clock-indexed observation state, independent of assertion enable/disable.
 use super::*;
 
+const MAX_PAST_DEPTH: i64 = 8;
+
 #[derive(Clone, Debug)]
 pub struct HistoryUpdate {
-    pub expression: ExprId,
+    /// Source operands with the same sample and default in this clock domain.
+    pub operands: BTreeSet<ExprId>,
+    pub ty: VirType,
+    pub depth: u8,
     pub clock: SignalId,
     pub edge: EdgeKind,
+    /// A source-boundary predicate; None counts every tick of this clock.
+    pub gate: Option<BoolTerm>,
     pub before: Logic,
     pub after: Logic,
     pub sampled: Logic,
@@ -19,27 +26,43 @@ impl HistoryUpdate {
     pub(crate) fn new(
         f: &mut Formula,
         name: &str,
-        expression: ExprId,
+        depth: u8,
         timing: (SignalId, EdgeKind),
+        ty: &VirType,
         sampled: Logic,
         initial: Logic,
-    ) -> Self {
-        let before = f.logic_input(&format!("{name}_pre"), sampled.width, sampled.signed, true);
-        let after = f.logic_input(&format!("{name}_post"), sampled.width, sampled.signed, true);
-        Self {
-            expression,
+    ) -> Result<Self> {
+        let mut cell = |suffix| {
+            let name = format!("{name}_{suffix}");
+            if ty.is_unpacked_storage() {
+                storage_input(f, &name, ty, true)
+            } else {
+                Ok(f.logic_input(&name, sampled.width, sampled.signed, true))
+            }
+        };
+        let before = cell("pre")?;
+        let after = cell("post")?;
+        Ok(Self {
+            ty: ty.clone(),
+            depth,
+            operands: BTreeSet::new(),
             clock: timing.0,
             edge: timing.1,
+            gate: None,
             value: before.clone(),
             before,
             after,
             sampled,
             initial,
-        }
+        })
     }
 
     /// Sampling observes the source boundary; other global steps retain history.
     pub(crate) fn update(&mut self, f: &mut Formula, event: BoolTerm) {
+        let event = match &self.gate {
+            Some(gate) => f.and(event, gate.clone()),
+            None => event,
+        };
         self.value = f.logic_ite(event, self.sampled.clone(), self.before.clone());
     }
 }
@@ -64,79 +87,167 @@ impl Builder<'_> {
                 "sampled-value execution requires a concurrent observation context",
             ));
         };
-        if self.sampling_defaults || self.sampling_operand || !state.locals.is_empty() {
+        if !state.locals.is_empty() {
+            return Err(unsupported("local-dependent sampled-value expressions"));
+        }
+        let (value, SamplingClock::Resolved(timing), depth, gate, change) = match *sampled {
+            SampledValueExpr::ValueChange { kind, value, clock } => {
+                (value, clock, 1, None, Some(kind))
+            }
+            SampledValueExpr::Past {
+                value,
+                ticks,
+                gate,
+                clock,
+            } => {
+                let n = ticks
+                    .map(|e| self.constant_integer(e))
+                    .transpose()?
+                    .unwrap_or(1);
+                if !(1..=MAX_PAST_DEPTH).contains(&n) {
+                    return Err(unsupported(format!(
+                        "$past depth {n} outside supported range 1..={MAX_PAST_DEPTH}"
+                    )));
+                }
+                (value, clock, n as u8, gate, None)
+            }
+            SampledValueExpr::Sampled { .. } => return Err(unsupported("$sampled observation")),
+        };
+        let ty = &self.design.expression(value).ty;
+        if ty.is_unpacked_storage()
+            && matches!(change, Some(ValueChangeKind::Rose | ValueChangeKind::Fell))
+        {
             return Err(unsupported(
-                "nested or local-dependent sampled-value expressions",
+                "$rose/$fell requires a packed integral operand",
             ));
         }
-        let SampledValueExpr::ValueChange {
-            kind,
-            value,
-            clock: SamplingClock::Resolved(timing),
-        } = sampled
-        else {
-            return Err(unsupported(
-                "only $stable, $changed, $rose and $fell sampled history is supported",
-            ));
-        };
-        if frame == SamplingFrame::Execution {
-            // SVA observes the pre-execution sample, not changed step inputs.
-            return self.sampled_results.get(&id).cloned().ok_or_else(|| {
-                unsupported("sampled expression was not prepared at the source boundary")
+        let cached = self.sampled_results.get(&id);
+        if self.sampling_defaults {
+            // The source-frame walk already prepared this nested observation.
+            // A missing tick reads its default, never an unconstrained pre-state.
+            let &(index, _) =
+                cached.ok_or_else(|| unsupported("nested sample has no prepared default"))?;
+            let initial = self.histories[index].initial.clone();
+            return Ok(match change {
+                Some(kind) => self.sample_change(ty, kind, initial.clone(), initial)?,
+                None => initial,
             });
         }
-        let (clock, edge) = crate::environment::clock(self.design, *timing).map_err(unsupported)?;
+        match (frame, cached) {
+            (SamplingFrame::Before | SamplingFrame::Execution, Some((_, result))) => {
+                return Ok(result.clone());
+            }
+            // A past value is entirely in the tap. Do not evaluate the operand
+            // again under post-state inputs (it may be an indexed RAM read).
+            (SamplingFrame::After, Some((index, _))) if change.is_none() => {
+                return Ok(self.histories[*index].after.clone());
+            }
+            (SamplingFrame::After | SamplingFrame::Execution, None) => {
+                return Err(unsupported(
+                    "sampled expression was not prepared at the source boundary",
+                ));
+            }
+            _ => {}
+        }
+        let (clock, edge) = crate::environment::clock(self.design, timing).map_err(unsupported)?;
         if !self.inputs.contains_key(&clock) {
             return Err(unsupported(
                 "sample history requires an external event source",
             ));
         }
-        self.sampling_operand = true;
-        let current = self.pure_expr(*value, state, context);
-        self.sampling_operand = false;
+        let outer_operand = std::mem::replace(&mut self.sampling_operand, true);
+        let current = self.pure_storage_expr(value, state, context);
+        let gate = gate
+            .map(|id| self.pure_expr(id, state, context))
+            .transpose();
+        self.sampling_operand = outer_operand;
         let current = current?;
-        // Equivalent clock aliases share one history. Different edges do not.
-        let existing = self
-            .histories
-            .iter()
-            .position(|h| h.expression == *value && h.clock == clock && h.edge == edge);
-        let index = if let Some(index) = existing {
+        let gate = gate?.map(|value| self.formula.is_true(value));
+        let index = if let Some(&(index, _)) = self.sampled_results.get(&id) {
             index
         } else {
-            if frame != SamplingFrame::Before {
-                return Err(unsupported(
-                    "history must be allocated at the source boundary",
-                ));
-            }
             self.sampling_defaults = true;
-            let initial = self.pure_expr(
-                *value,
+            let initial = self.pure_storage_expr(
+                value,
                 &SymState::default(),
                 ExecutionContext::Combinational,
             );
             self.sampling_defaults = false;
-            let initial = initial?;
-            let index = self.histories.len();
-            // History may start X even when formal inputs are known bits.
-            self.histories.push(HistoryUpdate::new(
-                &mut self.formula,
-                &format!("history_{index}"),
-                *value,
-                (clock, edge),
-                current.clone(),
-                initial,
-            ));
-            index
+            self.history_tap(value, (clock, edge), depth, gate, current.clone(), initial?)?
         };
         let previous = if frame == SamplingFrame::Before {
             self.histories[index].before.clone()
         } else {
             self.histories[index].after.clone()
         };
+        let result = if let Some(kind) = change {
+            self.sample_change(ty, kind, current, previous)?
+        } else {
+            previous
+        };
+        if frame == SamplingFrame::Before {
+            self.sampled_results.insert(id, (index, result.clone()));
+        }
+        Ok(result)
+    }
+
+    /// Extend only the missing suffix. Every stage samples the previous
+    /// stage's *old* value; all stages start at the operand's default.
+    fn history_tap(
+        &mut self,
+        operand: ExprId,
+        timing: (SignalId, EdgeKind),
+        depth: u8,
+        gate: Option<BoolTerm>,
+        mut sample: Logic,
+        initial: Logic,
+    ) -> Result<usize> {
+        let ty = &self.design.expression(operand).ty;
+        for stage in 1..=depth {
+            let index = if let Some(index) = self.histories.iter().position(|h| {
+                &h.ty == ty
+                    && h.depth == stage
+                    && (h.clock, h.edge) == timing
+                    && h.gate == gate
+                    && h.sampled == sample
+                    && h.initial == initial
+            }) {
+                index
+            } else {
+                let index = self.histories.len();
+                let mut cell = HistoryUpdate::new(
+                    &mut self.formula,
+                    &format!("history_{index}"),
+                    stage,
+                    timing,
+                    ty,
+                    sample.clone(),
+                    initial.clone(),
+                )?;
+                cell.gate = gate.clone();
+                self.histories.push(cell);
+                index
+            };
+            self.histories[index].operands.insert(operand);
+            if stage == depth {
+                return Ok(index);
+            }
+            sample = self.histories[index].before.clone();
+        }
+        unreachable!("sample history depth is positive")
+    }
+
+    fn sample_change(
+        &mut self,
+        ty: &VirType,
+        kind: ValueChangeKind,
+        current: Logic,
+        previous: Logic,
+    ) -> Result<Logic> {
         let condition = match kind {
             ValueChangeKind::Stable | ValueChangeKind::Changed => {
-                let equal = self.formula.same_value(current, previous);
-                if *kind == ValueChangeKind::Stable {
+                let equal = arrays::storage_case_equal(&mut self.formula, ty, &current, &previous)?;
+                if kind == ValueChangeKind::Stable {
                     equal
                 } else {
                     self.formula.not(equal)
@@ -149,31 +260,42 @@ impl Builder<'_> {
                 let previous = self.formula.logic_extract(previous, 0, 0);
                 let level =
                     self.formula
-                        .logic_known(1, u64::from(*kind == ValueChangeKind::Rose), false);
+                        .logic_known(1, u64::from(kind == ValueChangeKind::Rose), false);
                 let now = self.formula.same_value(current, level.clone());
                 let was = self.formula.same_value(previous, level);
                 let changed = self.formula.not(was);
                 self.formula.and(now, changed)
             }
         };
-        let one = self.formula.logic_known(1, 1, false);
-        let zero = self.formula.logic_known(1, 0, false);
-        let result = self.formula.logic_ite(condition, one, zero);
-        if frame == SamplingFrame::Before {
-            self.sampled_results.insert(id, result.clone());
-        }
-        Ok(result)
+        Ok(self.formula.logic_from_bool(condition))
     }
 
-    pub(super) fn finish_histories(&mut self) -> Result<(BoolTerm, BoolTerm)> {
+    pub(super) fn finish_histories(&mut self, start: usize) -> Result<(BoolTerm, BoolTerm)> {
         let mut auxiliary = crate::symbolic::auxiliary::Auxiliary::new(&mut self.formula);
-        for history in &mut self.histories {
+        for history in &mut self.histories[start..] {
+            for v in [&history.before, &history.after] {
+                arrays::constrain_storage_domain(
+                    &mut self.formula,
+                    &history.ty,
+                    v,
+                    &mut auxiliary.relation,
+                )?;
+            }
+            arrays::constrain_storage_domain(
+                &mut self.formula,
+                &history.ty,
+                &history.before,
+                &mut auxiliary.initial,
+            )?;
+            let input = &self.inputs[&history.clock];
             let event = event_condition(
                 &mut self.formula,
-                &self.inputs[&history.clock],
+                &input.before,
+                &input.sampled,
                 history.edge,
             )?;
-            self.event_inputs.insert(history.clock);
+            // A passive observation reads an edge. It must not promote a data
+            // pin to a scheduling event and thereby constrain other RTL inputs.
             history.update(&mut self.formula, event);
             auxiliary.define_logic(
                 &mut self.formula,
@@ -193,23 +315,18 @@ impl Builder<'_> {
                 ..
             } = signal.storage
             {
-                let value =
-                    self.pure_expr(expr, &SymState::default(), ExecutionContext::Combinational)?;
+                self.check_storage_assignment(&signal.ty, expr)?;
+                let value = self.pure_storage_rhs(expr)?;
                 if !self.formula.is_ground(&[value.payload(), value.special()]) {
                     return Err(unsupported(
                         "runtime declaration initialization is not supported",
                     ));
                 }
-                self.formula.cast_logic(value, &signal.ty)?
+                arrays::cast_storage(&mut self.formula, value, &signal.ty)?
             } else {
                 // IEEE 16.5.1: default sampled net values follow the data type,
                 // not the net driver (an undriven wire samples default X, not Z).
-                let (width, signed, four) = shape(&signal.ty)?;
-                if four {
-                    self.formula.logic_x(width, signed)
-                } else {
-                    self.formula.logic_known(width, 0, signed)
-                }
+                storage_default(&mut self.formula, &signal.ty)?
             };
             self.sample_defaults.insert(signal.id, value);
         }

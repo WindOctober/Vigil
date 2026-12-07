@@ -2,8 +2,10 @@
 use super::*;
 use crate::symbolic::state::StorageId;
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub(super) struct Effects {
+    pub rtl_call: bool,
+    pub nondeterministic: bool,
     pub reads: BTreeSet<StorageId>,
     pub writes: BTreeSet<StorageId>,
     pub targets: Vec<LValue>,
@@ -11,6 +13,8 @@ pub(super) struct Effects {
 
 impl Effects {
     fn extend(&mut self, other: Self) {
+        self.rtl_call |= other.rtl_call;
+        self.nondeterministic |= other.nondeterministic;
         self.reads.extend(other.reads);
         self.writes.extend(other.writes);
         self.targets.extend(other.targets);
@@ -27,7 +31,7 @@ impl Builder<'_> {
     pub(super) fn lvalue_selectors(target: &LValue, selectors: &mut Vec<ExprId>) {
         match target {
             LValue::Signal(_) | LValue::Variable(_) => {}
-            LValue::PackedMember { value, .. } => Self::lvalue_selectors(value, selectors),
+            LValue::Member { value, .. } => Self::lvalue_selectors(value, selectors),
             LValue::ElementSelect { value, index } => {
                 Self::lvalue_selectors(value, selectors);
                 selectors.push(*index);
@@ -53,7 +57,7 @@ impl Builder<'_> {
             LValue::Variable(id) => {
                 roots.insert(StorageId::Variable(*id));
             }
-            LValue::PackedMember { value, .. }
+            LValue::Member { value, .. }
             | LValue::ElementSelect { value, .. }
             | LValue::RangeSelect { value, .. } => Self::target_roots(value, roots),
             LValue::Concat(parts) => {
@@ -66,9 +70,22 @@ impl Builder<'_> {
     }
 
     pub(super) fn expression_effects(&self, id: ExprId) -> Result<Effects> {
+        self.expr_effects_in(id, &mut BTreeSet::new())
+    }
+
+    fn expr_effects_in(&self, id: ExprId, calls: &mut BTreeSet<FunctionId>) -> Result<Effects> {
         let mut result = Effects::default();
         let mut children = Vec::new();
         match &self.design.expression(id).kind {
+            ExprKind::DiagnosticCall { .. } | ExprKind::SampledValue(_) if !calls.is_empty() => {
+                return Err(unsupported(
+                    "RTL function requires explicit inputs and local computations",
+                ));
+            }
+            ExprKind::Urandom if !calls.is_empty() => {
+                return Err(unsupported("$urandom inside RTL function"));
+            }
+            ExprKind::Urandom => result.nondeterministic = true,
             ExprKind::Signal(id) => {
                 result.reads.insert(StorageId::Signal(*id));
             }
@@ -77,7 +94,7 @@ impl Builder<'_> {
             }
             ExprKind::Assignment(a) => {
                 Self::target_roots(&a.target, &mut result.writes);
-                if a.op.is_some() {
+                if a.compound {
                     result.reads.extend(result.writes.iter().copied());
                 }
                 Self::lvalue_selectors(&a.target, &mut children);
@@ -91,12 +108,22 @@ impl Builder<'_> {
                 result.targets.push(target.clone());
             }
             ExprKind::Unary { operand, .. }
-            | ExprKind::PackedMember { value: operand, .. }
+            | ExprKind::Member { value: operand, .. }
             | ExprKind::Cast { value: operand, .. }
             | ExprKind::IntegralCall {
                 argument: operand, ..
             } => children.push(*operand),
             ExprKind::Binary { left, right, .. } => children.extend([*left, *right]),
+            ExprKind::EnumStep {
+                receiver, count, ..
+            } => {
+                children.push(*receiver);
+                children.extend(count);
+            }
+            ExprKind::Inside { value, items } => {
+                children.push(*value);
+                children.extend(items.iter().flat_map(|item| item.operands()));
+            }
             ExprKind::Ternary {
                 condition,
                 when_true,
@@ -106,19 +133,22 @@ impl Builder<'_> {
             ExprKind::RangeSelect { value, selection } => {
                 children.extend([*value, selection.left, selection.right])
             }
+            ExprKind::StreamingConcat(stream) => {
+                children.extend(expressions::stream_operands(stream)?)
+            }
             ExprKind::Concat(parts)
-            | ExprKind::PackedPattern(parts)
-            | ExprKind::ArrayConstant(parts) => children.extend(parts),
+            | ExprKind::AssignmentPattern(parts)
+            | ExprKind::ArrayConstant(parts)
+            | ExprKind::DiagnosticCall {
+                arguments: parts, ..
+            } => children.extend(parts),
             ExprKind::Replication { count, value } => children.extend([*count, *value]),
             ExprKind::Call {
                 function,
                 arguments,
             } => {
-                if !self.design.is_model_function(*function) {
-                    return Err(unsupported(
-                        "RTL function effects require a call-frame execution model",
-                    ));
-                }
+                result.extend(self.check_callee(*function, calls)?);
+                result.rtl_call |= !self.design.is_model_function(*function);
                 for arg in arguments {
                     let CallArgument::Input(id) = arg else {
                         return Err(unsupported("writable function argument"));
@@ -136,13 +166,85 @@ impl Builder<'_> {
                     children.extend(ticks.iter().chain(gate).copied());
                 }
             },
-            ExprKind::Constant(_) | ExprKind::StringConstant(_) | ExprKind::Time { .. } => {}
-            _ => return Err(unsupported("unsupported expression effects")),
+            // The enclosing assignment accounts for the referenced storage read.
+            ExprKind::LValueReference
+            | ExprKind::Constant(_)
+            | ExprKind::StringConstant(_)
+            | ExprKind::Time { .. } => {}
         }
         for child in children {
-            result.extend(self.expression_effects(child)?);
+            result.extend(self.expr_effects_in(child, calls)?);
         }
         Ok(result)
+    }
+
+    /// Only a call frame's private effects may disappear at the call site.
+    pub(super) fn check_callee(
+        &self,
+        id: FunctionId,
+        calls: &mut BTreeSet<FunctionId>,
+    ) -> Result<Effects> {
+        if self.design.is_model_function(id) {
+            return Ok(Effects::default());
+        }
+        if let Some(summary) = self.checked_callees.borrow().get(&id) {
+            return Ok(summary.clone());
+        }
+        let f = self.design.function(id);
+        if calls.len() >= 32 {
+            return Err(unsupported(format!(
+                "RTL call depth exceeded at {}",
+                f.name
+            )));
+        }
+        if !calls.insert(id) {
+            return Err(unsupported(format!("recursive RTL function {}", f.name)));
+        }
+        let body = self.stmt_effects_in(
+            f.body.ok_or_else(|| unsupported("missing function body"))?,
+            calls,
+        )?;
+        calls.remove(&id);
+        for root in body.reads.union(&body.writes) {
+            match *root {
+                StorageId::Signal(s)
+                    if self
+                        .design
+                        .enclosing_function(self.design.signal(s).scope)
+                        .is_some() => {}
+                StorageId::Variable(v)
+                    if self
+                        .design
+                        .enclosing_function(self.design.variable(v).scope)
+                        == Some(f.scope)
+                        && (self.design.variable(v).lifetime == VariableLifetime::Automatic
+                            || self.design.call_scratch.contains(&v)) => {}
+                _ => {
+                    return Err(unsupported(format!(
+                        "RTL function captures nonlocal storage: {}",
+                        f.name
+                    )));
+                }
+            }
+        }
+        // Callers own the visible effects, including nested calls. Conservatively
+        // claim the full word: a callee's local selectors are not caller expressions.
+        let mut summary = Effects::default();
+        summary.reads.extend(
+            body.reads
+                .into_iter()
+                .filter(|r| matches!(r, StorageId::Signal(_))),
+        );
+        for root in body.writes {
+            if let StorageId::Signal(s) = root {
+                summary.writes.insert(root);
+                summary.targets.push(LValue::Signal(s));
+            }
+        }
+        self.checked_callees
+            .borrow_mut()
+            .insert(id, summary.clone());
+        Ok(summary)
     }
 
     /// Do not select one arbitrary result for order-sensitive operand evaluation.
@@ -160,12 +262,33 @@ impl Builder<'_> {
     }
 
     pub(super) fn statement_effects(&self, id: StatementId) -> Result<Effects> {
+        self.stmt_effects_in(id, &mut BTreeSet::new())
+    }
+
+    pub(super) fn stmt_effects_in(
+        &self,
+        id: StatementId,
+        calls: &mut BTreeSet<FunctionId>,
+    ) -> Result<Effects> {
         let mut result = Effects::default();
         let mut expressions = Vec::new();
         let mut statements = Vec::new();
         match self.design.statement(id) {
-            Statement::Empty => {}
+            Statement::Empty | Statement::Break | Statement::Continue => {}
+            Statement::ConcurrentAssertion(_) if calls.is_empty() => {}
             Statement::Expression(id) => expressions.push(*id),
+            Statement::Return(value) if !calls.is_empty() => expressions.extend(value),
+            Statement::For {
+                initializers,
+                condition,
+                steps,
+                body,
+            } => {
+                expressions.extend(initializers);
+                expressions.extend(condition);
+                expressions.extend(steps);
+                statements.push(*body);
+            }
             Statement::VariableDecl(id) => {
                 expressions.extend(self.design.variable(*id).initializer)
             }
@@ -193,12 +316,27 @@ impl Builder<'_> {
             } => {
                 expressions.push(*subject);
                 for item in items {
-                    expressions.extend(&item.matches);
+                    expressions.extend(item.matches.iter().flat_map(|item| item.operands()));
                     statements.push(item.body);
                 }
                 statements.extend(default);
             }
-            // Observers are validated separately; never import their actions as RTL.
+            Statement::ImmediateAssertion { .. } if !calls.is_empty() => {
+                return Err(unsupported("assertion inside an RTL function"));
+            }
+            Statement::ImmediateAssertion {
+                kind:
+                    ImmediateAssertionKind::Assert
+                    | ImmediateAssertionKind::Assume
+                    | ImmediateAssertionKind::Cover,
+                timing: ImmediateAssertionTiming::Simple,
+                condition,
+                actions,
+            } => {
+                expressions.push(*condition);
+                statements.extend(actions.pass);
+                statements.extend(actions.fail);
+            }
             Statement::ImmediateAssertion { .. } => {}
             other => {
                 return Err(unsupported(format!(
@@ -207,10 +345,10 @@ impl Builder<'_> {
             }
         }
         for expression in expressions {
-            result.extend(self.expression_effects(expression)?);
+            result.extend(self.expr_effects_in(expression, calls)?);
         }
         for statement in statements {
-            result.extend(self.statement_effects(statement)?);
+            result.extend(self.stmt_effects_in(statement, calls)?);
         }
         Ok(result)
     }

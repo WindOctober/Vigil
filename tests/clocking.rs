@@ -379,3 +379,522 @@ fn clock_names_bind_to_real_inputs_without_discovery_or_fallback() {
     let initial = s.initial_state(d, &Default::default()).unwrap().predicate;
     status(&[initial], Status::Sat);
 }
+
+#[test]
+fn change_phase_requires_the_owning_time_base_to_advance() {
+    let (_, _, loaded) = load(
+        r#"module test(input bit clk, other, data, rst_n);
+        bit [1:0] q; always_ff @(posedge clk or negedge rst_n) if (!rst_n) q <= 0; else q <= data;
+        Goal: assert property (@(posedge clk) s_eventually (q == 0)); endmodule"#,
+    );
+    let d = &loaded.design.design;
+    let mut s = TransitionSystem::from_design(d).unwrap();
+    let spec = |p| {
+        serde_json::from_value(
+            serde_json::json!({"signal":"clk","change_phase":p,"inputs":["data"]}),
+        )
+        .unwrap()
+    };
+    for p in [1, 3, 4] {
+        assert!(s.schedule_clocks(d, &[spec(p)]).is_err());
+    }
+    s.schedule_clocks(d, &[spec(0), "other".into()]).unwrap();
+    let schedule = s.clock_constraints().1;
+    let owner = &s.clock_model.as_ref().unwrap().clocks[0];
+    let (a, b) = input(&s, d, "data");
+    let f = &mut s.formula;
+    let same = f.same_value(a, b);
+    let change = f.not(same);
+    for phase in 0..4 {
+        let bits = f.bits(owner.width(), phase);
+        let at = f.eq(owner.current.clone(), bits);
+        for advancing in [true, false] {
+            let advance = if advancing {
+                owner.advance.clone()
+            } else {
+                f.not(owner.advance.clone())
+            };
+            status(
+                &[schedule.clone(), at.clone(), advance, change.clone()],
+                if phase == 0 && advancing {
+                    Status::Sat
+                } else {
+                    Status::Unsat
+                },
+            );
+        }
+    }
+    // The reset may change even at the forbidden non-toggle data phase.
+    let phase = f.bits(owner.width(), 2);
+    let at = f.eq(owner.current.clone(), phase);
+    let (a, b) = input(&s, d, "rst_n");
+    let same = s.formula.same_value(a, b);
+    status(&[schedule, at, s.formula.not(same)], Status::Sat);
+}
+
+#[test]
+fn total_nba_decoder_has_distinct_active_and_settled_values() {
+    let rtl = r#"module test(input bit clk, data);
+        bit decoded, q;
+        always_comb case (data) 0: decoded <= 0; default: decoded <= 1; endcase
+        always_ff @(posedge clk) q <= decoded;
+        Goal: assert property (@(posedge clk) s_eventually q); endmodule"#;
+    let (_, _, loaded) = load(rtl);
+    let d = &loaded.design.design;
+    let id = d
+        .expressions
+        .iter()
+        .position(
+            |e| matches!(e.kind,vigil::vir::ExprKind::Signal(id) if d.signal(id).name=="decoded"),
+        )
+        .unwrap();
+    let id = vigil::vir::ExprId(id as u32);
+    let mut s = TransitionSystem::with_expressions(d, &[id]).unwrap();
+    let (clk0, clk1) = input(&s, d, "clk");
+    let (data0, data1) = input(&s, d, "data");
+    let (_, q1) = update(&s, d, "q");
+    let f = &mut s.formula;
+    let mut at = vec![
+        s.relation.clone(),
+        equal(f, clk0, 0),
+        equal(f, clk1, 1),
+        equal(f, data0, 0),
+        equal(f, data1, 1),
+    ];
+    status(&at, Status::Sat);
+    let old = equal(f, q1, 0);
+    let active = equal(f, s.expressions[&id].clone(), 0);
+    let settled = equal(f, s.post_expressions[&id].clone(), 1);
+    let correct = f.and(old, active);
+    let correct = f.and(correct, settled);
+    at.push(f.not(correct));
+    status(&at, Status::Unsat);
+    // A decoder feeding an event needs delta-cycle scheduling, not a snapshot.
+    let (_, _, bad) = load(&rtl.replace("@(posedge clk) q <=", "@(posedge decoded) q <="));
+    assert!(TransitionSystem::from_design(&bad.design.design).is_err());
+}
+
+#[test]
+fn derived_async_reset_clears_after_the_clock_nba() {
+    let (_, _, loaded) = load(
+        r#"module test(input bit clk, dst_clk, rst_n);
+        bit dst_pulse, q;
+        wire effective_rst_n = rst_n && dst_pulse;
+        always_ff @(posedge dst_clk) dst_pulse <= 0;
+        always_ff @(posedge clk or negedge effective_rst_n) q <= effective_rst_n;
+        Goal: assert property (@(posedge clk) s_eventually q); endmodule"#,
+    );
+    let d = &loaded.design.design;
+    let s = TransitionSystem::from_design(d).unwrap();
+    let (src0, src1) = input(&s, d, "clk");
+    let (dst0, dst1) = input(&s, d, "dst_clk");
+    let (rst0, rst1) = input(&s, d, "rst_n");
+    let (q0, q1) = update(&s, d, "q");
+    let f = &mut Formula::default();
+    for (src, dst, old_q, expected) in [(0, 1, 1, 0), (1, 1, 0, 0), (1, 0, 0, 1)] {
+        let mut at = vec![
+            s.relation.clone(),
+            equal(f, src0.clone(), 0),
+            equal(f, src1.clone(), src),
+            equal(f, dst0.clone(), 0),
+            equal(f, dst1.clone(), dst),
+            equal(f, rst0.clone(), 1),
+            equal(f, rst1.clone(), 1),
+            equal(f, update(&s, d, "dst_pulse").0, 1),
+            equal(f, q0.clone(), old_q),
+        ];
+        status(&at, Status::Sat);
+        let ok = equal(f, q1.clone(), expected);
+        at.push(f.not(ok));
+        status(&at, Status::Unsat);
+    }
+}
+
+#[test]
+fn diamond_counts_both_delta_activations_in_one_step() {
+    let (_, _, loaded) = load(
+        r#"module test(input bit clk);
+        bit a, b; bit [1:0] q;
+        always_ff @(posedge a or posedge b) q <= q + 1'b1;
+        always_ff @(posedge a) b <= 1;
+        always_ff @(posedge clk) a <= 1;
+        Goal: assert property (@(posedge clk) s_eventually q); endmodule"#,
+    );
+    let d = &loaded.design.design;
+    let s = TransitionSystem::from_design(d).unwrap();
+    let (clk0, clk1) = input(&s, d, "clk");
+    let f = &mut Formula::default();
+    let mut at = vec![s.relation.clone(), equal(f, clk0, 0), equal(f, clk1, 1)];
+    for name in ["a", "b", "q"] {
+        at.push(equal(f, update(&s, d, name).0, 0));
+    }
+    status(&at, Status::Sat);
+    let id = s
+        .updates
+        .iter()
+        .find(|u| d.signal(u.signal).name == "q")
+        .unwrap()
+        .signal;
+    let event = s
+        .events
+        .iter()
+        .find(|e| e.updates.contains_key(&id))
+        .unwrap();
+    let count = equal(f, update(&s, d, "q").1, 2);
+    let latest = equal(f, event.updates[&id].clone(), 2);
+    let ok = f.and(count, latest);
+    let ok = f.and(ok, event.guard.clone());
+    at.push(f.not(ok));
+    status(&at, Status::Unsat);
+}
+
+#[test]
+fn derived_body_reads_the_settled_input_nba_decoder() {
+    let (_, _, loaded) = load(
+        r#"module test(input bit clk, data);
+        bit a, decoded, q;
+        always_comb case (data) 0: decoded <= 0; default: decoded <= 1; endcase
+        always_ff @(posedge clk) a <= 1;
+        always_ff @(posedge a) q <= decoded;
+        Goal: assert property (@(posedge clk) s_eventually q); endmodule"#,
+    );
+    let d = &loaded.design.design;
+    let s = TransitionSystem::from_design(d).unwrap();
+    let f = &mut Formula::default();
+    let mut at = vec![s.relation.clone(), equal(f, update(&s, d, "a").0, 0)];
+    for name in ["clk", "data"] {
+        let (old, new) = input(&s, d, name);
+        at.extend([equal(f, old, 0), equal(f, new, 1)]);
+    }
+    status(&at, Status::Sat);
+    at.push(equal(f, update(&s, d, "q").1, 0));
+    status(&at, Status::Unsat);
+}
+
+#[test]
+fn derived_cycles_and_unsettled_event_sources_are_rejected() {
+    let cycle = "cyclic derived event edge requires an event scheduler";
+    let unsettled = "event depends on combinational storage or NBA decoder";
+    for (body, reason) in [
+        (
+            "always_ff @(posedge b) a <= ~a; always_ff @(posedge a) b <= ~b;",
+            cycle,
+        ),
+        ("always_ff @(posedge a) a <= ~a;", cycle),
+        ("always_latch if (en) a = data;", unsettled),
+        (
+            "always_comb case (data) 0: a <= 0; default: a <= 1; endcase",
+            unsettled,
+        ),
+        (
+            "always_ff @(posedge clk) begin a <= 1; a <= 0; end",
+            "intermediate NBA writes",
+        ),
+        (
+            "always_ff @(posedge clk) a <= en; always_latch if (a) b = data;",
+            "intermediate combinational storage",
+        ),
+        (
+            "always_ff @(posedge clk) a <= en; always @* b = a;",
+            "intermediate combinational storage",
+        ),
+        (
+            "always_ff @(posedge clk) a <= en; always_comb case (a) 0: b <= 0; default: b <= 1; endcase",
+            "still-pending NBA decoder",
+        ),
+        (
+            "always_ff @(posedge clk) a <= en; always @(posedge a) P: assert property (@(posedge a) data);",
+            "procedural assertion in derived-edge process",
+        ),
+        ("always @* a = data;", unsettled),
+        (
+            "always_ff @(posedge clk) a <= en; always @(posedge a) b = en;",
+            "blocking race in derived-edge delta round",
+        ),
+    ] {
+        let (_, _, loaded) = load(&format!(
+            "module test(input bit clk, en, data); bit a,b,q;
+            {body} always_ff @(posedge (a && en)) q <= b;
+            Goal: assert property (@(posedge clk) s_eventually q); endmodule"
+        ));
+        let error = TransitionSystem::from_design(&loaded.design.design).unwrap_err();
+        assert!(error.to_string().contains(reason), "{error}");
+    }
+}
+
+#[test]
+fn disable_iff_cannot_observe_a_derived_delta_write() {
+    let (dir, _, _) = load(
+        r#"module test(input bit clk, req, ack);
+        bit a, q; always_ff @(posedge clk) a <= req; always_ff @(posedge a) q <= ack;
+        Goal: assert property (@(posedge clk) disable iff (q) req |-> s_eventually ack); endmodule"#,
+    );
+    let write = |name, text| std::fs::write(dir.path().join(name), text).unwrap();
+    write(
+        "vigil.toml",
+        r#"version = 1
+design = { top = "test", files = ["design.sv"] }
+verify = { targets = ["Goal"] }
+clock = [{ signal = "clk" }]
+"#,
+    );
+    write(
+        "red.json",
+        r#"{"histories":[{"name":"wait","initial":false,"update":"!ap1 & ((wait & !cancel0_since) | (ap0 & !cancel0_now))"}],"target":"G F (!wait | cancel0_since | ap1)","assumptions":"True"}"#,
+    );
+    write("proof.sva", MODEL);
+    let out = std::process::Command::new(env!("CARGO_BIN_EXE_vigil"))
+        .current_dir(dir.path())
+        .args([
+            "--case",
+            "vigil.toml",
+            "--check-reduction",
+            "red.json",
+            "--check-proof",
+            "proof.sva",
+        ])
+        .output()
+        .unwrap();
+    let message = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        !out.status.success()
+            && message
+                .contains("disable condition observes derived-edge storage across delta cycles"),
+        "{message}"
+    );
+}
+
+#[test]
+fn rate_inputs_publish_at_commit_not_in_the_active_or_preponed_frame() {
+    use vigil::symbolic::transition::ClockEdges;
+    use vigil::vir::{ExprId, ExprKind};
+    let (_, _, loaded) = load(
+        r#"module test(input bit clk, obs_clk, input logic d);
+        wire pin = d; bit q, capture, delayed; bit [1:0] pair;
+        always_ff @(posedge clk) begin q <= !q; capture <= pin; delayed <= $past(pin); end
+        always_ff @(posedge obs_clk) pair <= {q,pin};
+        Goal: assert property (@(posedge clk) s_eventually pin); endmodule"#,
+    );
+    let design = &loaded.design.design;
+    let pin = ExprId(
+        design
+            .expressions
+            .iter()
+            .position(|e| matches!(e.kind, ExprKind::Signal(id) if design.signal(id).name == "pin"))
+            .unwrap() as u32,
+    );
+    for (field, kind) in [
+        ("", ClockEdges::Posedge),
+        (r#", "rate_edges":"both_edges""#, ClockEdges::BothEdges),
+    ] {
+        let clocks = [
+            format!(r#"{{"signal":"clk","rate_inputs":["d"]{field}}}"#)
+                .parse()
+                .unwrap(),
+            "obs_clk".into(),
+        ];
+        let mut s = TransitionSystem::with_clocks(
+            design,
+            &[pin],
+            vigil::symbolic::transition::TransitionOptions {
+                input_domain: vigil::symbolic::transition::InputDomain::FourState,
+                ..Default::default()
+            },
+            &clocks,
+        )
+        .unwrap();
+        let (_, schedule) = s.clock_constraints();
+        let model = s.clock_model.as_ref().unwrap();
+        let edge = model.clocks[0].edge_event(&mut s.formula, kind);
+        let rise = model.clocks[0].edge_event(&mut s.formula, ClockEdges::Posedge);
+        let observe = model.clocks[1].edge_event(&mut s.formula, ClockEdges::Posedge);
+        let (d0, d1) = input(&s, design, "d");
+        let (q0, q1) = update(&s, design, "q");
+        let (_, pair) = update(&s, design, "pair");
+        let (_, capture) = update(&s, design, "capture");
+        let f = &mut s.formula;
+        let same = f.same_value(d0.clone(), d1.clone());
+        let changed = f.not(same);
+        let step = f.and(schedule, s.relation);
+        status(
+            &[step.clone(), f.not(edge.clone()), changed.clone()],
+            Status::Unsat,
+        );
+        // Both-edge binding additionally permits changes on a falling edge.
+        status(
+            &[step.clone(), f.not(rise.clone()), changed],
+            if kind == ClockEdges::BothEdges {
+                Status::Sat
+            } else {
+                Status::Unsat
+            },
+        );
+        for (frame, expected) in [
+            (&s.pre_expressions, &d0),
+            (&s.expressions, &d0),
+            (&s.post_expressions, &d1),
+        ] {
+            assert_eq!(frame[&pin], *expected);
+        }
+        assert_eq!(s.histories[0].sampled, d0);
+        // On coincident edges the observer sees the whole old pair, even
+        // though both members change. The linked next boundary is wholly new.
+        let mut at_edge = vec![
+            step.clone(),
+            rise,
+            observe.clone(),
+            equal(f, d0.clone(), 0),
+            equal(f, q0.clone(), 0),
+            equal(f, d1.clone(), 1),
+        ];
+        status(&at_edge, Status::Sat);
+        let old_pair = equal(f, pair.clone(), 0);
+        let new_ff = equal(f, q1, 1);
+        let old_input = equal(f, capture, 0);
+        let correct = f.and(old_pair, new_ff);
+        let correct = f.and(correct, old_input);
+        at_edge.push(f.not(correct));
+        status(&at_edge, Status::Unsat);
+        // At any intervening observer edge after that commit, before the next
+        // driver edge, the newly published pair is what the observer samples.
+        let mut later = vec![step, f.not(edge), observe, equal(f, d0, 1), equal(f, q0, 1)];
+        status(&later, Status::Sat);
+        let new_pair = equal(f, pair, 3);
+        later.push(f.not(new_pair));
+        status(&later, Status::Unsat);
+    }
+}
+
+#[test]
+fn rate_input_ownership_and_event_cones_fail_closed() {
+    use serde_json::json;
+    use vigil::symbolic::transition::ClockSpec;
+    let (_, _, loaded) = load(
+        r#"module test(input bit clk, other, arst, d, en);
+        bit q,r; wire derived = en && d;
+        always_ff @(posedge clk or posedge arst) q <= !arst;
+        always_ff @(posedge derived) r <= q;
+        Goal: assert property (@(posedge clk) s_eventually q); endmodule"#,
+    );
+    let d = &loaded.design.design;
+    let rates = |names| json!({"signal":"clk","rate_inputs":names});
+    for (config, reason) in [
+        (json!([rates(json!(["arst"]))]), "asynchronous event"),
+        (json!([rates(json!(["en"]))]), "derived event"),
+        (
+            json!([rates(json!(["d"])),{"signal":"other","inputs":["d"]}]),
+            "distinct from clocks and inputs",
+        ),
+        (
+            json!([rates(json!(["d"])),{"signal":"other","rate_inputs":["d"]}]),
+            "duplicate rate_input",
+        ),
+        (json!([rates(json!(["d", "d"]))]), "duplicate rate_input"),
+        (json!([rates(json!(["clk"]))]), "distinct from clocks"),
+        (json!([rates(json!(["q"]))]), "not a top-level input"),
+        (json!([rates(json!(["missing"]))]), "not a top-level input"),
+        (json!([rates(json!([""]))]), "nonempty"),
+    ] {
+        let clocks: Vec<ClockSpec> = serde_json::from_value(config).unwrap();
+        let err = TransitionSystem::with_clocks(d, &[], Default::default(), &clocks).unwrap_err();
+        assert!(err.to_string().contains(reason), "{err}");
+    }
+    let mut raw = TransitionSystem::from_design(d).unwrap();
+    let clocks: Vec<_> = serde_json::from_value(json!([rates(json!(["other"]))])).unwrap();
+    assert!(
+        raw.schedule_clocks(d, &clocks)
+            .unwrap_err()
+            .to_string()
+            .contains("RTL construction")
+    );
+}
+
+#[test]
+fn raw_startup_sequence_links_to_the_first_running_rate_edge() {
+    let (_dir, req, _) = load(
+        r#"module test(input bit clk,d); bit q;
+        always_ff @(posedge clk) q<=d;
+        Goal: assert property (@(posedge clk) s_eventually q); endmodule"#,
+    );
+    let sequence = serde_json::from_value(serde_json::json!({"steps":[
+        {"assume":"!clk && !d"},{"assume":"!clk && d"},
+        {"assume":"clk"},{"assume":"!clk"}
+    ]}))
+    .unwrap();
+    let (loaded, init) =
+        vigil::frontend::lower_with_startup(&req, MODEL, "cert.sva", &sequence).unwrap();
+    let design = &loaded.design.design;
+    let clocks = [r#"{"signal":"clk","initial_phase":1,"rate_inputs":["d"]}"#
+        .parse()
+        .unwrap()];
+    let mut s =
+        TransitionSystem::with_clocks(design, &init.predicates, Default::default(), &clocks)
+            .unwrap();
+    let start = s
+        .initial_state(
+            design,
+            &InitialOptions {
+                sequence: init.predicates,
+                sequence_holds: init.holds,
+                stable_event_inputs: true,
+                ..Default::default()
+            },
+        )
+        .unwrap()
+        .predicate;
+    let (_, schedule) = s.clock_constraints();
+    let (d0, d1) = input(&s, design, "d");
+    let (q0, q1) = update(&s, design, "q");
+    let f = &mut s.formula;
+    let mut step = vec![start, schedule, s.relation, equal(f, d1, 0)];
+    status(&step, Status::Sat);
+    let expected = [d0, q0, q1]
+        .into_iter()
+        .map(|x| equal(f, x, 1))
+        .collect::<Vec<_>>();
+    for value in expected {
+        step.push(f.not(value));
+        status(&step, Status::Unsat);
+        step.pop();
+    }
+}
+
+#[test]
+fn unrelated_async_event_sees_old_rate_data_and_derived_round_sees_commit() {
+    let (_, _, loaded) = load(
+        r#"module test(input bit clk, other, arst, d);
+        bit q, async_read, delta_read;
+        always_ff @(posedge clk) q<=1;
+        always_ff @(posedge arst) async_read<=d;
+        always_ff @(posedge q) delta_read<=d;
+        Goal: assert property (@(posedge clk) s_eventually q); endmodule"#,
+    );
+    let design = &loaded.design.design;
+    let clocks = [
+        r#"{"signal":"clk","rate_inputs":["d"]}"#.parse().unwrap(),
+        r#"{"signal":"other","inputs":["arst"]}"#.parse().unwrap(),
+    ];
+    let mut s = TransitionSystem::with_clocks(design, &[], Default::default(), &clocks).unwrap();
+    let (_, schedule) = s.clock_constraints();
+    let (a, b) = input(&s, design, "arst");
+    let (c, d) = input(&s, design, "d");
+    let (q, _) = update(&s, design, "q");
+    let (_, async_read) = update(&s, design, "async_read");
+    let (_, delta_read) = update(&s, design, "delta_read");
+    let f = &mut s.formula;
+    let mut step = vec![
+        s.relation,
+        schedule,
+        equal(f, a, 0),
+        equal(f, b, 1),
+        equal(f, c, 0),
+        equal(f, d, 1),
+        equal(f, q, 0),
+    ];
+    status(&step, Status::Sat);
+    let active = equal(f, async_read, 0);
+    let committed = equal(f, delta_read, 1);
+    let correct = f.and(active, committed);
+    step.push(f.not(correct));
+    status(&step, Status::Unsat);
+}

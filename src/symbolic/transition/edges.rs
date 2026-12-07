@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 use std::fmt::{Display, Formatter, Write};
 
-use super::{BoolTerm, Formula, Input, Logic, TransitionSystem};
+use super::{BoolTerm, Formula, Logic, TransitionSystem};
 use crate::vir::{Design, EdgeKind, ProcessId, SignalId};
 
 /// Local to the concrete transition catalog of one elaborated design.
@@ -47,6 +47,12 @@ impl TransitionSystem {
         let mut out = String::from(
             "Concrete transition catalog: one control location S0; atomic settled-input steps\n",
         );
+        if !self.racing_processes.is_empty() {
+            writeln!(out, "Racing processes (partial-order edge guards: vig_observe=\"schedule_before\", vig_of=\"<A>:<B>\"):").unwrap();
+            for p in &self.racing_processes {
+                writeln!(out, "  {} (cluster {})", p.label, p.cluster).unwrap();
+            }
+        }
         let mut roots = vec![self.input_protocol.clone().into()];
         writeln!(out, "Undriven nets: {:?}", self.net_semantics).unwrap();
         writeln!(out, "External input domain: {:?}", self.input_domain).unwrap();
@@ -67,6 +73,10 @@ impl TransitionSystem {
                     clock.config.signal, clock.current, clock.next, clock.advance
                 )
                 .unwrap();
+                if let Some(gap) = &clock.gap {
+                    writeln!(out, "  interval gap={}, next={}", gap.current, gap.next).unwrap();
+                    roots.extend([gap.current.clone(), gap.next.clone()]);
+                }
                 roots.extend([
                     clock.current.clone(),
                     clock.next.clone(),
@@ -95,8 +105,8 @@ impl TransitionSystem {
             ]);
         }
         for (index, history) in self.histories.iter().enumerate() {
-            writeln!(out, "History H{index}: expression={:?}, clock={} {:?}, before=({}, {}), after=({}, {}), next=({}, {}) [payload, special]",
-                history.expression, design.signal(history.clock).name, history.edge,
+            writeln!(out, "History H{index}: operands={:?}, depth={}, clock={} {:?}, before=({}, {}), after=({}, {}), next=({}, {}) [payload, special]",
+                history.operands, history.depth, design.signal(history.clock).name, history.edge,
                 history.before.payload(), history.before.special(), history.after.payload(), history.after.special(),
                 history.value.payload(), history.value.special()).unwrap();
             roots.extend([
@@ -107,6 +117,16 @@ impl TransitionSystem {
                 history.value.payload(),
                 history.value.special(),
             ]);
+        }
+        for (&id, start) in &self.assertion_starts {
+            writeln!(
+                out,
+                "  directive {} [{}] starts on step: {start}",
+                id.0,
+                design.property(id).name
+            )
+            .unwrap();
+            roots.push(start.clone().into());
         }
         for edge in &self.transitions {
             writeln!(out, "{}: S0 -> S0; relation={}", edge.id, edge.relation).unwrap();
@@ -153,25 +173,35 @@ impl TransitionSystem {
     }
 }
 
-/// IEEE four-state edge detection, matching the transition builder's event rules.
-pub fn event_condition(f: &mut Formula, input: &Input, edge: EdgeKind) -> super::Result<BoolTerm> {
-    if input.before.width() != 1 || input.sampled.width() != 1 {
+/// Detect an edge between two settled scalar values, before clocked writes.
+pub fn event_condition(
+    f: &mut Formula,
+    old: &Logic,
+    new: &Logic,
+    edge: EdgeKind,
+) -> super::Result<BoolTerm> {
+    if old.width() != 1 || new.width() != 1 {
         return Err(super::unsupported("event clock must be scalar"));
     }
     let level = match edge {
         EdgeKind::PosEdge => 0,
         EdgeKind::NegEdge => 1,
+        EdgeKind::BothEdges => {
+            let rise = event_condition(f, old, new, EdgeKind::PosEdge)?;
+            let fall = event_condition(f, old, new, EdgeKind::NegEdge)?;
+            return Ok(f.or(rise, fall));
+        }
         _ => return Err(super::unsupported("expected a rising or falling event")),
     };
     let old_level = f.logic_known(1, level, false);
     let new_level = f.logic_known(1, 1 - level, false);
-    let old_is_level = f.same_value(input.before.clone(), old_level.clone());
-    let new_is_old = f.same_value(input.sampled.clone(), old_level);
+    let old_is_level = f.same_value(old.clone(), old_level.clone());
+    let new_is_old = f.same_value(new.clone(), old_level);
     let changed_from_level = f.not(new_is_old);
     let a = f.and(old_is_level, changed_from_level);
-    let old_is_new = f.same_value(input.before.clone(), new_level.clone());
+    let old_is_new = f.same_value(old.clone(), new_level.clone());
     let old_not_new = f.not(old_is_new);
-    let new_is_level = f.same_value(input.sampled.clone(), new_level);
+    let new_is_level = f.same_value(new.clone(), new_level);
     let b = f.and(old_not_new, new_is_level);
     Ok(f.or(a, b))
 }

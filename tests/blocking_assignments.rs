@@ -80,6 +80,122 @@ fn rising(s: &mut TransitionSystem, d: &Design) -> Vec<BoolTerm> {
 }
 
 #[test]
+fn procedural_attempts_follow_reaching_guards_not_expression_paths_or_nbas() {
+    use vigil::logic::source::SourceContract;
+    let d = load(
+        r#"module test(input bit clk, sel, a, b, en);
+        bit tmp, queued;
+        always @(posedge clk) begin
+            tmp = sel ? a : b;
+            queued <= en;
+            if (en) Independent: assume property (s_eventually a);
+            if (tmp) Dependent: assert property (s_eventually tmp);
+            if (queued) Old: cover property (a);
+        end endmodule"#,
+    );
+    let prop = |name| d.properties().iter().find(|p| p.name == name).unwrap().id;
+    let contract = SourceContract::read(&d, prop("Dependent")).unwrap();
+    assert_eq!(contract.starts.len(), 2); // No cover in the verification contract.
+    let mut s = TransitionSystem::with_expressions(
+        &d,
+        &contract.atoms.values().copied().collect::<Vec<_>>(),
+    )
+    .unwrap();
+    let val = |name| input(&s, &d, name).1;
+    let (en, sel, a, b) = (val("en"), val("sel"), val("a"), val("b"));
+    let old = storage(&s, &d, "queued").0;
+    let chosen = s.formula.conditional(sel, a, b);
+    let event = s.events[0].guard.clone();
+    let f = &mut s.formula;
+    let mut checks = Vec::new();
+    for (name, expected) in [("Independent", en), ("Dependent", chosen), ("Old", old)] {
+        let enabled = f.is_true(expected);
+        let expected = f.and(event.clone(), enabled);
+        checks.push(f.eq(expected, s.assertion_starts[&prop(name)].clone()));
+    }
+    // The guard sees the blocking write. The property operand still samples old tmp.
+    let sample_id = contract
+        .atoms
+        .values()
+        .find(|&&id| {
+            matches!(d.expression(id).kind,
+        vigil::vir::ExprKind::Signal(signal) if d.signal(signal).name == "tmp")
+        })
+        .unwrap();
+    let tmp = s
+        .updates
+        .iter()
+        .find(|u| d.signal(u.signal).name == "tmp")
+        .unwrap();
+    checks.push(f.same_value(s.pre_expressions[sample_id].clone(), tmp.before.clone()));
+    let all = conjunction(f, checks);
+    prove(f, vec![s.relation.clone()], all);
+}
+
+#[test]
+fn specialized_for_counts_symbolic_inputs_and_captures_nba_indices() {
+    let d = load(
+        r#"module count #(parameter int N = 0)(input bit clk, input bit [3:0] data,
+                output bit [3:0] q, output bit [3:0] mask);
+            bit [3:0] sum, mirror;
+            always_comb for (int k=0; k<4; k++) mirror[k] = data[k];
+            always_comb begin
+                sum = 0;
+                for (int i=0; i<N; i++) begin
+                    automatic int j = i;
+                    sum += mirror[j];
+                end
+            end
+            always @(posedge clk) begin
+                q <= sum;
+                mask <= 0;
+                for (int i=N-1; i>=0; --i) mask[i] <= data[i];
+            end
+        endmodule
+        module test(input bit clk, input bit [3:0] data);
+            count #(0) zero(clk,data,,);
+            count #(2) two(clk,data,,);
+            count #(4) four(clk,data,,);
+        endmodule"#,
+    );
+    let mut s = TransitionSystem::from_design(&d).unwrap();
+    let (_, data) = input(&s, &d, "data");
+    let premises = rising(&mut s, &d);
+    let mut checks = Vec::new();
+    for u in &s.updates {
+        let signal = d.signal(u.signal);
+        let n = match d.scope(signal.scope).name.as_str() {
+            "zero" => 0,
+            "two" => 2,
+            "four" => 4,
+            _ => panic!("unexpected instance"),
+        };
+        let f = &mut s.formula;
+        let mut expected = f.bits(4, 0);
+        match signal.name.as_str() {
+            "q" => {
+                for i in 0..n {
+                    let bit = f.extract(data.payload(), i, i);
+                    let zeros = f.bits(3, 0);
+                    let word = f.concat(zeros, bit);
+                    expected = f.bv("bvadd", expected, word);
+                }
+            }
+            "mask" => {
+                let mask = f.bits(4, (1u64 << n) - 1);
+                expected = f.bv("bvand", data.payload(), mask);
+            }
+            other => panic!("unexpected storage {other}"),
+        }
+        checks.push(known(f, &u.after));
+        checks.push(f.eq(u.after.payload(), expected));
+    }
+    assert_eq!(checks.len(), 12);
+    let conclusion = conjunction(&mut s.formula, checks);
+    prove(&mut s.formula, premises, conclusion);
+}
+
+#[test]
 fn immediate_substitution_nba_capture_and_commit_priority_are_distinct() {
     let d = load(
         r#"module test(input logic clk, input logic [3:0] data);
@@ -212,13 +328,304 @@ fn conditional_nba_presence_survives_later_blocking_writes_and_four_state_branch
 }
 
 #[test]
-fn blocking_races_and_combinational_rescheduling_are_rejected_before_publication() {
+fn one_active_write_admits_exactly_the_ordered_captures() {
+    for (net, reverse) in [("q", false), ("q", true), ("decoded", false)] {
+        let writer = "always @(posedge clk) q = data;";
+        let reader = format!("always @(posedge clk) begin a <= {net}; b <= {net}; end");
+        let procs = if reverse {
+            format!("{reader} {writer}")
+        } else {
+            format!("{writer} {reader}")
+        };
+        let d = load(&format!(
+            "module test(input logic clk, data); logic q,a,b; wire decoded = ~q; {procs} endmodule"
+        ));
+        let mut s = TransitionSystem::from_design(&d).unwrap();
+        let mut base = rising(&mut s, &d);
+        let (q, after) = storage(&s, &d, "q");
+        let data = input(&s, &d, "data").1;
+        base.push(equal(&mut s.formula, q, 0));
+        base.push(equal(&mut s.formula, data, 1));
+        let a = storage(&s, &d, "a").1;
+        let b = storage(&s, &d, "b").1;
+        let old = u64::from(net == "decoded");
+        for (first, second) in [
+            (old, old),
+            (old, 1 - old),
+            (1 - old, 1 - old),
+            (1 - old, old),
+        ] {
+            let mut trace = base.clone();
+            trace.push(equal(&mut s.formula, a.clone(), first));
+            trace.push(equal(&mut s.formula, b.clone(), second));
+            for backend in Backend::ALL {
+                let mut cfg = Config::new(env!("CARGO_BIN_EXE_vigil"));
+                cfg.backends = vec![backend];
+                let answer = Portfolio::new(cfg)
+                    .unwrap()
+                    .check(&Query::new(&trace, &[]).unwrap())
+                    .unwrap();
+                assert_eq!(
+                    answer.status,
+                    if first != old && second == old {
+                        Status::Unsat
+                    } else {
+                        Status::Sat
+                    }
+                );
+            }
+        }
+        let updated = equal(&mut s.formula, after, 1);
+        prove(&mut s.formula, base, updated);
+    }
+}
+
+#[test]
+fn schedule_selects_an_actual_four_state_word_and_requires_the_writer_to_fire() {
+    use vigil::symbolic::transition::{InputDomain, TransitionOptions};
+    let d = load(
+        "module test(input bit clk, tick, input logic [3:0] data); logic [3:0] q,r;
+        always @(posedge tick) q = data; always @(posedge clk) r <= q; endmodule",
+    );
+    let mut s = TransitionSystem::with_options(
+        &d,
+        &[],
+        TransitionOptions {
+            input_domain: InputDomain::FourState,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let mut reads = rising(&mut s, &d);
+    let (q, _) = storage(&s, &d, "q");
+    let (_, r) = storage(&s, &d, "r");
+    let (_, data) = input(&s, &d, "data");
+    let (before, after) = input(&s, &d, "tick");
+    let sees_old = s.formula.same_value(r.clone(), q);
+    let sees_new = s.formula.same_value(r, data);
+    let whole_word = s.formula.or(sees_old.clone(), sees_new);
+    prove(&mut s.formula, reads.clone(), whole_word);
+    reads.push(s.formula.same_value(before, after));
+    prove(&mut s.formula, reads, sees_old);
+}
+
+#[test]
+fn multiple_blocking_writes_preserve_every_intermediate_value_in_source_order() {
+    let d = load(
+        "module test(input bit clk); bit [1:0] q,a,b;
+        always @(posedge clk) begin q = 1; q = q + 1; end
+        always @(posedge clk) begin a <= q; b <= q; end endmodule",
+    );
+    let mut s = TransitionSystem::from_design(&d).unwrap();
+    let mut rising = rising(&mut s, &d);
+    let (q, _) = storage(&s, &d, "q");
+    rising.push(equal(&mut s.formula, q, 0));
+    let a = storage(&s, &d, "a").1;
+    let b = storage(&s, &d, "b").1;
+    for backend in Backend::ALL {
+        let mut config = Config::new(env!("CARGO_BIN_EXE_vigil"));
+        config.backends = vec![backend];
+        let solver = Portfolio::new(config).unwrap();
+        for x in 0..4 {
+            for y in 0..4 {
+                let mut run = rising.clone();
+                run.push(equal(&mut s.formula, a.clone(), x));
+                run.push(equal(&mut s.formula, b.clone(), y));
+                let expected = if x <= y && y <= 2 {
+                    Status::Sat
+                } else {
+                    Status::Unsat
+                };
+                assert_eq!(
+                    solver
+                        .check(&Query::new(&run, &[]).unwrap())
+                        .unwrap()
+                        .status,
+                    expected,
+                    "{backend:?}: {x},{y}"
+                );
+            }
+        }
+    }
+}
+
+const CYCLE: &str = "module test(input bit clk); bit q, r;
+    always @(posedge clk) q = r; always @(posedge clk) r = q; endmodule";
+
+#[test]
+fn cyclic_reads_follow_one_total_order() {
+    let d = load(CYCLE);
+    let mut s = TransitionSystem::from_design(&d).unwrap();
+    let (q, q_next) = storage(&s, &d, "q");
+    let (r, r_next) = storage(&s, &d, "r");
+    let mut step = rising(&mut s, &d);
+    step.push(equal(&mut s.formula, q, 0));
+    step.push(equal(&mut s.formula, r, 1));
+    let order = s.schedule_before("test#0", "test#1").unwrap();
+    for (first, value) in [(order.clone(), 1), (s.formula.not(order), 0)] {
+        let mut run = step.clone();
+        run.push(first);
+        let q_ok = equal(&mut s.formula, q_next.clone(), value);
+        let r_ok = equal(&mut s.formula, r_next.clone(), value);
+        let both = s.formula.and(q_ok, r_ok);
+        prove(&mut s.formula, run, both);
+    }
+}
+
+#[test]
+fn expression_reader_uses_one_ordered_four_state_word() {
+    let d = load(
+        "module test(input bit clk, data); logic q,r;
+        always @(posedge clk) r <= q ^ q; always @(posedge clk) q = data; endmodule",
+    );
+    let mut s = TransitionSystem::from_design(&d).unwrap();
+    let mut run = rising(&mut s, &d);
+    let q = storage(&s, &d, "q").0;
+    let r = storage(&s, &d, "r").1;
+    let x = s.formula.logic_x(1, false);
+    run.push(s.formula.same_value(q, x.clone()));
+    let first = s.schedule_before("test#1", "test#0").unwrap();
+    let zero = s.formula.logic_known(1, 0, false);
+    let expected = s.formula.logic_ite(first, zero, x);
+    let capture = s.formula.same_value(r, expected);
+    prove(&mut s.formula, run, capture);
+}
+
+#[test]
+fn nonlinear_ring_admits_all_six_orders_but_no_causal_cycle() {
+    let d = load(
+        "module test(input bit clk, en); bit [1:0] a,b,c;
+        always @(posedge clk) if (en) a=b;
+        always @(posedge clk) case (en) 1: b=c; default: b=0; endcase
+        always @(posedge clk) c=a; endmodule",
+    );
+    let mut s = TransitionSystem::from_design(&d).unwrap();
+    let mut step = rising(&mut s, &d);
+    let en = input(&s, &d, "en").1;
+    step.push(equal(&mut s.formula, en, 1));
+    let words = ["a", "b", "c"].map(|name| storage(&s, &d, name));
+    for (i, (word, _)) in words.iter().enumerate() {
+        step.push(equal(&mut s.formula, word.clone(), i as u64));
+    }
+    let labels = ["test#0", "test#1", "test#2"];
+    for i in 0..3 {
+        for j in (0..3).filter(|&j| i != j) {
+            let k = 3 - i - j;
+            let mut run = step.clone();
+            run.push(s.schedule_before(labels[i], labels[j]).unwrap());
+            run.push(s.schedule_before(labels[j], labels[k]).unwrap());
+            let mut result = [0, 1, 2];
+            for p in [i, j, k] {
+                result[p] = result[(p + 1) % 3];
+            }
+            let mut correct = s.schedule_before(labels[i], labels[k]).unwrap();
+            for (n, (_, post)) in words.iter().enumerate() {
+                let eq = equal(&mut s.formula, post.clone(), result[n]);
+                correct = s.formula.and(correct, eq);
+            }
+            prove(&mut s.formula, run, correct);
+        }
+    }
+}
+
+#[test]
+fn schedule_before_splits_successor_coverage_not_boundary_state() {
+    use vigil::verification::{Frame, Obligation, Verdict, verify_coverage};
+    let dir = tempfile::tempdir().unwrap();
+    let rtl = dir.path().join("test.sv");
+    std::fs::write(&rtl, CYCLE).unwrap();
+    let request = CompileRequest {
+        source_files: vec![rtl.display().to_string()],
+        top_modules: vec!["test".into()],
+        allow_hierarchical_const: false,
+        include_dirs: vec![],
+        defines: vec![],
+        parameters: vec![],
+    };
+    let model = |node, extra| {
+        let source = format!(
+            r#"module Cover;
+          (* vig_observe="schedule_before", vig_of="test#0:test#1" *) logic q_first;
+          (* vig_initial, vig_node *) property N; {node}; endproperty
+          (* vig_edge, vig_from="N", vig_to="N" *) property Q; q_first; endproperty
+          {extra} endmodule"#
+        );
+        vigil::frontend::lower_with_model(&request, &source, "proof.sva")
+    };
+    assert!(
+        model("q_first", "")
+            .err()
+            .unwrap()
+            .to_string()
+            .contains("vig_edge")
+    );
+    for entry in [
+        r#"(* vig_lemma *) property L; q_first; endproperty"#,
+        r#"(* vig_invariant, vig_on="N" *) property I; q_first; endproperty"#,
+        r#"(* vig_rank, vig_region="N" *) property Rank; q_first; endproperty"#,
+        r#"(* vig_activation, vig_on="Rank" *) property A; q_first; endproperty"#,
+        r#"(* vig_precheck_support, vig_on="N" *) property S; q_first; endproperty"#,
+        r#"(* vig_edge, vig_from="N", vig_to="N" *) property Past; $past(q_first,1,,@(posedge clk)); endproperty"#,
+    ] {
+        let error = model("1'b1", entry).err().unwrap().to_string();
+        assert!(
+            error.contains("schedule_before") && error.contains("vig_edge"),
+            "{error}"
+        );
+    }
+    let reverse = r#"(* vig_edge, vig_from="N", vig_to="N" *) property R; !q_first; endproperty"#;
+    for (node, extra, expected) in [
+        ("1'b1", reverse, Verdict::Proven),
+        ("1'b1", "", Verdict::CoverageFailed),
+        ("1'b0", reverse, Verdict::CoverageFailed),
+    ] {
+        let m = model(node, extra).unwrap();
+        let design = &m.design.design;
+        let mut s =
+            TransitionSystem::with_expressions(design, &m.graph.state_expressions()).unwrap();
+        let initial = s.declaration_initial.clone();
+        let solver = Portfolio::new(Config::new(env!("CARGO_BIN_EXE_vigil"))).unwrap();
+        let report = verify_coverage(design, &m.graph, &mut s, initial, &solver).unwrap();
+        assert_eq!(report.verdict, expected);
+        if extra.is_empty() {
+            let failure = report
+                .checks
+                .iter()
+                .find(|c| {
+                    matches!(c.obligation, Obligation::SuccessorCoverage(_))
+                        && c.answer.status == Status::Sat
+                })
+                .unwrap();
+            let [obs] = &failure.proof_witness[..] else {
+                panic!("missing or duplicated schedule observation")
+            };
+            assert_eq!(
+                (&*obs.name, obs.frame, &*obs.bits),
+                ("q_first", Frame::Before, "0")
+            );
+        } else if node == "1'b0" {
+            let failure = report
+                .checks
+                .iter()
+                .find(|c| {
+                    c.obligation == Obligation::InitialCoverage && c.answer.status == Status::Sat
+                })
+                .unwrap();
+            assert!(failure.proof_witness.is_empty());
+        }
+    }
+}
+
+#[test]
+fn intermediate_propagation_and_combinational_feedback_fail_closed() {
     for body in [
-        "always @(posedge clk) q = data; always @(posedge clk) r <= q;",
-        "always @(posedge clk) r <= q; always @(posedge clk) q = data;",
-        "always @(posedge clk) r <= q ^ q; always @(posedge clk) q = data;",
+        "wire n = q; always @(posedge clk) begin q = 0; q = data; end always @(posedge clk) r <= n;",
+        "wire n = q; always @(posedge clk) begin r <= n; q = data; r <= n; end",
+        "always @(posedge clk) begin q = data; q <= 0; end always @(posedge clk) r = q;",
+        "logic n; always_latch if (data) n = q; always @(posedge clk) q = r; always @(posedge clk) r = n;",
+        "logic n; always @* n = q; always @(posedge clk) q = r; always @(posedge clk) r = q;",
+        "always @(posedge clk) begin if (r) q = 0; q = data; end always @(posedge clk) r = q;",
         "wire n = q; always @(posedge clk) begin q = data; r <= n; end",
-        "wire n = q; always @(posedge clk) r <= n; always @(posedge clk) q = data;",
         "logic n; always_comb n = q; always @(posedge clk) begin q = data; r <= n; end",
     ] {
         let d = load(&format!(
@@ -256,7 +663,7 @@ fn independent_clocked_processes_can_mix_assignment_styles_without_sharing_mutab
 fn original_pwm_sources_build_transitions_with_old_counter_reads() {
     for id in 1..=12 {
         let path = format!(
-            "{}/benchmark/Liveness/cases/LIV-{id:06}/case.json",
+            "{}/benchmark/Liveness/cases/LIV-{id:06}/vigil.toml",
             env!("CARGO_MANIFEST_DIR")
         );
         let case = vigil::case::Case::read(std::path::Path::new(&path)).unwrap();

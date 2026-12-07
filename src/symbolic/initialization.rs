@@ -54,7 +54,10 @@ impl<'design> DeclarationInitialization<'design> {
             }
         }
         for variable in design.variables() {
-            if variable.lifetime == VariableLifetime::Static {
+            if variable.lifetime == VariableLifetime::Static
+                && !design.static_slots.contains_key(&variable.id)
+                && !design.call_scratch.contains(&variable.id)
+            {
                 result.add(
                     StorageId::Variable(variable.id),
                     &variable.ty,
