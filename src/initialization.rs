@@ -1,12 +1,12 @@
 //! Initialization protocols and policies, independent of case files and proof search.
-use crate::symbolic::transition::{InitialOptions, Uninitialized};
+use crate::symbolic::transition::{InitialOptions, ResetConfig, Uninitialized};
 use crate::vir::{Design, ExprId, SignalId};
 use serde::Deserialize;
 
 #[derive(Clone, Debug, Deserialize, serde::Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Boundary {
-    /// A non-temporal SV input predicate at this settled boundary.
+    /// A non-temporal SV predicate on the settled RTL state and inputs.
     pub assume: String,
     /// Inputs held equal to their values at the preceding boundary.
     #[serde(default)]
@@ -51,6 +51,31 @@ impl Default for Initialization {
 }
 
 impl Initialization {
+    pub(crate) fn include_startup_reset(
+        &self,
+        resets: &mut Vec<ResetConfig>,
+    ) -> Result<(), String> {
+        if let Self::Reset {
+            signal,
+            active_level,
+        } = self
+        {
+            match resets.iter().find(|r| r.signal == *signal) {
+                Some(r) if r.active_level != *active_level => {
+                    return Err(format!(
+                        "conflicting active_level for startup reset {signal}"
+                    ));
+                }
+                Some(_) => (),
+                None => resets.push(ResetConfig {
+                    signal: signal.clone(),
+                    active_level: *active_level,
+                }),
+            }
+        }
+        Ok(())
+    }
+
     pub fn resolve(&self, design: &Design) -> Result<InitialState, String> {
         match self {
             Self::Source {} => Ok(InitialState::Auto),

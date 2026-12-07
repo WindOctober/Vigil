@@ -3,14 +3,14 @@ use crate::symbolic::formula::BoolTerm;
 use crate::symbolic::transition::TransitionSystem;
 use crate::vir::*;
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Condition {
     pub name: String,
     pub expression: ExprId,
     pub source: Option<SourceSpan>,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub struct SampledAssumption {
     pub condition: Condition,
     /// A single-sample sequence antecedent; X/Z do not constitute a match.
@@ -19,7 +19,7 @@ pub struct SampledAssumption {
     pub disable: Option<ExprId>,
 }
 
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct Contract {
     pub target: Option<PropertyId>,
     pub assumptions: Vec<Condition>,
@@ -93,13 +93,34 @@ pub(crate) fn clock(design: &Design, timing: TimingId) -> Result<(SignalId, Edge
             "source assumptions require a single unqualified rising or falling clock".into(),
         );
     };
+    let (expression, effective_edge) = match design.expression(expression).kind {
+        ExprKind::Unary {
+            op: UnaryOp::Not | UnaryOp::BitwiseNot,
+            operand,
+        } if matches!(
+            crate::symbolic::logic::shape(&design.expression(operand).ty),
+            Ok((1, ..))
+        ) =>
+        {
+            (
+                operand,
+                if edge == EdgeKind::PosEdge {
+                    EdgeKind::NegEdge
+                } else {
+                    EdgeKind::PosEdge
+                },
+            )
+        }
+        _ => (expression, edge),
+    };
     let ExprKind::Signal(signal) = design.expression(expression).kind else {
         return Err("source assumption clock must be a direct signal".into());
     };
     let signal = design
         .resolve_input_alias(signal)
+        .filter(|id| effective_edge == edge || design.top_input_signals().any(|input| input == *id))
         .ok_or("source assumption clock is not a transparent input-port connection")?;
-    Ok((signal, edge))
+    Ok((signal, effective_edge))
 }
 
 /// Remove only a provably inactive literal/parameter disable from an assumption.
@@ -123,6 +144,68 @@ fn without_inactive_disable(design: &Design, temporal: TemporalId) -> TemporalId
     }
 }
 
+fn step_sampled_assumption(design: &Design, property: &Property) -> Option<SampledAssumption> {
+    // Procedural premises have an execution-point guard only the word layer binds.
+    if !matches!(property.kind, PropertyKind::Assume | PropertyKind::Restrict)
+        || property.procedural
+        || !property.actions.is_diagnostic_only(design)
+    {
+        return None;
+    }
+    let TemporalExprKind::Clocking { timing, expression } =
+        design.temporal(property.expression).kind
+    else {
+        return None;
+    };
+    clock(design, timing).ok()?;
+    let expression = without_inactive_disable(design, expression);
+    let (disable, body) = match design.temporal(expression).kind {
+        TemporalExprKind::DisableIff {
+            condition,
+            expression,
+        } => (Some(condition), expression),
+        _ => (None, expression),
+    };
+    let (trigger, consequent) = match design.temporal(body).kind {
+        TemporalExprKind::Binary {
+            op: BinaryTemporalOp::OverlappedImplication,
+            left,
+            right,
+        } => {
+            let TemporalExprKind::Simple {
+                expression,
+                repetition: None,
+            } = design.temporal(left).kind
+            else {
+                return None;
+            };
+            (Some(expression), right)
+        }
+        _ => (None, body),
+    };
+    let TemporalExprKind::Simple {
+        expression,
+        repetition: None,
+    } = design.temporal(consequent).kind
+    else {
+        return None;
+    };
+    Some(SampledAssumption {
+        condition: Condition {
+            name: property.name.clone(),
+            expression,
+            source: property.source,
+        },
+        trigger,
+        timing,
+        disable,
+    })
+}
+
+pub(crate) fn is_step_sampled_assumption(design: &Design, property: &Property) -> bool {
+    step_sampled_assumption(design, property).is_some()
+}
+
 pub(crate) fn extract(design: &Design, target: Option<PropertyId>) -> Result<Contract, String> {
     let mut result = Contract {
         target,
@@ -140,65 +223,16 @@ pub(crate) fn extract(design: &Design, target: Option<PropertyId>) -> Result<Con
         .iter()
         .filter(|p| matches!(p.kind, PropertyKind::Assume | PropertyKind::Restrict))
     {
-        if !no_actions(design, &property.actions) {
+        if !property.actions.is_diagnostic_only(design) {
             return Err(format!(
                 "unsupported source assumption actions: {}",
-                property.name
+                property.display_label(design)
             ));
         }
-        let TemporalExprKind::Clocking { timing, expression } =
-            design.temporal(property.expression).kind
-        else {
+        if let Some(sampled) = step_sampled_assumption(design, property) {
+            result.sampled.push(sampled);
+        } else {
             result.temporal.push(property.id);
-            continue;
-        };
-        if clock(design, timing).is_err() {
-            result.temporal.push(property.id);
-            continue;
-        }
-        let expression = without_inactive_disable(design, expression);
-        let (disable, body) = match design.temporal(expression).kind {
-            TemporalExprKind::DisableIff {
-                condition,
-                expression,
-            } => (Some(condition), expression),
-            _ => (None, expression),
-        };
-        let (trigger, consequent) = match design.temporal(body).kind {
-            TemporalExprKind::Binary {
-                op: BinaryTemporalOp::OverlappedImplication,
-                left,
-                right,
-            } => {
-                let TemporalExprKind::Simple {
-                    expression,
-                    repetition: None,
-                } = design.temporal(left).kind
-                else {
-                    result.temporal.push(property.id);
-                    continue;
-                };
-                (Some(expression), right)
-            }
-            _ => (None, body),
-        };
-        match design.temporal(consequent).kind {
-            TemporalExprKind::Simple {
-                expression,
-                repetition: None,
-            } => {
-                result.sampled.push(SampledAssumption {
-                    condition: Condition {
-                        name: property.name.clone(),
-                        expression,
-                        source: property.source,
-                    },
-                    trigger,
-                    timing,
-                    disable,
-                });
-            }
-            _ => result.temporal.push(property.id),
         }
     }
     Ok(result)
@@ -213,7 +247,16 @@ pub fn step_constraints(
     contract: &Contract,
     system: &mut TransitionSystem,
 ) -> Result<BoolTerm, String> {
-    let (_, mut result) = system.clock_constraints();
+    let (_, schedule) = system.clock_constraints();
+    constrain_scheduled_step(design, contract, system, schedule)
+}
+
+pub(crate) fn constrain_scheduled_step(
+    design: &Design,
+    contract: &Contract,
+    system: &mut TransitionSystem,
+    mut result: BoolTerm,
+) -> Result<BoolTerm, String> {
     for assumption in &contract.sampled {
         let (signal, edge) = clock(design, assumption.timing)?;
         let input = system
@@ -222,8 +265,13 @@ pub fn step_constraints(
             .find(|i| i.signal == signal)
             .ok_or("source assumption clock must be an external input")?
             .clone();
-        let event = crate::symbolic::transition::event_condition(&mut system.formula, &input, edge)
-            .map_err(|e| e.to_string())?;
+        let event = crate::symbolic::transition::event_condition(
+            &mut system.formula,
+            &input.before,
+            &input.sampled,
+            edge,
+        )
+        .map_err(|e| e.to_string())?;
         let value = system.pre_expressions[&assumption.condition.expression].clone();
         let mut holds = system.formula.is_true(value);
         if let Some(trigger) = assumption.trigger {

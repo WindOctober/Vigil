@@ -204,7 +204,8 @@ fn hierarchical_sampled_assumptions_constrain_ticks_not_stuttering() {
         .clone();
     let tick = vigil::symbolic::transition::event_condition(
         &mut system.formula,
-        &clock,
+        &clock.before,
+        &clock.sampled,
         vigil::vir::EdgeKind::PosEdge,
     )
     .unwrap();

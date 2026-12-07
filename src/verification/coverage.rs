@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 
 use crate::abstraction::{Graph, NodeId, TransitionSelection};
-use crate::solver::{Answer, Error, Portfolio, Result, Status};
+use crate::solver::{Answer, Error, Portfolio, Query, Result, Status};
 use crate::symbolic::formula::{BoolTerm, Formula};
 use crate::symbolic::logic::Logic;
 use crate::symbolic::transition::{TransitionId, TransitionSystem};
@@ -16,6 +16,7 @@ use super::SignalValue;
 pub enum Verdict {
     Proven,
     CoverageFailed,
+    LemmaFailed,
     InconsistentInitial,
     Inconclusive,
 }
@@ -23,6 +24,7 @@ pub enum Verdict {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Obligation {
     InitialFeasibility,
+    StateLemma,
     InitialCoverage,
     SuccessorCoverage(NodeId),
 }
@@ -37,10 +39,13 @@ pub struct Check {
     /// SAT witness; a coverage witness is local, not necessarily reachable.
     pub witness: Vec<SignalValue>,
     pub proof_witness: Vec<super::ProofValue>,
+    pub(super) lemma_rtl_witness: Option<Vec<super::ProofValue>>,
 }
 
 #[derive(Clone, Debug)]
 pub struct CoverageReport {
+    /// Available only after replay in this very transition system.
+    pub(super) certified: Option<super::lemma::CertifiedLemmas>,
     pub verdict: Verdict,
     pub persistent_assumptions: Vec<String>,
     pub sampled_assumptions: Vec<String>,
@@ -109,8 +114,47 @@ pub fn verify_coverage_in_domain(
     environment: BoolTerm,
     solver: &Portfolio,
 ) -> Result<CoverageReport> {
+    verify_coverage_with_lemma_probes(
+        design,
+        graph,
+        system,
+        initial,
+        clock_domain,
+        environment,
+        solver,
+        None,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(super) fn verify_coverage_with_lemma_probes(
+    design: &Design,
+    graph: &Graph,
+    system: &mut TransitionSystem,
+    mut initial: BoolTerm,
+    clock_domain: BoolTerm,
+    mut environment: BoolTerm,
+    solver: &Portfolio,
+    lemma_probes: Option<&[super::probes::ExprProbes]>,
+) -> Result<CoverageReport> {
     if !system.observations_bound {
-        return Err(Error("proof observations require a trusted binding".into()));
+        if graph.observations().len() + graph.ghosts().len() != system.observations.len() {
+            return Err(Error("missing proof observations".into()));
+        }
+        super::bind_ghosts(design, graph, system, None, &mut initial, &mut environment)
+            .map_err(Error)?;
+        for obs in graph.observations() {
+            if super::bind_clock_observation(system, obs, &mut initial, &mut environment)
+                .map_err(Error)?
+            {
+                continue;
+            }
+            if obs.kind != "schedule_before" {
+                return Err(Error("proof observations require a trusted binding".into()));
+            }
+            let binding = super::schedule_binding(system, obs).map_err(Error)?;
+            environment = system.formula.and(environment, binding);
+        }
     }
     validate_transitions(graph, system)?;
     let f = &mut system.formula;
@@ -133,70 +177,18 @@ pub fn verify_coverage_in_domain(
     );
     let initial = f.and(initial, a_pre.clone());
     let initial = f.and(initial, clock_domain);
-    let mut initial_cover = f.boolean(false);
-    for (_, node) in graph.initial_nodes() {
-        initial_cover = f.or(initial_cover, pre[&node.predicate].clone());
-    }
-    let missing_initial = f.not(initial_cover);
-    let mut tasks = vec![
-        (
-            Obligation::InitialFeasibility,
-            None,
-            "initial domain".into(),
-            vec![initial.clone()],
-        ),
-        (
-            Obligation::InitialCoverage,
-            None,
-            "initial coverage".into(),
-            vec![initial, missing_initial],
-        ),
-    ];
-    for (i, node) in graph.nodes().iter().enumerate() {
-        let id = NodeId(i);
-        for transition in &system.transitions {
-            let mut successors = f.boolean(false);
-            for edge in graph
-                .successors(id)
-                .filter(|edge| edge.transitions.contains(transition.id))
-            {
-                let target = post[&graph.nodes()[edge.to.0].predicate].clone();
-                let allowed = f.and(pre[&edge.guard].clone(), target);
-                successors = f.or(successors, allowed);
-            }
-            // No edge guard is a premise: disabled/missing edges must not hide a step.
-            let escapes = vec![
-                a_pre.clone(),
-                a_post.clone(),
-                pre[&node.predicate].clone(),
-                transition.relation.clone(),
-                environment.clone(),
-                f.not(successors),
-            ];
-            tasks.push((
-                Obligation::SuccessorCoverage(id),
-                Some(transition.id),
-                format!("{} successor coverage", node.name),
-                escapes,
-            ));
-        }
-    }
     let mut checks = Vec::new();
-    for (obligation, transition, name, assertions) in tasks {
-        let observe_post = matches!(obligation, Obligation::SuccessorCoverage(_));
-        let result = super::witness::check(design, system, solver, &assertions, observe_post)?;
-        checks.push(Check {
-            proof_witness: result.proof_witness,
-            obligation,
-            transition,
-            name,
-            answer: result.answer,
-            witness: result.witness,
-        });
+    let certified = super::lemma::Context {
+        pre: &pre,
+        post: &post,
+        initial: &initial,
+        environment: &environment,
+        a_pre: &a_pre,
+        a_post: &a_post,
     }
-    let verdict = classify(&checks);
-    Ok(CoverageReport {
-        verdict,
+    .replay(design, graph, system, solver, lemma_probes, &mut checks)?;
+    let mut report = CoverageReport {
+        verdict: Verdict::Inconclusive,
         persistent_assumptions: contract
             .assumptions
             .iter()
@@ -213,12 +205,122 @@ pub fn verify_coverage_in_domain(
             .map(|a| a.condition.name.clone())
             .collect(),
         checks,
-    })
+        certified: None,
+    };
+    let certified = match certified {
+        Ok(facts) => facts,
+        Err(v) => {
+            report.verdict = v;
+            return Ok(report);
+        }
+    };
+    let f = &mut system.formula;
+    let initial_facts = certified.pre_facts(f, &graph.initial_lemmas());
+    let mut initial_cover = f.boolean(false);
+    for (_, node) in graph.initial_nodes() {
+        initial_cover = f.or(initial_cover, pre[&node.predicate].clone());
+    }
+    let missing_initial = f.not(initial_cover);
+    let mut tasks = vec![
+        (
+            Obligation::InitialFeasibility,
+            None,
+            "initial domain".into(),
+            vec![initial.clone()],
+        ),
+        (
+            Obligation::InitialCoverage,
+            None,
+            "initial coverage".into(),
+            vec![initial, initial_facts, missing_initial],
+        ),
+    ];
+    for (i, node) in graph.nodes().iter().enumerate() {
+        let id = NodeId(i);
+        let facts = certified.step_facts(f, graph.node_lemmas(id));
+        for transition in &system.transitions {
+            let mut successors = f.boolean(false);
+            for edge in graph
+                .successors(id)
+                .filter(|edge| edge.transitions.contains(transition.id))
+            {
+                let target = post[&graph.nodes()[edge.to.0].predicate].clone();
+                let allowed = f.and(pre[&edge.guard].clone(), target);
+                successors = f.or(successors, allowed);
+            }
+            // No edge guard is a premise: disabled/missing edges must not hide a step.
+            let escapes = vec![
+                facts.clone(),
+                a_pre.clone(),
+                a_post.clone(),
+                pre[&node.predicate].clone(),
+                transition.relation.clone(),
+                environment.clone(),
+                f.not(successors),
+            ];
+            tasks.push((
+                Obligation::SuccessorCoverage(id),
+                Some(transition.id),
+                format!("{} successor coverage", node.name),
+                escapes,
+            ));
+        }
+    }
+    let queries = tasks
+        .iter()
+        .map(|(_, _, _, a)| Query::new(a, &[]))
+        .collect::<Result<Vec<_>>>()?;
+    let answers = solver.check_batch(&queries, "proof-", |_| false)?;
+    if answers[0].as_ref().unwrap().status == Status::Unsat
+        && system
+            .clock_model
+            .as_ref()
+            .is_some_and(|m| !m.locked_resets.is_empty())
+    {
+        return Err(Error("inconsistent initial domain with locked resets: check that startup releases every declared reset before the running boundary".into()));
+    }
+    let feasible = answers[0].as_ref().unwrap().status == Status::Sat;
+    for ((obligation, transition, name, assertions), answer) in tasks.into_iter().zip(answers) {
+        let answer = answer.expect("coverage batch runs every task");
+        let result = if feasible
+            && answer.status == Status::Sat
+            && obligation != Obligation::InitialFeasibility
+        {
+            super::witness::extract_witness(
+                design,
+                graph,
+                system,
+                solver,
+                &assertions,
+                matches!(obligation, Obligation::SuccessorCoverage(_)),
+                answer,
+            )?
+        } else {
+            super::witness::Checked {
+                answer,
+                witness: vec![],
+                proof_witness: vec![],
+            }
+        };
+        report.checks.push(Check {
+            proof_witness: result.proof_witness,
+            lemma_rtl_witness: None,
+            obligation,
+            transition,
+            name,
+            answer: result.answer,
+            witness: result.witness,
+        });
+    }
+    report.verdict = classify(&report.checks);
+    report.certified = Some(certified);
+    Ok(report)
 }
 
 fn truths(f: &mut Formula, expressions: &BTreeMap<ExprId, Logic>) -> BTreeMap<ExprId, BoolTerm> {
     expressions
         .iter()
+        .filter(|(_, v)| matches!(v.payload().sort(), crate::symbolic::formula::Sort::Bits(_)))
         .map(|(&id, value)| (id, f.is_true(value.clone())))
         .collect()
 }

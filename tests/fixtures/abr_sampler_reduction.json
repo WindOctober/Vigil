@@ -1,0 +1,120 @@
+{
+  "histories": [
+    {
+      "name": "target_pending",
+      "initial": false,
+      "update": "(((! cancel0_now) & (ap0 & (! ap1))) | (target_pending & (! (cancel0_since | ap1))))"
+    },
+    {
+      "name": "mode_wait",
+      "initial": false,
+      "update": "((mode_wait | ap2) & (! ap4))"
+    },
+    {
+      "name": "stable_wait",
+      "initial": false,
+      "update": "((stable_wait | ap4) & (! ap6))"
+    },
+    {
+      "name": "sha_wait",
+      "initial": false,
+      "update": "((sha_wait | ap2) & (! ap9))"
+    },
+    {
+      "name": "sha_check",
+      "initial": false,
+      "update": "(sha_wait | ap2)"
+    },
+    {
+      "name": "prev_start",
+      "initial": false,
+      "update": "ap2"
+    },
+    {
+      "name": "prev_msg_start",
+      "initial": false,
+      "update": "ap12"
+    },
+    {
+      "name": "valid_wait",
+      "initial": false,
+      "update": "((valid_wait | ap13) & (! ap4))"
+    },
+    {
+      "name": "process_wait",
+      "initial": false,
+      "update": "((process_wait | ap14) & (! ap12))"
+    },
+    {
+      "name": "prev_stall",
+      "initial": false,
+      "update": "ap18"
+    },
+    {
+      "name": "prev_sampler_start",
+      "initial": false,
+      "update": "ap4"
+    },
+    {
+      "name": "sampled_once",
+      "initial": false,
+      "update": "True"
+    },
+    {
+      "name": "rand_pending",
+      "initial": false,
+      "update": "((rand_pending | ap30) & (! ap31))"
+    },
+    {
+      "name": "env_ok",
+      "initial": true,
+      "update": "(env_ok & ((((((mode_wait | ap2) -> (ap4 | ap3)) & (ap5 & (stable_wait -> ap3))) & ((prev_start -> ap7) & ((ap2 -> ap8) & (sha_check -> ap7)))) & (((ap10 -> ap11) & ((prev_start -> ap12) & (prev_msg_start -> ap11))) & (((valid_wait | ap13) -> (ap4 | ap13)) & (((process_wait | ap14) -> ap15) & (ap16 -> ap15))))) & (((ap17 & ((prev_stall -> ap19) & (ap4 -> ap20))) & ((ap21 -> ap22) & ((prev_sampler_start -> ap22) & (ap23 -> ap22)))) & ((ap24 & ((ap25 -> ap26) & (sampled_once -> ap27))) & (((ap13 -> ap28) & (ap4 -> ap29)) & ((sampled_once -> ap32) & ap33))))))"
+    }
+  ],
+  "target": "(G (F ((! target_pending) | (cancel0_since | ap1))))",
+  "assumptions": "((F (G env_ok)) & (G (F ((! rand_pending) | ap31))))",
+  "groups": {
+    "assumptions": [
+      {
+        "source": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19,
+          20,
+          21,
+          22,
+          23,
+          25,
+          26
+        ],
+        "reduced": [
+          1
+        ]
+      },
+      {
+        "source": [
+          24
+        ],
+        "reduced": [
+          2
+        ]
+      }
+    ]
+  }
+}

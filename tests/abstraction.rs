@@ -415,3 +415,118 @@ fn contract_roles_remain_separate_and_configuration_checks_cannot_assume_symboli
         assert!(read(&text.replace("vig_require", attribute)).is_err());
     }
 }
+
+#[test]
+fn scoped_lemma_attributes_validate_role_names_and_witness_mode() {
+    let bind = |role: &str, attr: &str| {
+        read(&model(&format!(
+            r#"
+        (* vig_node, vig_initial *) property N; 1'b1; endproperty
+        (* vig_edge, vig_from="N", vig_to="N" *) property E; 1'b1; endproperty
+        (* {role}, {attr} *) property Extra; 1'b1; endproperty
+        (* vig_lemma *) property L; 1'b1; endproperty"#
+        )))
+    };
+    for (role, attr, message) in [
+        (
+            "vig_node",
+            r#"vig_using="missing""#,
+            "unknown state lemma: missing",
+        ),
+        (
+            "vig_rank,vig_region=\"N\"",
+            r#"vig_using="L, L""#,
+            "duplicate lemma dependency: L",
+        ),
+        ("vig_node", r#"vig_using="L,""#, "empty lemma dependency"),
+        (
+            "vig_node",
+            r#"vig_using="L, , L""#,
+            "empty lemma dependency",
+        ),
+        ("vig_node", r#"vig_rule="implication""#, "vig_rule"),
+        ("vig_node", "vig_using=0", "requires a string literal"),
+    ] {
+        let error = bind(role, attr).unwrap_err().to_string();
+        assert!(error.contains(message), "{error}");
+    }
+    for role in [
+        "vig_require",
+        "vig_invariant",
+        "vig_rank_part",
+        "vig_precheck_support",
+        "vig_activation",
+    ] {
+        let error = bind(role, r#"vig_using="""#).unwrap_err().to_string();
+        assert!(error.contains("vig_using"), "{error}");
+    }
+    let graph = model(
+        r#"(* vig_node, vig_initial *) property N; 1'b1; endproperty
+        (* vig_edge, vig_from="N",vig_to="N" *) property E; 1'b1; endproperty"#,
+    );
+    let witness = format!(r#"(* vig_cycle="E",vig_clause="C" *) {graph}"#);
+    for role in ["vig_node", "vig_edge", "vig_cycle"] {
+        let error = read(&witness.replace(role, &format!(r#"vig_using="",{role}"#)))
+            .unwrap_err()
+            .to_string();
+        assert!(
+            error.contains("state lemmas are not witness constraints"),
+            "{error}"
+        );
+    }
+}
+
+#[test]
+fn prefix_segments_validate_connectivity_and_query_budgets() {
+    let graph = model(
+        r#"(* vig_node, vig_initial *) property A; 1'b1; endproperty
+        (* vig_node *) property B; 1'b1; endproperty
+        (* vig_edge, vig_from="A",vig_to="A" *) property E; 1'b1; endproperty
+        (* vig_edge, vig_from="B",vig_to="B" *) property F; 1'b1; endproperty"#,
+    );
+    let bind = |prefix: &str, cycle: &str, recurrent: bool| {
+        let region = if recurrent {
+            r#",vig_recurrent="A""#
+        } else {
+            ""
+        };
+        read(&format!(
+            r#"(* vig_clause="C",vig_prefix="{prefix}",vig_cycle="{cycle}"{region} *) {graph}"#
+        ))
+    };
+    for (prefix, why) in [
+        ("E;;E", "empty"),
+        (";E", "empty"),
+        ("E;", "empty"),
+        ("E; ;E", "empty"),
+        ("E;,E", "unknown lasso edge"),
+        ("E;F", "disconnected"),
+    ] {
+        assert!(
+            bind(prefix, "E", false)
+                .unwrap_err()
+                .to_string()
+                .contains(why)
+        );
+    }
+    let steps = |n| vec!["E"; n].join(",");
+    let full = steps(128);
+    assert!(bind("", &full, false).is_ok());
+    assert!(bind(&format!("{full};E"), "E", false).is_ok());
+    assert!(bind(&format!("E;{full}"), &full, true).is_ok());
+    for (p, c, r) in [
+        (format!("E;{full}"), "E".into(), false),
+        (format!("{},E;E", full), "E".into(), true),
+        (full.clone(), "E".into(), true),
+        ("E;E".into(), steps(129), true),
+    ] {
+        assert!(bind(&p, &c, r).unwrap_err().to_string().contains("128"));
+    }
+    assert!(bind(&vec![full.clone(); 63].join(";"), &full, true).is_ok());
+    assert!(
+        bind(&vec![full; 64].join(";"), "E", true)
+            .unwrap_err()
+            .to_string()
+            .contains("8192")
+    );
+}

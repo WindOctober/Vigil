@@ -4,10 +4,22 @@ use crate::abstraction::Graph;
 /// `admitted` contains one entry per graph node. Reachability is computed before
 /// restricting to these nodes, so excluded prefix nodes do not hide a suffix.
 pub fn components(graph: &Graph, admitted: &[bool], reachable_only: bool) -> Vec<Vec<usize>> {
+    filtered(graph, admitted, reachable_only, |_| true)
+}
+
+pub(super) fn filtered(
+    graph: &Graph,
+    admitted: &[bool],
+    reachable_only: bool,
+    keep: impl Fn(usize) -> bool,
+) -> Vec<Vec<usize>> {
     let n = graph.nodes().len();
     let mut forward = vec![Vec::new(); n];
     let mut reverse = vec![Vec::new(); n];
-    for edge in graph.edges() {
+    for (i, edge) in graph.edges().iter().enumerate() {
+        if !keep(i) {
+            continue;
+        }
         // Explicitly empty references cannot cover a concrete transition.
         if matches!(&edge.transitions, crate::abstraction::TransitionSelection::Only(ids) if ids.is_empty())
         {

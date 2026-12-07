@@ -68,6 +68,9 @@ impl PreparedStep {
         for value in system.combinational.values_mut() {
             *value = replace(f, value, &map);
         }
+        for pulse in system.commit_pulses.values_mut() {
+            *pulse = substitute(f, pulse.clone(), &map);
+        }
         for event in &mut system.events {
             event.guard = substitute(f, event.guard.clone(), &map);
             for value in event.updates.values_mut() {
@@ -76,12 +79,13 @@ impl PreparedStep {
         }
         for update in &mut system.updates {
             update.after = replace(f, &update.after, &map);
-            update.value = update.after.clone();
+            update.value = replace(f, &update.value, &map);
         }
         for history in &mut system.histories {
             history.after = replace(f, &history.after, &map);
             history.value = history.after.clone();
             history.sampled = replace(f, &history.sampled, &map);
+            history.gate = history.gate.take().map(|g| substitute(f, g, &map));
             history.initial = replace(f, &history.initial, &map);
         }
         for input in &mut system.inputs {
@@ -89,6 +93,9 @@ impl PreparedStep {
             input.sampled = replace(f, &input.sampled, &map);
         }
         for clock in &mut system.clock_model.as_mut().unwrap().clocks {
+            if let Some(gap) = &mut clock.gap {
+                gap.next = substitute(f, gap.next.clone(), &map);
+            }
             clock.next = substitute(f, clock.next.clone(), &map);
         }
         Ok(Self {
@@ -117,7 +124,13 @@ impl PreparedStep {
             .iter()
             .find(|i| i.signal == clock)
             .unwrap();
-        event_condition(&mut self.system.formula, input, edge).map_err(|e| Error(e.to_string()))
+        event_condition(
+            &mut self.system.formula,
+            &input.before,
+            &input.sampled,
+            edge,
+        )
+        .map_err(|e| Error(e.to_string()))
     }
 }
 
@@ -128,6 +141,9 @@ fn replacements(system: &mut TransitionSystem) -> HashMap<Term, Term> {
     let f = &mut system.formula;
     let mut map = HashMap::new();
     for clock in &model.clocks {
+        if let Some(gap) = &clock.gap {
+            map.insert(gap.next.clone(), gap.successor.clone());
+        }
         let next = clock.successor(f);
         map.insert(clock.next.clone(), next.clone());
         let input = system
@@ -147,16 +163,20 @@ fn replacements(system: &mut TransitionSystem) -> HashMap<Term, Term> {
         }
     }
     for input in &system.inputs {
-        if model.clock(input.signal).is_none() {
+        if model.clock(input.signal).is_none() && !model.locked_resets.contains_key(&input.signal) {
             let held = model.hold_condition(f, &system.inputs, input.signal);
             let held = substitute(f, held, &map);
             let value = f.logic_ite(held, input.before.clone(), input.sampled.clone());
             bind(&mut map, &input.sampled, &value);
         }
     }
-    for update in &system.updates {
-        let value = replace(f, &update.value, &map);
-        bind(&mut map, &update.after, &value);
+    // Ordered reads can refer to other post-state words. Keep those update
+    // equations relational rather than inlining them in storage-ID order.
+    if system.racing_processes.is_empty() {
+        for update in &system.updates {
+            let value = replace(f, &update.value, &map);
+            bind(&mut map, &update.after, &value);
+        }
     }
     for history in &system.histories {
         let value = replace(f, &history.value, &map);

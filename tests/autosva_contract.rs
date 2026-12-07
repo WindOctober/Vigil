@@ -10,7 +10,7 @@ fn fifo_targets_retain_upstream_downstream_fairness() {
         ("LIV-000351", "as__fifo_transid_eventual_response"),
         ("LIV-000352", "as__fifo_transid_hsk_or_drop"),
     ] {
-        let case = Case::read(&cases.join(id).join("case.json")).unwrap();
+        let case = Case::read(&cases.join(id).join("vigil.toml")).unwrap();
         assert!(matches!(&case.targets, Targets::Named(names) if names == &[label]));
         let task = case.task(label.into()).unwrap();
         let description = task.describe();

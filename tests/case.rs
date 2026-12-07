@@ -10,9 +10,91 @@ use vigil::solver::{Config, Portfolio};
 fn case() -> Case {
     Case::read(Path::new(concat!(
         env!("CARGO_MANIFEST_DIR"),
-        "/benchmark/Liveness/cases/LIV-000422/case.json"
+        "/benchmark/Liveness/cases/LIV-000422/vigil.toml"
     )))
     .unwrap()
+}
+
+#[test]
+fn task_projects_static_observers_but_not_premises_or_executable_actions() {
+    let dir = tempfile::tempdir().unwrap();
+    let sv = dir.path().join("test.sv");
+    let config = dir.path().join("vigil.toml");
+    std::fs::write(
+        &config,
+        r#"version = 1
+design = { top = "dut", files = ["test.sv"] }
+verify = { targets = "all" }
+clock = [{ signal = "clk" }]
+"#,
+    )
+    .unwrap();
+    let source = r#"module dut(input bit clk, en, data, output bit sticky);
+        default clocking cb @(posedge clk); endclocking
+        property capture;
+            bit saved;
+            (en, saved = data) ##1 (en, saved = !saved) |=> data == saved;
+        endproperty
+        Other: assert property (capture);
+        Diagnostic: assert property (capture) else $warning("en=%b", en);
+        Cover: cover property (capture);
+        Environment: assume property (en);
+        Goal: assert property (s_eventually data);
+    endmodule"#;
+    std::fs::write(&sv, source).unwrap();
+    let describe = |target: Option<&str>| {
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_vigil"));
+        cmd.arg("--case").arg(&config).arg("--describe-logic");
+        if let Some(t) = target {
+            cmd.args(["--logic-target", t]);
+        }
+        cmd.output().unwrap()
+    };
+    let out = describe(Some("Goal"));
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let report: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_ne!(report["original_temporal_assumptions"], "True");
+    for selected in [None, Some("Other")] {
+        let out = describe(selected);
+        assert!(!out.status.success());
+        assert!(
+            String::from_utf8_lossy(&out.stderr).contains("local"),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+    }
+    let case = Case::read(&config).unwrap();
+    let task = case.task("Goal".into()).unwrap();
+    let graph = r#"(* vig_scope="dut", vig_target="Goal" *) module Proof;
+        (* vig_node, vig_initial *) property Any; 1'b1; endproperty
+        (* vig_edge, vig_from="Any", vig_to="Any" *) property Step; 1'b1; endproperty
+        endmodule"#;
+    let lowered = task.lower(graph).unwrap();
+    let names: Vec<_> = lowered
+        .design
+        .design
+        .properties()
+        .iter()
+        .map(|p| p.name.as_str())
+        .collect();
+    assert_eq!(names, ["Environment", "Goal"]);
+
+    for item in [
+        "Other: assume property (capture);",
+        "Other: restrict property (capture);",
+        "Other: assert property (capture) else sticky <= 1;",
+    ] {
+        std::fs::write(
+            &sv,
+            source.replace("Other: assert property (capture);", item),
+        )
+        .unwrap();
+        assert!(!describe(Some("Goal")).status.success(), "{item}");
+    }
 }
 
 #[test]
@@ -36,12 +118,12 @@ endmodule
     )
     .unwrap();
     let mut config = json!({
-        "top": "dut", "files": ["design.sv"], "targets": ["Recurrence"], "clocks": ["clk"],
+        "version":1,"verify":{"targets":["Recurrence"]}, "clock":[{"signal":"clk"}], "design":{"top":"dut","files":["design.sv"],
         "include_dirs": ["include"], "defines": ["ENABLE_TARGET"],
-        "parameters": {"WIDTH": 3}
+        "parameters": {"WIDTH": 3}}
     });
-    let path = directory.join("case.json");
-    std::fs::write(&path, config.to_string()).unwrap();
+    let path = directory.join("vigil.toml");
+    std::fs::write(&path, toml::to_string(&config).unwrap()).unwrap();
     let case = Case::read(&path).unwrap();
     let design = vigil::frontend::lower(&case.request).unwrap();
     assert_eq!(case.targets.select(&design.design).unwrap(), ["Recurrence"]);
@@ -50,23 +132,28 @@ endmodule
         InitialState::Auto
     );
     let original = config.clone();
-    for clocks in [json!([]), json!(["clk", "clk"]), json!([""]), json!("clk")] {
-        config["clocks"] = clocks;
-        std::fs::write(&path, config.to_string()).unwrap();
+    for clocks in [
+        json!([]),
+        json!([{"signal":"clk"}, {"signal":"clk"}]),
+        json!([{"signal":""}]),
+        json!("clk"),
+    ] {
+        config["clock"] = clocks;
+        std::fs::write(&path, toml::to_string(&config).unwrap()).unwrap();
         assert!(Case::read(&path).is_err());
     }
     config = original.clone();
-    config.as_object_mut().unwrap().remove("clocks");
-    std::fs::write(&path, config.to_string()).unwrap();
+    config.as_object_mut().unwrap().remove("clock");
+    std::fs::write(&path, toml::to_string(&config).unwrap()).unwrap();
     assert!(
         Case::read(&path)
             .err()
             .unwrap()
-            .contains("missing field `clocks`")
+            .contains("missing field `clock`")
     );
     config = original.clone();
     config["unsupported_requirements"] = json!(["The upstream reset sequence is not represented"]);
-    std::fs::write(&path, config.to_string()).unwrap();
+    std::fs::write(&path, toml::to_string(&config).unwrap()).unwrap();
     assert!(
         Case::read(&path)
             .err()
@@ -75,28 +162,29 @@ endmodule
     );
     config = original.clone();
     config["clocking"] = json!("automatic");
-    std::fs::write(&path, config.to_string()).unwrap();
+    std::fs::write(&path, toml::to_string(&config).unwrap()).unwrap();
     assert!(Case::read(&path).err().unwrap().contains("unknown field"));
     config = original;
     config["assumptions"] = json!(["q == 0"]);
-    std::fs::write(&path, config.to_string()).unwrap();
+    std::fs::write(&path, toml::to_string(&config).unwrap()).unwrap();
     assert!(Case::read(&path).err().unwrap().contains("unknown field"));
 }
 
 #[test]
-fn neuralmc_case_local_assertions_compile_through_the_native_frontend() {
+fn neuralmc_and_autosva_cases_compile_through_the_native_frontend() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("benchmark/Liveness/cases");
     let mut failures = Vec::new();
     for entry in std::fs::read_dir(root).unwrap() {
-        let path = entry.unwrap().path().join("case.json");
-        if !path.is_file() {
+        let directory = entry.unwrap();
+        if !directory.file_name().to_string_lossy().starts_with("LIV-") {
             continue;
         }
-        let config: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
-        if config["suite"] != "neuralmc" {
+        let path = directory.path().join("vigil.toml");
+        let case = Case::read(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+        let config: toml::Value = toml::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        if !matches!(config["suite"].as_str(), Some("neuralmc" | "autosva")) {
             continue;
         }
-        let case = Case::read(&path).unwrap();
         let compiled = vigil::ffi::compile(&case.request).unwrap();
         if !compiled.ok {
             failures.push(format!("{}: {}", case.id, compiled.diagnostics.join("\n")));
@@ -119,13 +207,14 @@ fn target_context_does_not_dispatch_a_temporal_proof_rule() {
     "#,
     )
     .unwrap();
-    let config = dir.path().join("case.json");
+    let config = dir.path().join("vigil.toml");
     std::fs::write(
         &config,
-        json!({
-            "top":"dut", "files":["design.sv"], "clocks":["clk"], "targets":"all"
-        })
-        .to_string(),
+        r#"version = 1
+design = { top = "dut", files = ["design.sv"] }
+verify = { targets = "all" }
+clock = [{ signal = "clk" }]
+"#,
     )
     .unwrap();
     let output = Command::new(env!("CARGO_BIN_EXE_vigil"))
@@ -176,7 +265,7 @@ fn case_certificate_is_checked_against_the_fixed_source_contract() {
             "--case",
             concat!(
                 env!("CARGO_MANIFEST_DIR"),
-                "/benchmark/Liveness/cases/LIV-000422/case.json"
+                "/benchmark/Liveness/cases/LIV-000422/vigil.toml"
             ),
             "--verify-abstraction",
             "--certificate",
@@ -246,50 +335,28 @@ fn symbolic_case_policy_preserves_source_initialization_and_does_not_fix_unknown
         property Step; 1'b1; endproperty
         endmodule"#;
     let solver = Portfolio::new(Config::new(env!("CARGO_BIN_EXE_vigil"))).unwrap();
-    for mut config in [
-        json!({"top":"dut", "files":["design.sv"], "targets":["Goal"], "clocks":["clk"]}),
-        json!({
-            "schema_version":1, "case_id":"symbolic-initial", "top":"dut",
-            "configuration":{"kind":"source_files", "parameters":{}},
-            "inputs":{"files":["design.sv"]},
-            "frontend":{"profile":"plain", "options":[], "defines":[], "include_dirs":[]},
-            "targets":["Goal"], "clocks":["clk"]
-        }),
-    ] {
-        config["initialization"] = json!({"kind":"symbolic"});
-        let path = dir.path().join("case.json");
-        std::fs::write(&path, config.to_string()).unwrap();
-        let case = Case::read(&path).unwrap();
-        let design = vigil::frontend::lower(&case.request).unwrap();
-        let problem = vigil::verification::task::Task::new(
-            case.request,
-            "Goal".into(),
-            case.initialization.resolve(&design.design).unwrap(),
-            case.clocks,
-            vigil::symbolic::transition::TransitionOptions {
-                input_domain: case.input_domain,
-                undriven_nets: case.undriven_nets,
-            },
-        )
-        .unwrap();
-        let report =
-            vigil::reporting::coverage(&problem.check_coverage(certificate, &solver).unwrap());
-        assert_eq!(report["verdict"], "Proven", "{report}");
-        assert_eq!(report["conditional_on"]["initial_boundary"], "Symbolic");
-        assert_eq!(
-            report["conditional_on"]["initialization"]["uninitialized"],
-            "SymbolicBits"
-        );
-        let zero_only = certificate.replace("!$isunknown(q)", "q === 4'd0");
-        assert_eq!(
-            vigil::reporting::coverage(&problem.check_coverage(&zero_only, &solver).unwrap())["verdict"],
-            "CoverageFailed"
-        );
-        // A symbolic policy cannot silently accept reset settings or certificate premises.
-        config["initialization"] = json!({"kind":"symbolic", "signal":"q"});
-        std::fs::write(&path, config.to_string()).unwrap();
-        assert!(Case::read(&path).is_err());
-    }
+    let mut config = json!({"version":1,"design":{"top":"dut","files":["design.sv"]}, "verify":{"targets":["Goal"]},"clock":[{"signal":"clk"}]});
+    config["initialization"] = json!({"kind":"symbolic"});
+    let path = dir.path().join("vigil.toml");
+    std::fs::write(&path, toml::to_string(&config).unwrap()).unwrap();
+    let case = Case::read(&path).unwrap();
+    let problem = case.task("Goal".into()).unwrap();
+    let report = vigil::reporting::coverage(&problem.check_coverage(certificate, &solver).unwrap());
+    assert_eq!(report["verdict"], "Proven", "{report}");
+    assert_eq!(report["conditional_on"]["initial_boundary"], "Symbolic");
+    assert_eq!(
+        report["conditional_on"]["initialization"]["uninitialized"],
+        "SymbolicBits"
+    );
+    let zero_only = certificate.replace("!$isunknown(q)", "q === 4'd0");
+    assert_eq!(
+        vigil::reporting::coverage(&problem.check_coverage(&zero_only, &solver).unwrap())["verdict"],
+        "CoverageFailed"
+    );
+    // A symbolic policy cannot silently accept reset settings or certificate premises.
+    config["initialization"] = json!({"kind":"symbolic", "signal":"q"});
+    std::fs::write(&path, toml::to_string(&config).unwrap()).unwrap();
+    assert!(Case::read(&path).is_err());
 }
 
 #[test]
@@ -312,7 +379,7 @@ fn pwm_symbolic_startup_is_used_by_the_case_cli_certificate_checker() {
     .unwrap();
     for number in 1..=12 {
         let path = Path::new(env!("CARGO_MANIFEST_DIR")).join(format!(
-            "benchmark/Liveness/cases/LIV-{number:06}/case.json"
+            "benchmark/Liveness/cases/LIV-{number:06}/vigil.toml"
         ));
         let output = Command::new(env!("CARGO_BIN_EXE_vigil"))
             .arg("--case")
@@ -335,6 +402,50 @@ fn pwm_symbolic_startup_is_used_by_the_case_cli_certificate_checker() {
         assert_eq!(
             report["conditional_on"]["initialization"]["uninitialized"],
             "SymbolicBits"
+        );
+    }
+}
+
+#[test]
+fn qualified_assertion_targets_bind_only_the_selected_instance() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(
+        dir.path().join("dut.sv"),
+        r#"module leaf(input bit clk); if (1) begin : gen_check
+        Done_A: assert property (@(posedge clk) s_eventually clk); end endmodule
+        module top(input bit clk); leaf u1(clk),u2(clk); endmodule"#,
+    )
+    .unwrap();
+    let path = dir.path().join("vigil.toml");
+    std::fs::write(
+        &path,
+        r#"version = 1
+design = { top = "top", files = ["dut.sv"] }
+verify = { targets = ["top.u1.Done_A", "top.u2.gen_check.Done_A"] }
+clock = [{ signal = "clk" }]
+"#,
+    )
+    .unwrap();
+    let case = Case::read(&path).unwrap();
+    let rtl = vigil::frontend::lower(&case.request).unwrap();
+    assert!(vigil::case::resolve_assert_target(&rtl.design, "Done_A").is_err());
+    for (spec, instance) in case
+        .targets
+        .select(&rtl.design)
+        .unwrap()
+        .iter()
+        .zip(["u1", "u2"])
+    {
+        let task = case.task(spec.clone()).unwrap();
+        let proof = format!(
+            r#"(* vig_scope="top.{instance}",vig_target="{spec}" *) module P;
+            (* vig_node,vig_initial *) property N; 1'b1; endproperty
+            (* vig_edge,vig_from="N",vig_to="N" *) property Loop; 1'b1; endproperty endmodule"#
+        );
+        let model = task.lower(&proof).unwrap();
+        assert_eq!(
+            model.design.design.scope(model.graph.scope()).name,
+            instance
         );
     }
 }

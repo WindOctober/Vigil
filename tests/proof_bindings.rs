@@ -243,3 +243,32 @@ fn unimplemented_certificate_extensions_are_rejected_not_ignored() {
         assert!(error.contains("unsupported model attribute"), "{error}");
     }
 }
+
+#[test]
+fn standalone_coverage_binds_global_ghosts_in_declaration_order() {
+    // Init may read an earlier register; next values are simultaneous. The
+    // two registers swap, so exactly one (but not a fixed one) is always set.
+    let graph = proof(
+        r#"
+        (* vig_ghost,vig_step="global" *) bit a;
+        (* vig_ghost,vig_step="global" *) bit b;
+        (* vig_ghost_init,vig_on="b" *) property IB; !a; endproperty
+        (* vig_ghost_init,vig_on="a" *) property IA; 1'b0; endproperty
+        (* vig_ghost_next,vig_on="a" *) property NA; b; endproperty
+        (* vig_ghost_next,vig_on="b" *) property NB; a; endproperty
+        (* vig_invariant,vig_on="Any" *) property Swap; a ^ b; endproperty"#,
+    );
+    for backend in Backend::ALL {
+        let check = |m: &str| coverage(&load(m).unwrap(), backend);
+        assert_eq!(check(&graph).unwrap().verdict, Verdict::Proven);
+        assert_eq!(
+            check(&graph.replace("NB; a", "NB; b")).unwrap().verdict,
+            Verdict::CoverageFailed
+        );
+        assert!(
+            check(&graph.replace(",vig_step=\"global\"", ""))
+                .unwrap_err()
+                .contains("sample-clocked ghost variables require liveness verification")
+        );
+    }
+}

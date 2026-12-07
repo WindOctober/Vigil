@@ -212,3 +212,42 @@ fn sampled_premises_and_history_are_preserved_by_substitution() {
     idle.push(s.formula.not(same));
     check(&idle, Status::Unsat);
 }
+
+#[test]
+fn prepared_gap_is_a_boundary_expression_not_a_fresh_choice() {
+    let child = serde_json::from_value(serde_json::json!({"signal":"other", "interval":
+        {"reference":"clk","min_edges":1,"max_edges":2,"initial_gap":1}}))
+    .unwrap();
+    let (m, raw, mut step) = load(SOURCE, &[child, "clk".into()]);
+    let event = step
+        .sampling_event(id(&m.design.design, "clk"), EdgeKind::PosEdge)
+        .unwrap();
+    let model = step.system.clock_model.as_ref().unwrap();
+    let child = &model.clocks[0];
+    let gap = child.gap.as_ref().unwrap();
+    assert_ne!(
+        raw.clock_model.unwrap().clocks[0]
+            .gap
+            .as_ref()
+            .unwrap()
+            .next,
+        gap.next
+    );
+    assert!(
+        model
+            .state_pairs()
+            .contains(&(gap.current.clone(), gap.next.clone()))
+    );
+    let f = &mut step.system.formula;
+    let mut q = vec![
+        step.initial,
+        step.system.relation.clone(),
+        event,
+        f.not(child.advance.clone()),
+    ];
+    check(&q, Status::Sat);
+    let two = f.bits(2, 2);
+    let expected = f.eq(gap.next.clone(), two);
+    q.push(f.not(expected));
+    check(&q, Status::Unsat);
+}
