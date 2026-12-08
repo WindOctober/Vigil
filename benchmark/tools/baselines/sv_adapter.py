@@ -579,6 +579,7 @@ class Adapter:
     def __init__(self, m: Manifest, target: str | None):
         self.m, self.target = m, target
         self.helpers = {}
+        self.timebase = timer(m)
         self.i = 0
         self.found = 0
         self.enum_wires = {}
@@ -615,7 +616,7 @@ class Adapter:
             low, high = map(int, kind.removeprefix("prefix_window").split("_"))
             width = high - low
             body = f"""module {name}(input clk,disabled,a,b,output matched);
-{timer(self.m)} reg old_clk,sa,sb; reg [{high-1}:0] ah=0; reg [{width-1}:0] bh=0;
+{self.timebase} reg old_clk,sa,sb; reg [{high-1}:0] ah=0; reg [{width-1}:0] bh=0;
 always @($global_clock) begin if(settled) begin old_clk<=clk; sa<=a; sb<=b; end
 if(disabled || !running) begin ah<=0; bh<=0; end
 else if(!settled && !old_clk && clk) begin ah<=(ah<<1)|sa; bh<=(bh<<1)|sb; end end
@@ -623,19 +624,19 @@ assign matched=ah[{high-1}] && (b || (|bh)); endmodule"""
         elif kind.startswith("prefix"):
             width = int(kind[6:])
             body = f"""module {name}(input clk,disabled,value,output matched);
-{timer(self.m)} reg old_clk,s; reg [{width-1}:0] history=0;
+{self.timebase} reg old_clk,s; reg [{width-1}:0] history=0;
 always @($global_clock) begin if(settled) begin old_clk<=clk; s<=value; end
 if(disabled || !running) history<=0; else if(!settled && !old_clk && clk) history<=(history<<1)|s; end
 assign matched=!disabled && (&history); endmodule"""
         elif kind in ("immediate_assume", "immediate_cover"):
             op = kind.split("_")[1]
-            body = f"module {name}(input clk,enable,value); {timer(self.m)} reg old; always @($global_clock) old<=clk; always @* if(!settled && !old && clk && enable) {op}(value); endmodule"
+            body = f"module {name}(input clk,enable,value); {self.timebase} reg old; always @($global_clock) old<=clk; always @* if(!settled && !old && clk && enable) {op}(value); endmodule"
         elif kind == "invariant":
-            body = f"module {name}(input cond); {timer(self.m)} always @* if(settled && running) assume(cond); endmodule"
+            body = f"module {name}(input cond); {self.timebase} always @* if(settled && running) assume(cond); endmodule"
         elif kind in ("posedge", "negedge"):
             test = "sig && !old" if kind == "posedge" else "!sig && old"
             body = f"""module {name}(input sig,output tick,gclk);
-{timer(self.m)} reg old; always @($global_clock) old<=sig;
+{self.timebase} reg old; always @($global_clock) old<=sig;
 assign tick=!settled && ({test}); (* anyseq *) reg g; assign gclk=g; endmodule"""
         else:
             typ, rule = kind.split("_", 1)
@@ -657,7 +658,7 @@ assign tick=!settled && ({test}); (* anyseq *) reg g; assign gclk=g; endmodule""
             if rule == "negsafe":
                 rule = "safe"
             body = f"""module {name}(input clk,disabled,a,c{ext});
-{timer(self.m)} reg old_clk,trigger,sc; wire sa=trigger{' && enable' if guarded else ''}; reg pending=0,accept=0;
+{self.timebase} reg old_clk,trigger,sc; wire sa=trigger{' && enable' if guarded else ''}; reg pending=0,accept=0;
 wire fire=running && !settled && ({edge_test});
 always @($global_clock) if(settled) begin old_clk<=clk; trigger<=a; sc<=c; end
 """
@@ -3665,7 +3666,14 @@ def adapt(m: Manifest, target: str | None, out: Path, *, frozen=False) -> list[s
 
 
 def contracts(
-    m: Manifest, ports: dict[str, int], events: set[str], samples: set[str], out: Path, net_ports=()
+    m: Manifest,
+    ports: dict[str, int],
+    events: set[str],
+    samples: set[str],
+    out: Path,
+    net_ports=(),
+    *,
+    optimize_shadows=True,
 ) -> dict[str, str]:
     """Generate constraints at settled boundaries, with holds on the intervening active tick."""
     need(not out.resolve().is_relative_to(BENCHMARK), "unsafe_output", out)
@@ -3748,9 +3756,10 @@ def contracts(
         return f"always @* if({when}) assume({expr});"
 
     old = {p: f"__vigil_old_{p}" for p in ports}
+    shadow_init = "=0" if optimize_shadows else ""
     for p, w in ports.items():
         cs += [
-            f"reg [{w-1}:0] {old[p]}; always @($global_clock) {old[p]}<={p};",
+            f"reg [{w-1}:0] {old[p]}{shadow_init}; always @($global_clock) {old[p]}<={p};",
             assume("!settled" if p in rates else "settled && valid", f"{p}=={old[p]}"),
         ]
 
@@ -3773,7 +3782,9 @@ def contracts(
             f"always @($global_clock) if(settled && running && {adv}) {ph}<={ph}+1;",
             assume("settled && running", f"{n}=={ph}[1]"),
         ]
-        if n in progress:
+        # On an infinite single-clock trace the finite prefix ends, settled
+        # recurs, and the mandatory advance disjunction below is a singleton.
+        if n in progress and len(clocks) > 1:
             cs += [f"always @* assume property(s_eventually(settled && running && {adv}));"]
     cs.append(assume("settled && running", " || ".join(map(advanced, clocks))))
     for n, c in clocks.items():
@@ -3807,7 +3818,10 @@ def contracts(
             f"settled && {check}", f"{p}=={old[p]}"
         )
 
+    # At t=0 settled=1 and valid=0: neither the active hold nor the
+    # settled equality observes a shadow until after its first write.
     commit_checks = []
+    shared_holds = {}
     for p in sorted(ports.keys() - clocks.keys()):
         if p in locked:
             cs.append(assume("settled && running", f"{p}=={1-locked[p]}"))
@@ -3824,9 +3838,13 @@ def contracts(
                     if p not in asyncs and "change_phase" in c
                     else edge(n, "both_edges")
                 )
-        hold = PREFIX + "hold_" + p
+        expr = " || ".join(holds)
+        if not optimize_shadows or expr not in shared_holds:
+            shared_holds[expr] = PREFIX + "hold_" + p
+            hold = shared_holds[expr]
+            cs.append(f"reg {hold}{shadow_init}; always @($global_clock) {hold}<=({expr});")
+        hold = shared_holds[expr]
         cs += [
-            f'reg {hold}; always @($global_clock) {hold}<=({" || ".join(holds)});',
             hold_input(
                 p,
                 "!settled && running && ("

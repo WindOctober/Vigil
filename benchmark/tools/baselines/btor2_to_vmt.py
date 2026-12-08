@@ -166,6 +166,8 @@ class Model:
         self.sorts, self.nodes, self.expr, self.deps = {}, {}, {}, {}
         self.input_dependent, self.states, self.constants = set(), set(), set()
         self.state_deps = {}
+        self.roots = []
+        self.state_rhs = {}
         self.ports, self.bound = {}, set()
         self.lines, self.init, self.trans, self.constraints = [], [], [], []
         self.bad, self.groups, self.fair = [], [], []
@@ -228,6 +230,7 @@ class Model:
                 if symbol:
                     self.ports.setdefault(symbol[0], set()).add(ids[0])
             else:
+                self.roots.extend(map(abs, ids))
                 terms = [self.pred(j) for j in ids]
                 if op == "justice":
                     self.groups.append(terms)
@@ -254,6 +257,7 @@ class Model:
             require(j in self.states and self.nodes[j] == s, "expected state of declared sort")
             require((op, j) not in self.bound, f"duplicate {op} for {j}")
             self.bound.add((op, j))
+            self.state_rhs.setdefault(j, []).append(abs(k))
             if op == "init":
                 k_states = self.state_deps.get(abs(k), set())
                 require(
@@ -309,7 +313,37 @@ class Model:
         require(len(ids) == 1, f"missing or ambiguous port: {name}")
         return self.pred(next(iter(ids)))
 
-    def liveness(self, live, fair):
+    def liveness(self, live, fair, compact):
+        # On an accepting run suffix rises exactly once. Prune guesses on
+        # which A ever occurs (the reference automaton spoils them forever).
+        # Never guessing still extends *every* DUT path, including bad paths.
+        def unconditional(name):
+            self.port(name)  # check uniqueness and width
+            (i,) = self.ports[name]
+            return self.expr.get(abs(i)) == bv(int(i > 0), 1)
+
+        if (
+            compact
+            and len(live) == 1
+            and not self.groups
+            and len(self.fair) + len(fair) <= 1
+            and all(unconditional(en) for en, _ in fair)
+        ):
+            self.fair.extend(self.port(a) for _, a in fair)
+            en, a = map(self.port, live[0])
+            q = self.state("suffix", "Bool")
+            self.init.append(call("not", q))
+            self.trans.extend(
+                [
+                    call("=>", q, "suffix_next"),
+                    call("=>", "suffix_next", call("or", q, en)),
+                    call("=>", "suffix_next", call("not", a)),
+                ]
+            )
+            self.groups.append([q])
+            accept = junction("and", [q, *self.fair])
+            self.define("property_live", "Bool", f"(! (not {accept}) :live-property 0)")
+            return 1
         for idx, (en, a) in enumerate(fair):
             pending = self.state(f"pending{idx}", "Bool")
             self.init.append(call("not", pending))
@@ -378,6 +412,9 @@ def convert_btor2_to_vmt(
     vmt_path: Path,
     live_specs: list[tuple[str, str]] | None = None,
     fair_specs: list[tuple[str, str]] | None = None,
+    *,
+    optimize=True,
+    sliced_path: Path | None = None,
 ) -> dict:
     """Write one co-Büchi property checking *all* selected obligations.
 
@@ -386,6 +423,7 @@ def convert_btor2_to_vmt(
     Yosys port pairs are (EN, A) of the lowered cell, not raw SV expressions.
     """
     model = Model()
+    rows = []
     with Path(btor2_path).open() as source:
         for lineno, line in enumerate(source, 1):
             # A semicolon *inside* a symbol is part of the name.
@@ -393,10 +431,41 @@ def convert_btor2_to_vmt(
             if words:
                 try:
                     model.parse(words)
+                    rows.append(words)
                 except (IndexError, KeyError, ValueError) as exc:
                     raise UnsupportedBtor2Error(f"{btor2_path}:{lineno}: {exc}") from exc
+    if optimize:
+        # Validate even the discarded equations above. Init dependencies are
+        # acyclic, and next RHSs total: a projected run always has an extension.
+        roots = model.roots.copy()
+        for en, a in [*(live_specs or []), *(fair_specs or [])]:
+            for name in (en, a):
+                model.port(name)  # validate against the *unsliced* namespace
+                roots.extend(map(abs, model.ports[name]))
+        seen = set()
+        while roots:
+            i = roots.pop()
+            if i not in seen:
+                seen.add(i)
+                roots.extend(model.deps.get(i, ()))
+                roots.extend(model.state_rhs.get(i, ()))
+
+        def retained(row):
+            i, op, *fields = row
+            if op in ("next", "init"):
+                return int(fields[1]) in seen
+            if op == "output":
+                return abs(int(fields[0])) in seen
+            return int(i) not in model.nodes or int(i) in seen
+
+        rows = [r for r in rows if retained(r)]
+        model = Model()
+        for row in rows:
+            model.parse(row)
+        if sliced_path is not None:
+            Path(sliced_path).write_text("".join(" ".join(row) + "\n" for row in rows))
     model.restrict()
-    m = model.liveness(live_specs or [], fair_specs or [])
+    m = model.liveness(live_specs or [], fair_specs or [], optimize)
     for i, bad in enumerate(model.bad, 1):
         model.define(f"property_bad{i}", "Bool", f"(! (not {bad}) :invar-property {i})")
     for tag in ("init", "trans"):

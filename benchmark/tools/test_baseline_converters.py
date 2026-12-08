@@ -41,7 +41,8 @@ def run_nuxmv(cwd: Path, cmd_file: str) -> str:
         # Permit a longer wall budget on shared hosts, never a different
         # expected verdict. The production runner's limits are unaffected.
         timeout=int(os.environ.get("VIGIL_TEST_NUXMV_WORD_TIMEOUT", "90"))
-        if cmd_file.startswith("verify_wl") else 90,
+        if cmd_file.startswith("verify_wl")
+        else 90,
     )
     if p.returncode != 0:
         raise AssertionError(f"nuXmv failed ({cmd_file}):\n{p.stdout}\n{p.stderr}")
@@ -70,6 +71,146 @@ def run_sby(cwd: Path) -> str:
 
 
 class BaselineConverterTests(unittest.TestCase):
+    @unittest.skipUnless(have_tools("yosys", "slang", "sby", "nuXmv"), "formal tools required")
+    def test_edge_quotient_against_reference(self):
+        from contextlib import nullcontext
+        from unittest.mock import patch
+
+        header = "module top(input logic clk, rst, data); "
+        clocked = "logic q=0; always_ff @(posedge clk) q<=!q; "
+        async_q = "logic q=0; always_ff @(posedge clk or posedge rst) if(rst) q<=0; else q<=!q; "
+        seq = "".join(
+            f'[[initialization.steps]]\nassume = "clk == {c} && rst == {r} && data == {d}"\n'
+            for c, r, d in [(0, 1, 1), (1, 1, 1), (0, 1, 1), (0, 0, 0)]
+        )
+        lock = '[[reset]]\nsignal="rst"\nactive_level=1\n'
+        bound = "logic first=1; always @(posedge clk) first<=0; "
+        hist = "first |-> (!$stable(data) && ($rose(data)==data) && ($fell(data)==!data))"
+        fixtures = [
+            ("source", clocked, "s_eventually q", "", True, "PROVED"),
+            ("symbolic", "logic q; always @(posedge clk) q<=0; ", "!q", "", True, "DISPROVED"),
+            ("symbolic", bound, hist, "", True, "PROVED"),
+            ("source", bound, "first |-> $past(data)", "", True, "DISPROVED"),
+            # Unreset history and unreset DUT count see a startup edge; the
+            # last prefix boundary has different data, and no active reset.
+            (
+                "sequence",
+                "logic [1:0] n=0; always @(posedge clk) if(n!=2) n<=n+1; ",
+                "disable iff(rst) n==1 |-> $past(data)",
+                seq + lock,
+                True,
+                "PROVED",
+            ),
+            (
+                "sequence",
+                async_q + "always_comb assume(rst===1'b0); ",
+                "s_eventually q",
+                seq.replace("data == 0", "data == 1"),
+                True,
+                "PROVED",
+            ),
+            ("reset", async_q, "s_eventually q", 'signal="rst"\nactive_level=1\n', True, "PROVED"),
+            # Only a *sampled* release premise: between-edge pulses can keep
+            # killing q. Treating this as an invariant would incorrectly prove.
+            (
+                "source",
+                async_q + "a: assume property (@(posedge clk) !rst); ",
+                "s_eventually q",
+                "",
+                False,
+                "DISPROVED",
+            ),
+            ("source", clocked + "wire alias_clk=clk; ", "alias_clk", "", False, "DISPROVED"),
+            (
+                "source",
+                clocked + "logic r=0; always @(negedge clk) r<=1; ",
+                "s_eventually r",
+                "",
+                False,
+                "PROVED",
+            ),
+            ("source", clocked, "disable iff(rst) s_eventually q", "", False, "PROVED"),
+        ]
+        for i, (kind, body, prop, extra, fast, verdict) in enumerate(fixtures):
+            with self.subTest(i=i), tempfile.TemporaryDirectory() as tmp:
+                d = Path(tmp)
+                m = self._fixture(
+                    d,
+                    header + body + f"p: assert property (@(posedge clk) {prop}); endmodule",
+                    kind,
+                )
+                with m.open("a") as f:
+                    f.write(extra)
+                for reference in (False, True):
+                    ctx = (
+                        patch("baselines.sby_nuxmv.edge_schedule", return_value=None)
+                        if reference
+                        else nullcontext()
+                    )
+                    with ctx:
+                        for b, cmd in [
+                            ("sby", None),
+                            ("nuxmv-bit", "verify_klive.commands"),
+                            ("nuxmv-word", "verify_wl.commands"),
+                        ]:
+                            out = d / f"{b}_{reference}"
+                            r = convert_case(m, out, b)
+                            self.assertEqual(r.status, "OK", r)
+                            self.assertEqual(
+                                (out / "edge_wrapper.sv").exists(), fast and not reference
+                            )
+                            self.assertEqual(run_nuxmv(out, cmd) if cmd else run_sby(out), verdict)
+
+    @unittest.skipUnless(have_tools("yosys", "slang", "nuXmv"), "formal tools required")
+    def test_edge_phase_and_prefix_witnesses(self):
+        from contextlib import nullcontext
+        from unittest.mock import patch
+
+        rtl = """module top(input logic clk,data,rst);
+          logic [1:0] n=0; logic saved=0, matched=0;
+          always @(posedge clk) begin if(n==0) saved<=data;
+            if(n==1) matched<=(saved==data); if(n!=3) n<=n+1; end
+          p: assert property (@(posedge clk) n==2 |-> matched); endmodule"""
+        seq = "".join(
+            f'[[initialization.steps]]\nassume="clk == {c}"\n'
+            + ('hold=["data"]\n' if i == 3 else "")
+            for i, c in enumerate((0, 1, 0, 0, 1, 0))
+        )
+        cancel = """module top(input logic clk,data,rst);
+          a: assume property (@(posedge clk) !rst);
+          p: assert property (@(posedge clk) disable iff (rst) s_eventually data); endmodule"""
+        for source, kind, config, steps, fast, expected in [
+            (rtl, "sequence", "", seq, True, "PROVED"),
+            (rtl, "sequence", "", seq.replace('hold=["data"]', ""), True, "DISPROVED"),
+            (rtl, "sequence", "initial_phase=1", seq, False, "PROVED"),
+            (cancel, "symbolic", "change_phase=0", "", True, "DISPROVED"),
+            (
+                "module top(input logic clk); logic q=1; always @(negedge clk) q<=0; p: assert property(@(negedge clk) !q); endmodule",
+                "source",
+                "",
+                "",
+                True,
+                "DISPROVED",
+            ),
+        ]:
+            with self.subTest(
+                config=config, expected=expected
+            ), tempfile.TemporaryDirectory() as tmp:
+                d = Path(tmp)
+                m = self._fixture(d, source, kind)
+                m.write_text(
+                    m.read_text().replace("[initialization]", config + "\n[initialization]") + steps
+                )
+                for reference in (False, True):
+                    out = d / str(reference)
+                    with patch(
+                        "baselines.sby_nuxmv.edge_schedule", return_value=None
+                    ) if reference else nullcontext():
+                        r = convert_case(m, out, "nuxmv-bit")
+                        self.assertEqual(r.status, "OK", r)
+                    self.assertEqual((out / "edge_wrapper.sv").exists(), fast and not reference)
+                    self.assertEqual(run_nuxmv(out, "verify_klive.commands"), expected)
+
     def test_long_nuxmv_counterexample(self):
         from run_baselines import ActiveTracker, classify_verdict, run_bounded
 
@@ -443,6 +584,229 @@ endmodule
                 )
                 self.assertEqual(run_nuxmv(wdir, "verify_wl.commands"), expected, f"{name} word")
                 self.assertEqual(run_sby(sdir), expected, f"{name} sby")
+
+    @unittest.skipUnless(have_tools("nuXmv"), "word solver required")
+    def test_sliced_suffix_lassos(self):
+        # q alternates forever; p is freely chosen. Include a dead state cycle
+        # and a constrained input; neither an initializer nor a next edge may
+        # be dropped from the retained cycle.
+        prefix = """1 sort bitvec 1
+2 state 1 q
+3 zero 1
+4 one 1
+5 init 1 2 3
+6 not 1 2
+7 next 1 2 6
+8 input 1 p
+9 state 1 dead
+10 next 1 9 9
+11 input 1 legal
+12 constraint 11
+13 bad -11
+14 output 4 true
+15 output 3 false
+16 output 9 dead_debug
+"""
+        with tempfile.TemporaryDirectory() as tmp:
+            d = Path(tmp)
+            (d / "run.cmd").write_text(
+                "read_vmt_model -i design.vmt\ngo_msat\ncheck_ltlspec_ic3 -i\nquit\n"
+            )
+            for en, a, fair, expected, compact in [
+                ("p", "q", [], "PROVED", True),
+                ("p", "false", [], "DISPROVED", True),
+                ("false", "false", [], "PROVED", True),
+                ("p", "p", [], "PROVED", True),  # A on the guess step counts!
+                ("q", "p", [("true", "p")], "PROVED", True),
+                ("q", "false", [("true", "q")], "DISPROVED", True),
+                ("q", "p", [("q", "p")], "PROVED", False),
+                ("q", "false", [("true", "p"), ("true", "q")], "DISPROVED", False),
+            ]:
+                for opt in (True, False):
+                    with self.subTest(en=en, a=a, fair=fair, opt=opt):
+                        btor = d / "input.btor2"
+                        btor.write_text(prefix)
+                        convert_btor2_to_vmt(
+                            btor,
+                            d / "design.vmt",
+                            [(en, a)],
+                            fair,
+                            optimize=opt,
+                            sliced_path=d / "slice",
+                        )
+                        text = (d / "design.vmt").read_text()
+                        self.assertEqual("suffix_pair" in text, compact and opt)
+                        self.assertEqual("n9_pair" in text, not opt)
+                        self.assertIn(":invar-property", text)
+                        self.assertEqual(run_nuxmv(d, "run.cmd"), expected)
+            # Native justice/fair roots, including complemented literals, are
+            # not the named Yosys port pairs. Keep all members independently.
+            btor.write_text(prefix + "17 justice 2 9 -2\n18 fair 8\n")
+            convert_btor2_to_vmt(btor, d / "design.vmt", sliced_path=d / "slice")
+            for line in [
+                "9 state",
+                "10 next",
+                "8 input",
+                "11 input",
+                "12 constraint",
+                "13 bad",
+                "7 next",
+                "5 init",
+            ]:
+                self.assertIn(line, (d / "slice").read_text())
+
+    @unittest.skipUnless(have_tools("yosys", "slang", "sby", "nuXmv"), "formal tools required")
+    def test_async_supercycle_differential(self):
+        from contextlib import nullcontext
+        from unittest.mock import patch
+
+        rtl = """module top(input logic clk,rst);
+        logic q=0, seen=0, retained=0, first=1;
+        always @(posedge clk or posedge rst) begin
+          seen<=rst;
+          if(rst) q<=0; else begin q<=1; retained<=1; end
+        end
+        always @(posedge clk) first<=0;
+        p: assert property (@(posedge clk) %s); endmodule"""
+        cases = [
+            # If reset is sampled low forever, inter-edge pulses can still
+            # clear q before every sample. Tracking those pulses repairs it.
+            ("(s_eventually always !rst) implies (always s_eventually q)", None, "DISPROVED"),
+            (
+                "(s_eventually always !(rst || seen)) implies (always s_eventually q)",
+                None,
+                "PROVED",
+            ),
+            ("retained |=> retained", 0, "PROVED"),  # partial reset: retained is not reset!
+            ("first |-> (!$stable(rst) && ($rose(rst)==rst) && ($fell(rst)==!rst))", 3, "PROVED"),
+            ("first |-> $past(rst)", 2, "DISPROVED"),
+            # First edge with no preceding change slot vs one available slot.
+            ("first |-> !seen", 1, "PROVED"),
+            ("first |-> !seen", 0, "DISPROVED"),
+        ]
+        for prop, phase, verdict in cases:
+            with self.subTest(prop=prop, phase=phase), tempfile.TemporaryDirectory() as tmp:
+                d = Path(tmp)
+                body = rtl % prop
+                if prop.startswith("(s_eventually always !rst)"):
+                    body = body.replace("seen=0, ", "").replace("seen<=rst;", "")
+                m = self._fixture(d, body, "source")
+                if phase is not None:
+                    m.write_text(
+                        m.read_text().replace(
+                            "[initialization]", f"initial_phase={phase}\n[initialization]"
+                        )
+                    )
+                for ref in (False, True):
+                    with patch(
+                        "baselines.sby_nuxmv.edge_schedule", return_value=None
+                    ) if ref else nullcontext():
+                        for b, cmd in [
+                            ("sby", None),
+                            ("nuxmv-bit", "verify_klive.commands"),
+                            ("nuxmv-word", "verify_wl.commands"),
+                        ]:
+                            out = d / f"{b}_{ref}"
+                            result = convert_case(m, out, b)
+                            self.assertEqual(result.status, "OK", result)
+                            if not ref:
+                                self.assertIn(
+                                    "__vigil_async_mid", (out / "edge_wrapper.sv").read_text()
+                                )
+                            self.assertEqual(run_nuxmv(out, cmd) if cmd else run_sby(out), verdict)
+
+    @unittest.skipUnless(have_tools("yosys", "slang", "nuXmv"), "formal tools required")
+    def test_general_shadow_differential(self):
+        from functools import partial
+        from unittest.mock import patch
+        from baselines.sv_adapter import contracts
+
+        for prop, expected in [("u |-> v", "PROVED"), ("u |-> x", "DISPROVED")]:
+            with tempfile.TemporaryDirectory() as tmp:
+                d = Path(tmp)
+                m = self._fixture(
+                    d,
+                    """module top(input clk,slow,x,y);
+                logic u=0,v=0; always @(posedge slow) begin u<=x^y; v<=x^y; end
+                p: assert property (@(posedge clk) """
+                    + prop
+                    + "); endmodule",
+                    "source",
+                )
+                m.write_text(
+                    m.read_text().replace(
+                        "[initialization]",
+                        'progress=true\n[[clock]]\nsignal="slow"\nprogress=true\n[initialization]',
+                    )
+                )
+                for opt in (False, True):
+                    out = d / str(opt)
+                    with patch(
+                        "baselines.sby_nuxmv.contracts", partial(contracts, optimize_shadows=opt)
+                    ):
+                        result = convert_case(m, out, "nuxmv-bit")
+                        self.assertEqual(result.status, "OK", result)
+                    text = (out / "clock_contract.sv").read_text()
+                    self.assertEqual("reg __vigil_hold_y" in text, not opt)
+                    self.assertEqual("__vigil_old_y=0;" in text, opt)
+                    self.assertIn("y==__vigil_old_y", text)
+                    self.assertEqual(run_nuxmv(out, "verify_klive.commands"), expected)
+
+    @unittest.skipUnless(have_tools("yosys", "nuXmv"), "formal tools required")
+    def test_aig_rom_and_independent_initial_states(self):
+        from baselines.sby_nuxmv import AIGER, yosys
+
+        old = """read_json model/lowered.json
+chformal -cover -remove
+delete -output
+formalff -ff2anyinit
+opt -full
+techmap
+opt -fast
+memory_map -formal
+simplemap
+dffunmap
+aigmap
+opt_clean
+write_aiger -ascii -zinit model/design.aag"""
+        with tempfile.TemporaryDirectory() as tmp:
+            d = Path(tmp)
+            (d / "model").mkdir()
+            (d / "run.cmd").write_text(
+                "read_aiger_model -i model/design.aag\nencode_variables\nbuild_boolean_model\ncheck_ltlspec_ic3 -K 1\nquit\n"
+            )
+            for cond, expected in [
+                ("addr[0] == rom[addr][0]", "PROVED"),
+                ("(u == v) && (addr[0] == rom[addr][0])", "DISPROVED"),
+            ]:
+                (d / "top.sv").write_text(
+                    """module top(input [7:0] addr);
+                (* anyconst *) reg [31:0] frozen;
+                reg [7:0] rom [0:255]; integer i;
+                initial for(i=0;i<256;i=i+1) rom[i]=(i*7)^8'h12;
+                reg u,v,failed=0; always @($global_clock) begin
+                u<=addr[0]; v<=addr[0]; if(!("""
+                    + cond
+                    + """)) failed<=1; end
+                always @* assume(frozen[5] == addr[7]);
+                always @* assume property(s_eventually(addr[1]));
+                always @* assert property(s_eventually(!failed)); endmodule"""
+                )
+                yosys(
+                    d,
+                    "prep.ys",
+                    "read_verilog -formal top.sv; proc; memory_collect; chformal -lower; write_json model/lowered.json",
+                )
+                gates = []
+                latches = []
+                for pipeline in (old, AIGER):
+                    yosys(d, "aig.ys", pipeline)
+                    header = (d / "model/design.aag").read_text().splitlines()[0].split()
+                    gates.append(int(header[5]))
+                    latches.append(int(header[3]))
+                    self.assertEqual(run_nuxmv(d, "run.cmd"), expected)
+                self.assertLess(gates[1], gates[0])
+                self.assertGreaterEqual(latches[0] - latches[1], 31)
 
     def _fixture(self, d, rtl, init="symbolic"):
         (d / "top.sv").write_text(rtl)
