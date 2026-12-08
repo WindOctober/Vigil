@@ -73,3 +73,9 @@ Benchmarks use a versioned `vigil.toml` manifest format under `benchmark/`:
 - [`docs/abstraction-model.md`](docs/abstraction-model.md) — `.sva` abstraction certificates, state/temporal lemmas, ranks, and ghost state.
 - [`docs/coverage.md`](docs/coverage.md) — Initial and successor coverage obligations.
 - [`docs/proof-components.md`](docs/proof-components.md) — Module layout, CLI modes, and agent mailbox transport.
+
+## License
+
+Vigil is licensed under the [GNU General Public License v3.0](LICENSE)
+(`GPL-3.0-only`). Third-party RTL benchmarks under `benchmark/` retain their
+original upstream licenses.
