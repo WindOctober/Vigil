@@ -128,6 +128,36 @@ pub(crate) fn run_turn(
     if let Some(profile) = &config.profile {
         command.arg("--profile").arg(profile);
     }
+    if let Some(base_url) = &config.base_url {
+        let env_key = if let Some(api_key) = &config.api_key {
+            command.env("VIGIL_CODEX_API_KEY", api_key);
+            "VIGIL_CODEX_API_KEY"
+        } else {
+            "OPENAI_API_KEY"
+        };
+        command
+            .arg("-c")
+            .arg("model_provider=\"vigil_custom\"")
+            .arg("-c")
+            .arg("model_providers.vigil_custom.name=\"Custom\"")
+            .arg("-c")
+            .arg(format!(
+                "model_providers.vigil_custom.base_url={}",
+                toml_string(base_url)
+            ))
+            .arg("-c")
+            .arg(format!(
+                "model_providers.vigil_custom.env_key={}",
+                toml_string(env_key)
+            ))
+            .arg("-c")
+            .arg(format!(
+                "model_providers.vigil_custom.wire_api={}",
+                toml_string(&config.wire_api)
+            ));
+    } else if let Some(api_key) = &config.api_key {
+        command.env("OPENAI_API_KEY", api_key);
+    }
     for entry in &config.config_overrides {
         command.arg("-c").arg(entry);
     }

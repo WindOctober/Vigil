@@ -855,7 +855,7 @@ exit 1"#
 }
 
 #[test]
-fn cyber_flag_falls_back_to_61sol_with_fresh_thread_and_timeout() {
+fn cyber_flag_falls_back_with_fresh_thread_and_timeout() {
     let dir = tempfile::tempdir().unwrap();
     let task = lemma_task(dir.path());
     let checked = checked_goal();
@@ -863,7 +863,7 @@ fn cyber_flag_falls_back_to_61sol_with_fresh_thread_and_timeout() {
     let config = mock(
         dir.path(),
         &format!(
-            r#"if printf '%s\n' "$*" | grep -q 'gpt-6.2-sol'; then
+            r#"if printf '%s\n' "$*" | grep -q 'primary-model'; then
   echo '{{"type":"error","message":"This content was flagged for possible cybersecurity risk."}}'
   exit 1
 fi
@@ -876,11 +876,15 @@ cat > candidate.txt <<'SV'
 SV
 submit 0 "$(cat candidate.txt)""#
         ),
-    );
+    )
+    .with_model("primary-model".into())
+    .unwrap()
+    .with_fallback_model(Some("fallback-model".into()))
+    .unwrap();
     let report = run_graph(&task, &checked, &config, &solver, dir.path(), 2);
     assert!(report.accepted, "{:?}", report.agent_error);
-    assert_eq!(report.fallback_from.as_deref(), Some("gpt-6.2-sol"));
-    assert_eq!(report.model.as_deref(), Some("gpt-6.1-sol"));
+    assert_eq!(report.fallback_from.as_deref(), Some("primary-model"));
+    assert_eq!(report.model.as_deref(), Some("fallback-model"));
     assert!(report.certificate.as_ref().is_some_and(|p| p.is_file()));
     assert_eq!(report.final_check.feedback["property_proved"], true);
 }

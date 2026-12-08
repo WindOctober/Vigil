@@ -34,6 +34,11 @@ cargo test --locked --all-targets
 under `.envs/solvers`. For temporal checking, set `VIGIL_NUXMV_BIN` (or pass
 `--nuxmv PATH`) or `VIGIL_SPOT_BIN` (or pass `--spot PATH`).
 
+For `--prove` / `--propose-reduction`, Vigil invokes `codex` using your local
+`~/.codex/config.toml` by default. To override the model or connect to a custom
+OpenAI-compatible endpoint, set `VIGIL_CODEX_BASE_URL`, `VIGIL_CODEX_API_KEY`,
+and `VIGIL_CODEX_MODEL` (see `.env.example` for all options).
+
 ## Quick Start
 
 ```sh

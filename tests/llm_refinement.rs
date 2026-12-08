@@ -285,8 +285,8 @@ fn symlink_candidates_are_rejected() {
 fn cyber_flag_fallback_uses_clean_isolated_workspace_and_mailbox() {
     let good = candidate("distance(3'(q))");
     let bad = good.replace("vig_transitions=\"T0\"", "vig_transitions=\"none\"");
-    // First attempt (default gpt-6.2-sol) writes scratch + submits a bad candidate, then gets cyber-flagged.
-    // Fallback attempt (gpt-6.1-sol) verifies clean workspace, empty .checks mailbox, same relative depth, and succeeds.
+    // First attempt (primary-model) writes scratch + submits a bad candidate, then gets cyber-flagged.
+    // Fallback attempt (fallback-model) verifies clean workspace, empty .checks mailbox, same relative depth, and succeeds.
     let body = format!(
         r#"
 model=""
@@ -295,7 +295,7 @@ while [ "$#" -gt 0 ]; do
     shift
 done
 check=$(sed -n '/^Checker command:$/{{n;p;}}' prompt.txt)
-if [ "$model" = "gpt-6.2-sol" ]; then
+if [ "$model" = "primary-model" ]; then
     echo "stale draft" > scratch.txt
     cat > candidate.txt <<'CERT'
 {bad}
@@ -304,7 +304,7 @@ CERT
     echo "This content was flagged for possible cybersecurity risk." >&2
     exit 1
 fi
-test "$model" = "gpt-6.1-sol"
+test "$model" = "fallback-model"
 test ! -e scratch.txt
 test ! -e candidate.txt
 test "$(basename "$PWD")" = "proof-fallback"
@@ -316,6 +316,11 @@ sh -c "$check" > passed.json
 "#
     );
     let (_mock, config) = mock(&body);
+    let config = config
+        .with_model("primary-model".into())
+        .unwrap()
+        .with_fallback_model(Some("fallback-model".into()))
+        .unwrap();
     let dir = tempfile::tempdir().unwrap();
     let report = serde_json::to_value(
         session::run(
@@ -330,8 +335,8 @@ sh -c "$check" > passed.json
     )
     .unwrap();
     assert_eq!(report["accepted"], true, "{report}");
-    assert_eq!(report["fallback_from"], "gpt-6.2-sol", "{report}");
-    assert_eq!(report["model"], "gpt-6.1-sol", "{report}");
+    assert_eq!(report["fallback_from"], "primary-model", "{report}");
+    assert_eq!(report["model"], "fallback-model", "{report}");
     assert!(dir.path().join("run/proof/scratch.txt").exists());
     assert!(!dir.path().join("run/proof-fallback/scratch.txt").exists());
 }

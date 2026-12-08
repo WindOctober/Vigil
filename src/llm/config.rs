@@ -1,20 +1,43 @@
+use std::fmt;
 use std::path::PathBuf;
 use std::time::Duration;
 
 use super::{Error, ErrorKind, Result};
 
-/// Process settings only. Codex owns configuration and authentication discovery.
-#[derive(Clone, Debug)]
+/// Process settings for invoking Codex CLI.
+#[derive(Clone)]
 pub struct Config {
     pub(crate) executable: PathBuf,
     pub(crate) model: Option<String>,
     pub(crate) fallback_model: Option<String>,
     pub(crate) profile: Option<String>,
+    pub(crate) base_url: Option<String>,
+    pub(crate) api_key: Option<String>,
+    pub(crate) wire_api: String,
     pub(crate) config_overrides: Vec<String>,
     pub(crate) effort: String,
     pub(crate) timeout: Duration,
     pub(crate) max_request_bytes: usize,
     pub(crate) max_response_bytes: usize,
+}
+
+impl fmt::Debug for Config {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Config")
+            .field("executable", &self.executable)
+            .field("model", &self.model)
+            .field("fallback_model", &self.fallback_model)
+            .field("profile", &self.profile)
+            .field("base_url", &self.base_url)
+            .field("api_key", &self.api_key.as_ref().map(|_| "<redacted>"))
+            .field("wire_api", &self.wire_api)
+            .field("config_overrides", &self.config_overrides)
+            .field("effort", &self.effort)
+            .field("timeout", &self.timeout)
+            .field("max_request_bytes", &self.max_request_bytes)
+            .field("max_response_bytes", &self.max_response_bytes)
+            .finish()
+    }
 }
 
 impl Default for Config {
@@ -24,6 +47,9 @@ impl Default for Config {
             model: Some("gpt-6.2-sol".into()),
             fallback_model: Some("gpt-6.1-sol".into()),
             profile: None,
+            base_url: None,
+            api_key: None,
+            wire_api: "responses".into(),
             config_overrides: Vec::new(),
             effort: "medium".into(),
             timeout: Duration::from_secs(900),
@@ -75,6 +101,47 @@ impl Config {
     pub fn with_profile(mut self, profile: String) -> Result<Self> {
         validate_name(&profile)?;
         self.profile = Some(profile);
+        Ok(self)
+    }
+
+    pub fn with_base_url(mut self, base_url: String) -> Result<Self> {
+        let trimmed = base_url.trim();
+        if trimmed.is_empty()
+            || trimmed.len() > 2048
+            || !(trimmed.starts_with("http://") || trimmed.starts_with("https://"))
+            || trimmed.chars().any(char::is_control)
+        {
+            return Err(Error::new(
+                ErrorKind::Configuration,
+                "invalid Codex base URL (expected http:// or https://)",
+            ));
+        }
+        self.base_url = Some(trimmed.to_owned());
+        Ok(self)
+    }
+
+    pub fn with_api_key(mut self, api_key: String) -> Result<Self> {
+        if api_key.trim().is_empty()
+            || api_key.len() > 4096
+            || api_key.chars().any(|c| c == '\0' || c == '\n' || c == '\r')
+        {
+            return Err(Error::new(
+                ErrorKind::Configuration,
+                "invalid Codex API key",
+            ));
+        }
+        self.api_key = Some(api_key);
+        Ok(self)
+    }
+
+    pub fn with_wire_api(mut self, wire_api: String) -> Result<Self> {
+        if !matches!(wire_api.as_str(), "responses" | "chat") {
+            return Err(Error::new(
+                ErrorKind::Configuration,
+                "invalid Codex wire API (expected responses or chat)",
+            ));
+        }
+        self.wire_api = wire_api;
         Ok(self)
     }
 
@@ -146,20 +213,44 @@ impl Config {
             config = config.with_executable(executable)?;
         }
         if let Some(model) = get("VIGIL_CODEX_MODEL")? {
-            config = config.with_model(model)?;
+            if model.trim().is_empty() {
+                config.model = None;
+                config.fallback_model = None;
+            } else {
+                config = config.with_model(model)?;
+            }
         }
         if let Some(fallback) = get("VIGIL_CODEX_FALLBACK_MODEL")? {
-            config = config.with_fallback_model((!fallback.is_empty()).then_some(fallback))?;
+            config = config.with_fallback_model((!fallback.trim().is_empty()).then_some(fallback))?;
         }
-        if let Some(profile) = get("VIGIL_CODEX_PROFILE")? {
+        if let Some(profile) = get("VIGIL_CODEX_PROFILE")?
+            && !profile.trim().is_empty()
+        {
             config = config.with_profile(profile)?;
+        }
+        if let Some(base_url) = get("VIGIL_CODEX_BASE_URL")?
+            && !base_url.trim().is_empty()
+        {
+            config = config.with_base_url(base_url)?;
+        }
+        if let Some(api_key) = get("VIGIL_CODEX_API_KEY")?
+            && !api_key.trim().is_empty()
+        {
+            config = config.with_api_key(api_key)?;
+        }
+        if let Some(wire_api) = get("VIGIL_CODEX_WIRE_API")?
+            && !wire_api.trim().is_empty()
+        {
+            config = config.with_wire_api(wire_api)?;
         }
         if let Some(overrides) = get("VIGIL_CODEX_CONFIG")? {
             for entry in overrides.lines().map(str::trim).filter(|s| !s.is_empty()) {
                 config = config.with_config_override(entry.to_owned())?;
             }
         }
-        if let Some(effort) = get("VIGIL_CODEX_EFFORT")? {
+        if let Some(effort) = get("VIGIL_CODEX_EFFORT")?
+            && !effort.trim().is_empty()
+        {
             config = config.with_effort(effort)?;
         }
         let limit = |name: &str, default| -> Result<usize> {

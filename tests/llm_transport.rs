@@ -88,3 +88,65 @@ fn bounded_output_and_timeout_cancel_processes_without_waiting_for_descendant_eo
     run("sleep 30 &", Duration::from_secs(3), 4096).unwrap();
     assert!(start.elapsed() < Duration::from_secs(2));
 }
+
+#[test]
+fn custom_base_url_and_api_key_inject_codex_provider_overrides() {
+    let dir = tempfile::tempdir().unwrap();
+    let workspace = dir.path().join("proof");
+    fs::create_dir(&workspace).unwrap();
+    fs::create_dir(dir.path().join("tools")).unwrap();
+    let script = dir.path().join("tools/codex");
+    fs::write(
+        &script,
+        "#!/bin/sh\nset -eu\nprintf 'ARGS:%s\\n' \"$*\"\nprintf 'KEY:%s\\n' \"${VIGIL_CODEX_API_KEY:-}\"\n",
+    )
+    .unwrap();
+    fs::set_permissions(&script, fs::Permissions::from_mode(0o700)).unwrap();
+
+    // Default config uses gpt-6.2-sol and injects no custom provider overrides.
+    let default_cfg = Config::default()
+        .with_executable(&script)
+        .unwrap()
+        .with_limits(Duration::from_secs(3), 4096, 4096)
+        .unwrap();
+    codex::run(&default_cfg, &workspace, "req", dir.path(), &mut || Ok(())).unwrap();
+    let default_out = fs::read_to_string(dir.path().join("agent.jsonl")).unwrap();
+    assert!(default_out.contains("--model gpt-6.2-sol"), "{default_out}");
+    assert!(!default_out.contains("vigil_custom"), "{default_out}");
+
+    // Custom base URL + API key configures a custom provider and passes the key via env.
+    let custom_cfg = Config::default()
+        .with_executable(&script)
+        .unwrap()
+        .with_model("my-model".into())
+        .unwrap()
+        .with_base_url("https://api.example.test/v1".into())
+        .unwrap()
+        .with_api_key("sk-test-token".into())
+        .unwrap()
+        .with_wire_api("chat".into())
+        .unwrap()
+        .with_limits(Duration::from_secs(3), 4096, 4096)
+        .unwrap();
+    assert!(!format!("{custom_cfg:?}").contains("sk-test-token"));
+    codex::run(&custom_cfg, &workspace, "req", dir.path(), &mut || Ok(())).unwrap();
+    let custom_out = fs::read_to_string(dir.path().join("agent.jsonl")).unwrap();
+    assert!(custom_out.contains("--model my-model"), "{custom_out}");
+    assert!(
+        custom_out.contains("model_provider=\"vigil_custom\""),
+        "{custom_out}"
+    );
+    assert!(
+        custom_out.contains("model_providers.vigil_custom.base_url=\"https://api.example.test/v1\""),
+        "{custom_out}"
+    );
+    assert!(
+        custom_out.contains("model_providers.vigil_custom.env_key=\"VIGIL_CODEX_API_KEY\""),
+        "{custom_out}"
+    );
+    assert!(
+        custom_out.contains("model_providers.vigil_custom.wire_api=\"chat\""),
+        "{custom_out}"
+    );
+    assert!(custom_out.contains("KEY:sk-test-token"), "{custom_out}");
+}
