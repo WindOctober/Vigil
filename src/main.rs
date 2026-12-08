@@ -66,7 +66,7 @@ struct Cli {
     #[arg(long, value_enum, default_value = "two-state", conflicts_with = "case")]
     input_domain: vigil::symbolic::transition::InputDomain,
 
-    /// Check transition consistency with the native three-solver portfolio (not a property proof).
+    /// Check transition-system consistency with the native solver portfolio.
     #[arg(long)]
     check_transition: bool,
 
@@ -80,23 +80,23 @@ struct Cli {
             ("check_transition", "true"), ("show_transitions", "true")])]
     clocks: Vec<vigil::symbolic::transition::ClockSpec>,
 
-    /// Prove initial and successor coverage of the abstraction graph (not liveness).
+    /// Check initial and successor coverage of the abstraction graph.
     #[arg(long)]
     verify_abstraction: bool,
 
-    /// Check graph coverage against a fixed configuration (not the target property).
+    /// Check abstraction-graph coverage against a fixed case configuration.
     #[arg(long, requires_all = ["case", "verify_abstraction"])]
     certificate: Option<PathBuf>,
 
-    /// Display fixed AP bindings and the original Spot PSL; no RTL property is proved.
+    /// Print bound atomic propositions and exported Spot PSL for a case.
     #[arg(long, requires = "case", conflicts_with_all = ["certificate", "verify_abstraction", "check_reduction", "propose_reduction"])]
     describe_logic: bool,
 
-    /// Check an agent's history definitions and GF/FG reduction, not RTL liveness.
+    /// Check a candidate history definition and GF/FG logical reduction.
     #[arg(long, value_name = "REDUCTION.json", requires = "case", conflicts_with_all = ["certificate", "verify_abstraction"])]
     check_reduction: Option<PathBuf>,
 
-    /// Ask Codex to propose and refine a checked logical reduction, not an RTL proof.
+    /// Run an agent to propose and refine a checked logical reduction.
     #[arg(long, requires = "case", conflicts_with_all = ["certificate", "verify_abstraction", "check_reduction"])]
     propose_reduction: bool,
 
@@ -120,8 +120,7 @@ struct Cli {
     #[arg(long, requires = "case", conflicts_with = "lemma_target")]
     logic_target: Option<String>,
 
-    /// Select an auxiliary or intermediate RTL/lemma assertion for standalone lemma development
-    /// (never establishes the case's configured goal; assemble a composition bundle for final proof).
+    /// Select an auxiliary or intermediate assertion for standalone lemma development.
     #[arg(long, value_name = "NAME", requires = "case", conflicts_with_all = ["logic_target", "prove", "check_composition", "certificate", "verify_abstraction"])]
     lemma_target: Option<String>,
 
@@ -129,8 +128,7 @@ struct Cli {
     #[arg(long, value_name = "LEMMAS.sva", requires = "case", conflicts_with_all = ["prove", "check_composition", "certificate", "verify_abstraction"])]
     lemmas: Option<PathBuf>,
 
-    /// Conditionally assume a named RTL assertion or temporal lemma during iterative leaf checking
-    /// (never sets property_proved=true; final soundness requires --check-composition).
+    /// Assume a named RTL assertion or temporal lemma during standalone leaf checking.
     #[arg(long = "assume-lemma", value_name = "NAME", requires = "case", conflicts_with_all = ["prove", "check_composition", "certificate", "verify_abstraction"])]
     assume_lemmas: Vec<String>,
 

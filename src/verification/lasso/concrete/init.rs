@@ -1,4 +1,4 @@
-//! Initial pins constrain the product; they never replace its initialization.
+//! Constrain concrete-trace initial pins alongside the product's startup initialization.
 use super::*;
 
 pub(super) fn state(

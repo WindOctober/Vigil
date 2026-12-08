@@ -1,5 +1,4 @@
-//! Inductive regions for local progress rules. Predicates select proof obligations,
-//! never additional environment assumptions.
+//! Inductive region predicates for local progress and recurrence checks.
 use crate::symbolic::formula::{BoolTerm, Formula};
 
 pub struct Region {

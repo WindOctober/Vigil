@@ -1,5 +1,5 @@
-//! Finite, existential witnesses for one violated joint GF/FG clause.
-//! A graph edge is a restriction on a real RTL step, never a replacement for it.
+//! Finite counterexample witnesses for a violated joint GF/FG clause.
+//! Graph edges restrict concrete RTL steps during witness search and replay.
 mod concrete;
 use super::{
     liveness::{Report, edge_step},

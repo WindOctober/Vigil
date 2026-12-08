@@ -1,4 +1,4 @@
-//! Structured checker feedback; never an agent-authored verdict.
+//! Structured verification reports and diagnostics.
 use crate::verification::SignalValue;
 use serde_json::{Value, json};
 

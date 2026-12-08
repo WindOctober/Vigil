@@ -1,4 +1,4 @@
-//! Necessary conditions for reaching a proof node, never assumptions on RTL.
+//! Control-first reachability prechecks for pruning infeasible proof-node steps.
 use crate::{
     abstraction::{Graph, NodeId},
     solver::{Portfolio, Query, Status},

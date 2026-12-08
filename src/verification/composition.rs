@@ -1,5 +1,5 @@
-//! Compose replayed RTL theorems on one infinite sampling word. A manifest
-//! selects evidence, never a different design, environment, or AP dictionary.
+//! Compose replayed RTL temporal lemmas on one infinite sampling word over a fixed
+//! design, environment, and AP dictionary.
 use crate::{
     case::{Case, resolve_assert_target},
     frontend::{LoweredDesign, Lowering, ParsedRtl},

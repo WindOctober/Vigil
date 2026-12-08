@@ -1,5 +1,5 @@
-//! Shared assembly of derived symbolic state. This is not a certificate API:
-//! the caller must justify each definition and any temporal acceptance condition.
+//! Shared assembly of derived symbolic auxiliary state.
+//! Callers supply the justification for each definition and acceptance condition.
 use std::collections::HashMap;
 
 use crate::symbolic::formula::{BoolTerm, Formula, Term};

@@ -1,4 +1,4 @@
-//! Bounded projections of certificate expressions. These are observations, never premises.
+//! Bounded diagnostic projections of certificate expressions.
 use super::{Frame, witness::digits};
 use crate::{
     solver::ModelValue,

@@ -1,4 +1,4 @@
-//! Proof premises extracted from elaborated RTL, never from graph certificates.
+//! Environment premises extracted from elaborated RTL.
 use crate::symbolic::formula::BoolTerm;
 use crate::symbolic::transition::TransitionSystem;
 use crate::vir::*;

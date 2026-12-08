@@ -38,7 +38,7 @@ impl SourceContract {
     }
 
     /// Extract the source contract for `target` together with explicitly supplied
-    /// already-certified temporal premises (never from untrusted certificates).
+    /// temporal premises.
     pub fn read_with_premises(
         design: &Design,
         target: PropertyId,

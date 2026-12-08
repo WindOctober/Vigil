@@ -1,4 +1,4 @@
-//! Untrusted proposal transport. Model responses are never executable authority.
+//! Candidate proposal transport between the checker and an external agent.
 
 pub mod codex;
 mod config;

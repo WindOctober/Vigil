@@ -1,6 +1,5 @@
-//! Local order obligations shared by proof and witness rules.
-//! An order comparison alone is not a liveness proof: its domain and recurrence
-//! justification belong to the rule using it.
+//! Local ranking-order obligations shared by proof and witness checks.
+//! Domain and recurrence obligations are enforced by the calling progress rule.
 use crate::solver::{Error, Result};
 use crate::symbolic::formula::{BoolTerm, Formula, Sort};
 use crate::symbolic::logic::Logic;

@@ -1,6 +1,5 @@
-//! Predicate graphs are proof candidates, not executable replacements for RTL.
-//! All expressions belong to the accompanying VIR design. A predicate holds only
-//! when its one-bit result is 1; X and Z do not establish membership.
+//! Predicate-graph abstraction certificates over VIR design expressions.
+//! A predicate holds when its 1-bit result evaluates to definite `1` (X/Z do not hold).
 
 use crate::environment::Contract;
 use crate::symbolic::transition::TransitionId;

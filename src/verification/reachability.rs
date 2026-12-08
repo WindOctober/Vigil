@@ -1,6 +1,6 @@
-//! Bounded diagnostics on a projection, never proof premises. A predecessor
-//! need not itself be reachable. Its absence only suffices if startup is also
-//! incompatible with the *same* cube.
+//! Bounded predecessor diagnostics over projected state cubes.
+//! Absence of a predecessor suffices for unreachability only when startup is also
+//! incompatible with the same cube.
 use super::{
     Frame,
     probes::{self, Field},

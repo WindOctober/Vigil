@@ -150,8 +150,8 @@ class EdgeSchedule:
     async_reset: str | None = None
 
 
-# Fully combinational cells certified by the source audit. Memory and all
-# state-bearing primitives have separate checks at their respective cuts.
+# Purely combinational cells; memories and state-bearing primitives are handled
+# separately at their respective cuts.
 _COMB = frozenset(
     """$buf $mux $pmux $bmux $bwmux $demux $add $sub $mul $div $mod
     $lt $le $ge $gt $eq $ne $eqx $nex $neg $not $and $or $xor $xnor $logic_not
@@ -163,8 +163,8 @@ _COMB = frozenset(
 def edge_schedule(m, top, ports, events, source_bit, external_only):
     """Sufficient conditions for quotienting by the unique sampling edge.
 
-    Check *elaborated* consumers, including bound monitors and history cells;
-    names or the number of clock declarations alone are not a certificate.
+    Inspect elaborated consumers (including bound monitors and history cells)
+    rather than relying on clock declarations alone.
     """
     if len(m.clocks) != 1:
         return None
@@ -234,8 +234,7 @@ def edge_schedule(m, top, ports, events, source_bit, external_only):
         if cell["type"] == PREFIX + "invariant":
             b = source_bit(cell["connections"]["cond"][0])
             inv = literal(b)
-            # Equal-width packed input === an elaborated, fully known constant.
-            # Never reinterpret a source literal or parameter as a Python int.
+            # Match an equal-width packed input against an elaborated known constant.
             gate = drivers.get(b, {})
             if not inv and gate.get("type") in ("$eqx", "$eq"):
                 args = gate["connections"]
@@ -821,11 +820,9 @@ def _shared(m: Manifest, label: str | None, d: Path, *, frozen=False) -> None:
                 stack.extend((v, False) for v in combinational[b])
         return True
 
-    # For language-default initialization only: before the reset pulse DUT
-    # storage may really be X. The prefix is observationally disposable only
-    # if *all* flops converge on the pulse, including initially known flops
-    # that could otherwise capture X. Reject any startup observer not audited
-    # here. The first running sample sees the post-release settled state.
+    # Under language-default initialization, DUT storage may start as X before
+    # reset. Drop the reset prefix only when every flop converges on the pulse
+    # (including initially known flops) and all startup observers are handled.
     def source_bit(b):
         seen = set()
         while b in buffers and b not in seen:

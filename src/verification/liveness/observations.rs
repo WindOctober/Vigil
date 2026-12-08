@@ -1,5 +1,4 @@
-//! Read-only proof bindings and local ranking diagnostics. Neither supplies
-//! premises: every boundary value comes from the fixed product transition.
+//! Read-only proof bindings and local ranking diagnostics over the product transition.
 use super::*;
 use crate::solver::ModelValue;
 use serde_json::{Value, json};

@@ -1,4 +1,4 @@
-//! Local Codex proof workspace; the final chat message is never a certificate.
+//! Local Codex proof workspace runner.
 use super::{Config, Error, ErrorKind, Result};
 use std::collections::BTreeMap;
 use std::io::{Read, Seek, Write};

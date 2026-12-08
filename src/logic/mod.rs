@@ -1,5 +1,4 @@
-//! Temporal formulas and proof planning, independent of RTL progress checking.
-//! A logical plan is not a proof and does not select a hardware checker.
+//! Temporal formulas, checked reductions, and GF/FG clause planning.
 pub mod agent;
 pub mod cancellation;
 pub mod history;
