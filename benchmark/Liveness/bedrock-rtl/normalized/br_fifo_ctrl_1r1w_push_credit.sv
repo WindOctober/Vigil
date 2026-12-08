@@ -24,8 +24,10 @@ module vigil_br_fifo_ctrl_1r1w_push_credit_tcl_environment #(
         rst | push_sender_in_reset |-> ram_wr_valid == 'd0);
     fv_rst_check_ram_rd_addr_valid: assert property (@(posedge clk)
         rst | push_sender_in_reset |-> ram_rd_addr_valid == 'd0);
-    // Running samples follow the Tcl reset / deassert_rst startup protocol.
-    ResetReleased: assume property (@(posedge clk) !rst);
+    // Running phase follows the Tcl reset / deassert_rst startup protocol;
+    // hold rst deasserted continuously so inter-sample glitches cannot trigger
+    // asynchronous disable-iff clauses without clocking synchronous reset.
+    always_comb ResetReleased: assume (rst === 1'b0);
 endmodule
 
 bind br_fifo_ctrl_1r1w_push_credit vigil_br_fifo_ctrl_1r1w_push_credit_tcl_environment #(

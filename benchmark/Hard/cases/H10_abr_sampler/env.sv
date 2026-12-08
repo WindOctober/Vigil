@@ -77,11 +77,11 @@ default clocking default_clk @(posedge pi_clk); endclocking
 
 //assume_stable_splitter_en: assume property (##1 $stable(pi_split_en_i));
 
-// sampler_mode_i stays stable after sha3_start_i has been asserted, until there is a sampler_start_i
+// sampler_mode_i stays stable after sha3_start_i has been asserted, through sampler_start_i inclusive
 assume_stable_sampler_mode_sha3_start: assume property(
     pi_sha3_start_i
                                               |->
-    $stable(pi_sampler_mode_i) until pi_sampler_start_i
+    $stable(pi_sampler_mode_i) until_with pi_sampler_start_i
 );
 
 // sampler_mode_i stays within the defined value range
@@ -283,6 +283,13 @@ always_ff @(posedge pi_clk, negedge pi_rst_b) begin : sampler_start_i_logic
     end
 end
 
+// msg_start_i can only occur once per operation, after sha3_start_i and before msg_start has been seen
+assume_start_msg_start: assume property(
+    pi_msg_start_i
+                               |->
+    fv_sha3_start_flag && !fv_msg_start_flag
+);
+
 // msg_valid_i can only occur, if fv_msg_start_flag and fv_sha3_start_flag are asserted
 assume_start_msg_valid: assume property(
     pi_msg_valid_i
@@ -312,6 +319,10 @@ assume_eventually_keccak_rand: assume property(
 // split_en_i should be stable
 assume_splitter_stable: assume property(
     ##1 $stable(pi_split_en_i)
+);
+
+assume_sha3_masked_stable: assume property(
+    ##1 $stable(pi_sha3_masked_i)
 );
 
 

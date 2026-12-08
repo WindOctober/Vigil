@@ -92,9 +92,10 @@ resp_tail: assume property (@(posedge clk_i) disable iff(reset_i) resp_beat!=0 |
 `endif
 bp_bedrock_lce_cmd_header_s cmd;assign cmd=lce_cmd_header_o;
 wire cmd_v=lce_cmd_v_o;wire cmd_ready=lce_cmd_ready_and_i;wire cmd_take=cmd_v && cmd_ready;
-wire [4:0] cmd_total=(lce_cmd_stream_mask_gp[cmd.msg_type]) ? ((1<<cmd.size)/(bedrock_fill_width_p/8) > 1 ? (1<<cmd.size)/(bedrock_fill_width_p/8) : 1) : 1;
-logic [4:0] cmd_beat;wire cmd_last=cmd_beat+1==cmd_total;wire cmd_end=cmd_take && cmd_last;
-always_ff @(posedge clk_i) if(reset_i)cmd_beat<=0;else if(cmd_take)cmd_beat<=cmd_last?0:cmd_beat+1'b1;
+wire cmd_is_stream=lce_cmd_stream_mask_gp[cmd.msg_type];
+wire [4:0] cmd_total=cmd_is_stream ? ((1<<cmd.size)/(bedrock_fill_width_p/8) > 1 ? (1<<cmd.size)/(bedrock_fill_width_p/8) : 1) : 1;
+logic [4:0] cmd_beat;wire cmd_last=!cmd_is_stream || (cmd_beat+1==cmd_total);wire cmd_end=cmd_take && cmd_last;
+always_ff @(posedge clk_i) if(reset_i)cmd_beat<=0;else if(cmd_take && cmd_is_stream)cmd_beat<=cmd_last?0:cmd_beat+1'b1;
 `ifndef FINITE_REPLAY
 cmd_drain: assume property (@(posedge clk_i) (always (!(reset_i) && cmd_v)) implies (s_eventually cmd_ready));
 `endif
@@ -119,7 +120,8 @@ fwd_drain: assume property (@(posedge clk_i) (always (!(reset_i) && fwd_v)) impl
 `endif
 reset_idle: assume property (@(posedge clk_i) reset_i |-> !req_v && !resp_v && !rev_v);
 localparam CW=$clog2(bedrock_block_width_p/8);
-req_form: assume property (@(posedge clk_i) disable iff(reset_i) req_v |-> req.payload.dst_id==cfg.cce_id && req.msg_type.req inside {e_bedrock_req_rd_miss,e_bedrock_req_wr_miss,e_bedrock_req_uc_rd,e_bedrock_req_uc_wr,e_bedrock_req_uc_amo} && ((req.msg_type.req inside {e_bedrock_req_wr_miss,e_bedrock_req_rd_miss}) ? (req.size==CW && req.payload.src_id<num_lce_p && req.addr>=dram_base_addr_gp && !(|req.addr[paddr_width_p-1:caddr_width_p])) : 1'b1));
+wire req_is_icache = ~req.payload.src_id[0] && (req.payload.src_id < num_core_p*2);
+req_form: assume property (@(posedge clk_i) disable iff(reset_i) req_v |-> req.payload.dst_id==cfg.cce_id && req.payload.src_id<num_lce_p && req.size<=CW && req.msg_type.req inside {e_bedrock_req_rd_miss,e_bedrock_req_wr_miss,e_bedrock_req_uc_rd,e_bedrock_req_uc_wr,e_bedrock_req_uc_amo} && (!req_is_icache || (req.msg_type.req inside {e_bedrock_req_rd_miss,e_bedrock_req_uc_rd})) && ((req.msg_type.req inside {e_bedrock_req_wr_miss,e_bedrock_req_rd_miss}) ? (req.size==CW && req.addr>=dram_base_addr_gp && !(|req.addr[paddr_width_p-1:caddr_width_p])) : (((req.addr & ((paddr_width_p'(1) << req.size) - paddr_width_p'(1))) == '0))));
 resp_kind: assume property (@(posedge clk_i) disable iff(reset_i) resp_v |-> resp.payload.src_id<num_lce_p && resp.msg_type.resp inside {e_bedrock_resp_inv_ack,e_bedrock_resp_sync_ack,e_bedrock_resp_coh_ack,e_bedrock_resp_wb,e_bedrock_resp_null_wb});
 for(genvar i=0;i<num_lce_p;i++)begin:lce
  for(genvar k=0;k<3;k++)begin:kind // INV, SYNC, WB; coherent completions are indexed by way group below.
