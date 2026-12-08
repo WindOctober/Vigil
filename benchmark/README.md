@@ -1,7 +1,11 @@
 # Benchmarks
 
-`Liveness/` contains source-level SystemVerilog benchmarks and associated
-properties. Each `cases/LIV-*/vigil.toml` is the authoritative task descriptor.
-Source dependencies and upstream provenance are preserved alongside the cases.
+This directory contains source-level SystemVerilog liveness benchmarks described
+by versioned `vigil.toml` manifests:
 
-See [Liveness/README.md](Liveness/README.md) for the common inspection interface.
+- [`Liveness/`](Liveness/README.md): 310 liveness cases (`cases/LIV-*`) with
+  upstream source snapshots and lockfiles.
+- [`Hard/`](Hard/README.md): 30 larger single-clock and multi-clock/CDC RTL
+  liveness cases (`cases/H01_*`–`H30_*`).
+
+See each suite's README for catalog details and inspection commands.

@@ -84,8 +84,8 @@ Temporal lemmas are replayed separately via
   lemmas imply `Goal` under the original environment (only `UNSAT` proves `Goal`).
 
 For standalone leaf development before assembling `bundle.json`, `--lemmas LEMMAS.sva`,
-`--lemma-target NAME`, and repeatable `--assume-lemma NAME` test a single leaf without
-ever reporting `property_proved: true`. Witness routes cannot declare lemmas.
+`--lemma-target NAME`, and repeatable `--assume-lemma NAME` check an individual
+leaf in isolation. Witness routes cannot declare lemmas.
 
 ## Attributes
 
@@ -103,8 +103,8 @@ ever reporting `property_proved: true`. Witness routes cannot declare lemmas.
 | `vig_rule="implication"` | On `vig_lemma`: proves algebraic entailment from `vig_using` without a transition premise. |
 | `vig_node` | Property name identifies a node; body is the state predicate. |
 | `vig_precheck="control_first"` | On a node: tries the control predicate and relevant RTL updates before checking incoming edges or unfolding a nonempty witness prefix (`UNSAT` prunes; `SAT`/`Unknown` fall through). |
-| `vig_precheck_support, vig_on="Node"` | Optional follow-up precheck stages pulling extra RTL updates by dependency (never asserted). |
-| `vig_initial` | Node participates in initial coverage (does not constrain RTL initialization). |
+| `vig_precheck_support, vig_on="Node"` | Optional follow-up precheck stages pulling extra RTL updates by dependency (unasserted). |
+| `vig_initial` | Marks a node as part of initial-state coverage. |
 | `vig_edge` | Property body is a pre-state/input guard. |
 | `vig_from`, `vig_to` | String literals naming edge endpoints. |
 | `vig_transitions` | Comma-separated transition IDs (e.g. `"T0"`); omitted or `"*"` selects all, `"none"` selects none. |

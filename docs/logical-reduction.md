@@ -47,9 +47,8 @@ consecutive Boolean repetitions, `[->1]`, and `throughout` in the linear fragmen
 `disable iff` cancels still-viable attempts—including pulses between samples—without
 assuming reset stays inactive. Candidates always submit LTL, not PSL.
 
-Only a definitive equivalence result produces a `CheckedReduction` (`SAT` indicates a
-logical mismatch, not an RTL counterexample; `reduction_validated` does not imply
-`property_proved`).
+A `CheckedReduction` requires a definitive equivalence check (`SAT` reports a
+logical mismatch between the source and reduced formulas).
 
 ## Usage
 
@@ -59,9 +58,9 @@ Otherwise Vigil checks `VIGIL_NUXMV_BIN`, `VIGIL_SPOT_BIN`, `nuXmv` on `PATH`, t
 Spot 2.16.3).
 
 nuXmv compiles globally launched sequences to symbolic monitors when possible and
-expands remaining sequences to future LTL, trying BDD checking first (up to 2 s) and
-then IC3 for the rest of the query timeout. Tool errors do not fall back to another
-backend.
+expands remaining sequences to future LTL, running BDD checking first (up to 2 s)
+and then IC3 for the remaining timeout. Tool errors fail immediately without
+switching backends.
 
 ```sh
 source .env

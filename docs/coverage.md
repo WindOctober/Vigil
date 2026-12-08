@@ -1,10 +1,9 @@
 # Abstraction Coverage
 
 `verification::verify_coverage` checks a graph against a concrete transition
-system and a trusted initial relation over its pre-state symbols. Use the paired
-design and graph from one lowering result, and construct the system with
-`graph.state_expressions()`. The initial relation is supplied by trusted setup,
-not by the candidate certificate; acceptance is conditional on that relation.
+system and its configured initial relation over pre-state symbols. Use the paired
+design and graph from one lowering result, and build the system with
+`graph.state_expressions()`.
 
 The checker requires a nonempty initial domain, initial-node coverage, and
 collective successor coverage for every node and concrete transition. Source
@@ -23,7 +22,7 @@ Overlapping and empty nodes are allowed. An empty step domain satisfies successo
 coverage vacuously; no separate feasibility query is needed for each node. The
 initial domain must still be nonempty.
 
-Coverage requires UNSAT violation queries and a SAT initial-feasibility query.
-UNKNOWN or worker failure remains inconclusive. SAT witnesses preserve four-state
-pre/post values but are local failures, not necessarily reachable counterexamples.
-This checker does not prove liveness or validate the origin of the initial relation.
+Coverage succeeds when initial feasibility is SAT and all violation queries are
+UNSAT; UNKNOWN or worker errors are inconclusive. SAT witnesses preserve
+four-state pre/post values for the failing local step (and may be unreachable
+from initial states).

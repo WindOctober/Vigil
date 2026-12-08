@@ -1,15 +1,13 @@
-# Vigil Hard Liveness Benchmark Suite (30 Cases)
+# Hard Liveness Benchmark Suite (30 Cases)
 
-`cases/H01_*` through `cases/H30_*` form a self-contained suite of **30 industrial-scale RTL liveness benchmarks** using Vigil's `vigil.toml` (`version = 1`) manifest format.
+`cases/H01_*` through `cases/H30_*` contain 30 RTL liveness benchmarks disjoint
+from `../Liveness/cases/LIV-*`. Cases either bind open-source upstream FPV
+assertions or pair open-source RTL with port-level protocol fairness harnesses.
+The suite spans 10+ repositories and includes 9 multi-clock / CDC cases (7
+ratio-independent with `progress = true` and 2 bounded-interval cases using
+`[clock.interval]`).
 
-## Selection & Integrity Principles
-
-- **Zero duplicates**: Disjoint from all 310 Tier-1 `../Liveness/cases/LIV-*` `(top, target)` pairs and internally deduplicated.
-- **Zero commercial VIP substitution**: No case replaces proprietary verification IP (`axi4_master`, closed scoreboards, etc.) with synthetic substitutes. Cases either bind verbatim open-source upstream FPV assertions/monitors or apply minimal port-level protocol fairness to pure open-source RTL.
-- **Native Vigil compatibility**: All 30 cases pass `vigil --case <dir>/vigil.toml --describe-logic` and universal transition/coverage checks (`--verify-abstraction`) without engine hacks.
-- **Multi-clock & scaling coverage**: Includes **9 multi-clock / CDC cases** (7 ratio-independent under `progress = true`, plus 2 bounded-interval cases using `[clock.interval]`) and **10+ independent open-source hardware repositories** (BedRock-RTL, OpenTitan, Adams Bridge, PULP AXI & `common_cells`, CVA6, HPDcache, BlackParrot, ZipCPU, `verilog-axis`).
-
-## Catalog (30 Cases)
+## Catalog
 
 | ID | Suite / Repo | Top → Target | Clocks | Assertion Origin | Scaling / Key Knobs |
 | :--- | :--- | :--- | :---: | :--- | :--- |
@@ -21,14 +19,14 @@
 | `H06_bp_cce` | `black-parrot` | `h` (`bp_cce_fsm`) → `invalidation_wave_finishes` | 1 | Protocol contract | `bp_params_p` (48 files) |
 | `H07_cva6_scoreboard` | `cva6` | `h` (`scoreboard`) → `issued_occurrence_resolves` | 1 | Protocol contract | `NR_ENTRIES` |
 | `H08_cva6_wt_dcache_missunit` | `cva6` | `h` (`wt_dcache_missunit`) → `flush_ack_after_request` | 1 | Protocol contract | Cache set/way config |
-| `H09_ot_sha3pad` | `opentitan` | `sha3_pad` → `ProcessToRun_A` | 1 | Upstream FPV | `EnMasking` |
+| `H09_ot_sha3pad` | `opentitan` | `sha3pad` → `ProcessToRun_A` | 1 | Upstream FPV | `EnMasking` |
 | `H10_abr_sampler` | `adams-bridge` | `abr_sampler_top` → `a_liveness_sampler_busy` | 1 | Upstream FPV | 1600-bit Keccak + `SRAM_LATENCY` |
 | `H11_abr_sha3pad` | `adams-bridge` | `abr_sha3` → `assert_data_ordering_and_integrity_liveness` | 1 | Upstream FPV | `EnMasking`, `Width` |
 | `H12_ot_reg_cdc_arb` | `opentitan` | `prim_reg_cdc_arb` → `UpdateTimeout_A` | 2 | Upstream FPV | `DataWidth` |
 | `H13_ot_pwrmgr` | `opentitan` | `pwrmgr_slow_fsm` → `wake_reaches_idle` | 1 | Protocol contract | Power-domain slow FSM |
 | `H14_bedrock_cdc_fifo` | `bedrock-rtl` | `br_cdc_fifo_flops` → `no_deadlock_pop_a` | 3 (interval) | Upstream FPV | `Depth`, `Width`, `NumSyncStages` |
 | `H15_bedrock_cdc_autoupdate` | `bedrock-rtl` | `br_cdc_stable_data_autoupdate` → `src_ready_liveness_a` | 3 (interval) | Upstream FPV | `Width`, `NumSyncStages` |
-| `H16_abr_keccak_round` | `adams-bridge` | `abr_keccak_round` → `assert_keccak_round_phase1_eventually_left` | 1 | Upstream FPV (proved) | `Width=100/400/1600`, `EnMasking=1` |
+| `H16_abr_keccak_round` | `adams-bridge` | `abr_keccak_round` → `assert_keccak_round_phase1_eventually_left` | 1 | Upstream FPV | `Width=100/400/1600`, `EnMasking=1` |
 | `H17_bedrock_pstatic_fifo` | `bedrock-rtl` | `br_fifo_shared_pstatic_flops` → `no_deadlock_pop_a` | 1 | Upstream FPV | `NumFifos=4`, `Depth=8/16/32`, `Width=8` |
 | `H18_pulp_cdc_2phase` | `common_cells` | `cc_cdc_2phase` → `source_rearms` | 2 (indep.) | Protocol contract | `SyncStages=2/3/4` |
 | `H19_pulp_cdc_fifo_gray` | `common_cells` | `cc_cdc_fifo_gray` → `source_space_returns` | 2 (indep.) | Protocol contract | `LogDepth=2/3/4`, `Width=8`, `SyncStages` |
@@ -46,10 +44,13 @@
 
 ## Usage
 
-```bash
-# Inspect exported logic and AP bindings
-Vigil/target/release/vigil --case Vigil/benchmark/Hard/cases/H16_abr_keccak_round/vigil.toml --describe-logic
+Run from the Vigil repository root:
 
-# Run full end-to-end proof/refutation search
-Vigil/target/release/vigil --case Vigil/benchmark/Hard/cases/H16_abr_keccak_round/vigil.toml --nuxmv Vigil/.envs/nuxmv/bin/nuXmv --prove
+```sh
+# Inspect exported logic and AP bindings
+target/release/vigil --case benchmark/Hard/cases/H16_abr_keccak_round/vigil.toml --describe-logic
+
+# Run proof/refutation search
+target/release/vigil --case benchmark/Hard/cases/H16_abr_keccak_round/vigil.toml \
+  --nuxmv .envs/nuxmv/bin/nuXmv --prove
 ```

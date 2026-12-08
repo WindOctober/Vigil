@@ -1,11 +1,18 @@
-# Vigil: A Verilog Verifier
+# Vigil
+
+Vigil is a source-level SystemVerilog and Verilog liveness verifier. It lowers
+RTL and SVA assertions through Slang into a symbolic transition system, checks
+temporal reductions with nuXmv or Spot, and verifies abstraction-based liveness
+proofs or counterexample lassos using a native SMT portfolio (Bitwuzla, cvc5,
+and Z3).
 
 ## Build
 
-Vigil links a pinned Slang `master` revision through a Release CXX ABI, independently
-of Cargo's debug/release profile. Debug-only Slang installations are rejected. Install
-CMake 3.28+, Make, Python 3, and a C++20 compiler. Create `.env` from
-`.env.example`, set the Slang installation path, then run:
+Prerequisites (Linux x86_64): CMake 3.28+, Make, Python 3, a C++20 compiler,
+Rust, `curl`, `unzip`, Meson/Ninja, `pkg-config`, and GMP/MPFR development
+headers.
+
+Create `.env` from `.env.example`, set `SLANG_ROOT`, and run:
 
 ```sh
 source .env
@@ -23,14 +30,46 @@ bash scripts/install-solvers.sh
 cargo test --locked --all-targets
 ```
 
-The frontend needs the buffer-checkpoint patch above, not a stock installation
-of the same Slang commit. Rebuild and reinstall the SDK when upgrading. The
-separate library name keeps older executables from loading an incompatible ABI.
+`scripts/install-solvers.sh` installs Bitwuzla 0.9.1, cvc5 1.4.2, and Z3 5.3.2
+under `.envs/solvers`. For temporal checking, set `VIGIL_NUXMV_BIN` (or pass
+`--nuxmv PATH`) or `VIGIL_SPOT_BIN` (or pass `--spot PATH`).
 
-The solver installer targets Linux x86_64 and installs pinned native
-Bitwuzla 0.9.1, cvc5 1.4.2, and Z3 5.3.2 SDKs under the ignored `.envs/solvers`.
-It requires curl, unzip, Meson/Ninja, pkg-config, and GMP/MPFR development libraries.
-Meson/Ninja are used only by upstream Bitwuzla; Slang continues to use Make.
-Linux executables prioritize the build-time SDK paths and their bundled runtime
-dependencies; no solver `LD_LIBRARY_PATH` configuration is required. Keep these
-SDK installations in place, or rebuild after relocating them.
+## Quick Start
+
+```sh
+source .env
+
+# Inspect AP bindings and exported temporal formulas for a case
+cargo run --locked -- --case benchmark/Liveness/cases/LIV-000053/vigil.toml --describe-logic
+
+# Replay a checked reduction and proof certificate offline
+cargo run --locked -- --case benchmark/Liveness/cases/LIV-000053/vigil.toml \
+  --check-reduction examples/reductions/delay.json \
+  --check-proof tests/fixtures/reduced/delay.sva
+
+# Run end-to-end automated liveness search (exit 0 = proved, 3 = refuted, 2 = unresolved)
+cargo run --locked --release -- --case benchmark/Hard/cases/H16_abr_keccak_round/vigil.toml \
+  --nuxmv .envs/nuxmv/bin/nuXmv --prove --output-dir ../var/proofs
+```
+
+## Benchmarks
+
+Benchmarks use a versioned `vigil.toml` manifest format under `benchmark/`:
+
+- [`benchmark/Liveness/`](benchmark/Liveness/README.md): 310 liveness cases
+  collected from NeuralMC, BedRock-RTL, AutoSVA, SymbiYosys, Caliptra ECC,
+  OpenTitan FPV, AVR, and Ibex.
+- [`benchmark/Hard/`](benchmark/Hard/README.md): 30 larger single-clock and
+  multi-clock/CDC RTL liveness cases across BedRock-RTL, OpenTitan, Adams
+  Bridge, PULP AXI / `common_cells`, CVA6, HPDcache, BlackParrot, ZipCPU, and
+  `verilog-axis`.
+
+## Documentation
+
+- [`docs/slang-lowering.md`](docs/slang-lowering.md) — Slang-to-VIR frontend lowering and supported SystemVerilog subset.
+- [`docs/symbolic-transitions.md`](docs/symbolic-transitions.md) — Symbolic transition semantics, clock schedules, races, and native SMT solving.
+- [`docs/initialization.md`](docs/initialization.md) — Storage initialization policies, reset startup, and input sequences.
+- [`docs/logical-reduction.md`](docs/logical-reduction.md) — Checked temporal reductions, cross-clock premises, PSL export, and lasso replay.
+- [`docs/abstraction-model.md`](docs/abstraction-model.md) — `.sva` abstraction certificates, state/temporal lemmas, ranks, and ghost state.
+- [`docs/coverage.md`](docs/coverage.md) — Initial and successor coverage obligations.
+- [`docs/proof-components.md`](docs/proof-components.md) — Module layout, CLI modes, and agent mailbox transport.

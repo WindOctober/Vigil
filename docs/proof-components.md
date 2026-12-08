@@ -13,7 +13,7 @@ Vigil separates concrete RTL modeling, local proof-obligation checking, and temp
 
 ## Fixed Inputs and Coverage
 
-`Task` fixes the RTL, target assertion, clock schedule, and initialization. `Task::check_coverage()` checks only graph coverage without dispatching temporal progress rules.
+`Task` binds the RTL, target assertion, clock schedule, and initialization. `Task::check_coverage()` runs graph coverage alone.
 
 ```sh
 cargo run --locked -- --case /path/to/vigil.toml --output-dir /path/to/context
@@ -23,8 +23,8 @@ cargo run --locked -- --case /path/to/vigil.toml \
 
 Local coverage applies supported boundary and single-sample premises; multi-step temporal premises are retained in VIR for the logical layer and reported as deferred.
 
-The first command exports read-only context without launching an agent. The second reports `abstraction_coverage` with `property_proved: false` even when coverage succeeds.
+The first command exports read-only context for a case without running an agent. The second reports `abstraction_coverage` results only.
 
 ## Agent Transport
 
-`llm::session::run` pairs agent instructions with a host-owned checker callback. Candidates are UTF-8 text in `proof/candidate.txt`, exchanged over atomic mailbox files. When a mailbox check accepts a candidate, the host saves those verified bytes to `accepted.txt`; otherwise it checks the final workspace file afresh after the agent exits.
+`llm::session::run` pairs agent instructions with a host-side checker callback. Candidates live in `proof/candidate.txt` and are exchanged through atomic mailbox files. Accepted candidates are written to `accepted.txt`; otherwise the final workspace file is checked after the agent exits.
