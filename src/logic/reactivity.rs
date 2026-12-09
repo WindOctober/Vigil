@@ -71,6 +71,8 @@ fn nnf(f: &Ltl, negative: bool) -> Result<Ltl, String> {
             } else {
                 U::Always
             };
+            // TODO: Peel top-level `G a` state predicates before GF/FG planning
+            // so safety conjuncts are checked via `(Safe)` rather than `FG ok`.
             let Ltl::Unary(op, predicate) = inner.as_ref() else {
                 return Err("reduction requires GF/FG of state predicates".into());
             };

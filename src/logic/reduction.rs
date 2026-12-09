@@ -212,6 +212,11 @@ pub fn check(
         &mut reserved,
         checker,
     )?;
+    // TODO: Support top-level `G a` safety conjuncts natively (`G a & psi`)
+    // instead of encoding them via sticky `ok' = ok & a` histories and `FG ok`:
+    // discharge target `G a` as 1-step `(Safe)` edge obligations (`sample => a`)
+    // in coverage checking, and lower top-level assumption `G c` directly into
+    // the admissible step relation.
     let target_plan = reactivity::plan(&target)?;
     groups::check(
         "target",
