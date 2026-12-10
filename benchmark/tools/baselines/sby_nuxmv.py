@@ -1239,7 +1239,7 @@ def convert_case(
     out.mkdir(parents=True, exist_ok=True)
     if any(out.iterdir()):
         raise ValueError("conversion requires an empty output directory")
-    if target not in ("sby", "nuxmv-bit", "nuxmv-word"):
+    if target not in ("sby", "nuxmv-bit", "nuxmv-rlive", "nuxmv-word"):
         raise ValueError(f"unknown backend: {target}")
     with TemporaryDirectory(dir=out) as tmp:
         d = Path(tmp)

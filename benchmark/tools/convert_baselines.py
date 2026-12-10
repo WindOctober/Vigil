@@ -31,7 +31,7 @@ from baselines import (  # noqa: E402
     load_manifest,
 )
 
-ALL_BACKENDS = ("sby", "nuxmv-bit", "nuxmv-word", "ebmc")
+ALL_BACKENDS = ("sby", "nuxmv-bit", "nuxmv-rlive", "nuxmv-word", "ebmc")
 
 
 def load_tools_env(env_file: Path) -> None:

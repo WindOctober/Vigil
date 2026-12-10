@@ -1499,6 +1499,12 @@ write_aiger -ascii -zinit model/design.aag"""
             )
             self.assertEqual(p.returncode, 0, p.stderr)
             self.assertTrue((cli_out / "summary.json").is_file())
+            rlive = cli_out / "nuxmv-rlive" / cid
+            self.assertEqual(
+                (rlive / "model/design.aag").read_bytes(),
+                (cli_out / "nuxmv-bit" / cid / "model/design.aag").read_bytes(),
+            )
+            self.assertEqual(run_nuxmv(rlive, "verify_rlive.commands"), "DISPROVED")
 
 
 if __name__ == "__main__":

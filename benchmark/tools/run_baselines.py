@@ -225,7 +225,7 @@ def classify_verdict(backend: str, run: dict) -> tuple[str, str]:
         if "DONE (UNKNOWN" in both:
             return "UNKNOWN", ""
         return "ERROR", f"rc={rc}: {both[-400:].strip()}"
-    if backend in ("nuxmv-bit", "nuxmv-word"):
+    if backend in ("nuxmv-bit", "nuxmv-rlive", "nuxmv-word"):
         # A counterexample may follow the verdict by many megabytes. Only
         # trust nuXmv's specification result, not a string inside the trace.
         inconclusive = False
@@ -330,12 +330,13 @@ def execute_task(
         remaining = max(1.0, timeout_s - conv_s)
         if backend == "sby":
             cmd = [os.environ.get("SBY_BIN", "sby"), "-f", "case.sby"]
-        elif backend == "nuxmv-bit":
+        elif backend in ("nuxmv-bit", "nuxmv-rlive"):
+            alg = "rlive" if backend == "nuxmv-rlive" else nuxmv_bit_alg
             cmd = [
                 os.environ.get("NUXMV_BIN", "nuXmv"),
                 "-s",
                 "-source",
-                f"verify_{nuxmv_bit_alg}.commands",
+                f"verify_{alg}.commands",
             ]
         elif backend == "nuxmv-word":
             cmd = [
